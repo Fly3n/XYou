@@ -452,12 +452,13 @@ function renderDataSettings(s, rules, { isSession, isVisibleSession, outState })
   $('inLastAt').textContent = inboundTapAt ? fmtCompactTime(inboundTapAt) : '暂无旁听';
   $('outLastAt').textContent = outboundTapAt ? fmtCompactTime(outboundTapAt) : '暂无旁听';
   $('inReadSummary').textContent = inboundTapAt
-    ? `最近旁听${inTapTag ? `（${inTapTag}）` : ''}：${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}`
-    : '暂无旁听记录';
+    ? `${inTapTag ? `${inTapTag} · ` : ''}${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}`
+    : '暂无记录';
   $('outReadSummary').textContent = outboundTapAt
-    ? `最近旁听${outTapTag ? `（${outTapTag}）` : ''}：${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}`
-    : '暂无旁听记录';
-  $('manualReadSummary').textContent = `最近补读 · 别人回我：${readSummary(inboundAt, s.cursor.inLastReadCounts, true)}；我回别人：${readSummary(outboundAt, out?.lastReadCounts, true)}`;
+    ? `${outTapTag ? `${outTapTag} · ` : ''}${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}`
+    : '暂无记录';
+  $('manualInSummary').textContent = inboundAt ? readSummary(inboundAt, s.cursor.inLastReadCounts, true) : '暂无记录';
+  $('manualOutSummary').textContent = outboundAt ? readSummary(outboundAt, out?.lastReadCounts, true) : '暂无记录';
 
   const suggest = suggestFetchWindow(latestOf(inboundAt, inboundTapAt, outboundAt, outboundTapAt));
   $('fetchSuggest').textContent = suggest.note;

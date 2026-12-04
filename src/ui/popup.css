@@ -248,10 +248,33 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   line-height: 1;
 }
 .q:hover:not(:disabled), .q.on { color: #fff; background: var(--accent); border-color: var(--accent); }
-.tip { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--dim); font-size: 12px; font-weight: 400; }
+.tip {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.tip .tip-lead { margin: 0 0 4px; color: var(--fg); font-weight: 500; }
 .tip ul { margin: 0; padding-left: 16px; }
-.tip li { margin: 2px 0; }
+.tip li { margin: 0; }
+.tip li + li { margin-top: 4px; }
 .tip b { color: var(--fg); }
+.tip-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 7px 0 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.tip-kv dt { color: var(--dim); font-weight: 600; }
+.tip-kv dd { margin: 0; color: var(--fg); word-break: break-word; }
 
 /* 导出的下拉菜单 */
 .menu { position: relative; flex-shrink: 0; }

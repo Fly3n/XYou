@@ -57,9 +57,9 @@
 
       <div class="tip" id="tip-board" hidden>
         <ul>
-          <li>切换左上角时间范围仅重算本机已有数据，不发任何请求。</li>
-          <li>点击头像可打开对方主页；点击整行其余位置可展开双方最近 50 条互动明细，点击时间跳转原帖。</li>
-          <li>点击「导出」可在本地生成当前榜单或全量记录的 CSV 表格。</li>
+          <li><b>时间范围</b>：切换左上角仅重算本机已有数据，不发任何请求。</li>
+          <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
+          <li><b>导出表格</b>：点击「导出」在本地生成当前榜单或全量 CSV。</li>
         </ul>
       </div>
 
@@ -93,7 +93,11 @@
       <section class="card">
         <h2>旁听收集 <button type="button" class="q" data-tip="tip-tap-overview" aria-label="旁听收集说明">?</button></h2>
         <div class="tip" id="tip-tap-overview" hidden>
-          <p>后台不做定时抓取；开启后，你在电脑正常浏览或回复 X 时自动监听页面已有数据并去重入库（零额外请求）。双向均只统计直接评论主帖的一级互动。</p>
+          <ul>
+            <li><b>零主动请求</b>：后台不做定时抓取，你在电脑正常浏览 X 时自动记录页面已加载的回复并去重。</li>
+            <li><b>统计口径</b>：双向均只统计<b>直接评论主帖的第一层</b>，规则对称、100% 确切。</li>
+            <li><b>独立启停</b>：关闭下方任一开关即立即停止对应方向的旁听写入。</li>
+          </ul>
         </div>
 
         <div class="switch-row sync-row">
@@ -105,8 +109,14 @@
           <input type="checkbox" class="switch" id="tapInEnabled">
         </div>
         <div class="tip" id="tip-in-auto" hidden>
-          <p>开启后，你在电脑浏览 X「通知 / 提及」页时，自动监听并收集对方直接回复你主帖的一级互动（零主动请求）。</p>
-          <p id="inReadSummary"></p>
+          <ul>
+            <li><b>触发场景</b>：电脑端浏览 X「通知 / 提及」页时自动收集（零主动请求）。</li>
+            <li><b>统计范围</b>：仅计入对方直接回复你主帖的第一层互动。</li>
+          </ul>
+          <dl class="tip-kv">
+            <dt>最近旁听</dt>
+            <dd id="inReadSummary"></dd>
+          </dl>
         </div>
 
         <div class="switch-row sync-row">
@@ -118,8 +128,14 @@
           <input type="checkbox" class="switch" id="tapOutEnabled">
         </div>
         <div class="tip" id="tip-out-auto" hidden>
-          <p>开启后，你在电脑发送评论或浏览本人主页「回复」栏时，自动监听并收集你直接评论对方主帖的一级互动（零主动请求）。</p>
-          <p id="outReadSummary"></p>
+          <ul>
+            <li><b>触发场景</b>：电脑端发送评论，或浏览本人主页「回复」栏时自动收集（零主动请求）。</li>
+            <li><b>统计范围</b>：仅计入你直接评论对方主帖的第一层互动。</li>
+          </ul>
+          <dl class="tip-kv">
+            <dt>最近旁听</dt>
+            <dd id="outReadSummary"></dd>
+          </dl>
         </div>
 
         <div class="sub-divider"></div>
@@ -136,8 +152,17 @@
           </span>
         </div>
         <div class="tip" id="tip-manual-fetch" hidden>
-          <p>用于按需补齐手机端产生或未刷到的历史（1–24 小时或 1–15 天）。仅在 08:00–24:00 且当前 X 页面前台可见时执行；命中连续覆盖区间自动早停，两路各自 10 分钟冷却。手动补读经网页接口只读拉取，请按需使用。</p>
-          <p id="manualReadSummary"></p>
+          <ul>
+            <li><b>适用场景</b>：按需补齐手机端产生或漏刷的近期记录（支持 1–24 小时或 1–15 天）。</li>
+            <li><b>运行条件</b>：仅在 08:00–24:00 且当前 X 页面前台可见时执行；命中连续覆盖区间自动早停。</li>
+            <li><b>冷却与说明</b>：两路各自独立 10 分钟冷却，经当前网页会话只读拉取，请按需使用。</li>
+          </ul>
+          <dl class="tip-kv">
+            <dt>别人回我</dt>
+            <dd id="manualInSummary"></dd>
+            <dt>我回别人</dt>
+            <dd id="manualOutSummary"></dd>
+          </dl>
         </div>
         <p class="hint" id="fetchSuggest"></p>
         <p class="hint warn-text" id="fetchVisibilityHint" hidden></p>
@@ -163,7 +188,16 @@
 
       <section class="card">
         <h2>页面显示 <button type="button" class="q" data-tip="tip-show" aria-label="页面显示说明">?</button></h2>
-        <div class="tip" id="tip-show" hidden><p>自由开关 X 页面上的内联标签与轻量效率功能（仅对已开启本插件的账号生效，零额外请求）。互 = 互关，粉 = 对方关注你，M = 通知里发生在你帖子下的回复（含二/三级）；「复制原文」在推文分享菜单中直接复制全文与展开链接；「发帖排期快捷档期」关闭后会同时停用排期面板与排期旁听。</p></div>
+        <div class="tip" id="tip-show" hidden>
+          <p class="tip-lead">仅对已开启本插件的 X 账号生效，渲染零额外请求：</p>
+          <ul>
+            <li><b>名次标签</b>：榜上用户名旁显示名次与互动次数，可按需附带「我回他几次」。</li>
+            <li><b>关系小标</b>：<b>互</b> = 互关，<b>粉</b> = 对方关注了你。</li>
+            <li><b>通知标 M</b>：在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
+            <li><b>复制原文</b>：推文分享菜单中直接复制全文（含折叠长文与展开链接）。</li>
+            <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位；关闭后同步停用排期旁听。</li>
+          </ul>
+        </div>
 
         <label class="switch-row">
           <span class="switch-text">名次标签（名次 + 回复次数）</span>
@@ -193,7 +227,12 @@
 
       <section class="card">
         <h2>榜单口径与标签颜色 <button type="button" class="q" data-tip="tip-rules" aria-label="榜单口径与标签颜色说明">?</button></h2>
-        <div class="tip" id="tip-rules" hidden><p>先按「至少回复几次」筛选上榜成员，再按名次上限截取；标签颜色按回复次数从最高门槛向下匹配，榜单与 X 时间线标签共用此规则。</p></div>
+        <div class="tip" id="tip-rules" hidden>
+          <ul>
+            <li><b>筛选顺序</b>：先按「至少回复几次」过滤上榜成员，再按「最多到第几名」截取。</li>
+            <li><b>颜色匹配</b>：按回复次数从最高门槛向下匹配，榜单与 X 页面标签共用此规则。</li>
+          </ul>
+        </div>
         <div class="row field">
           <span>最多到第</span>
           <span class="stepper" data-key="topN"><button data-dir="-1">−</button><input type="number" id="topN" min="10" max="500"><button data-dir="1">+</button></span>
@@ -267,7 +306,7 @@
             <li><b>隐私与只读</b>：全程只读 GET，不点赞、不关注、不发帖，数据仅存本机（滚动保留最近 90 天）。</li>
           </ul>
           <div class="row adv-links">
-            <a id="snapshotLink" href="snapshot.html" target="_blank" rel="noreferrer">导出诊断快照页</a>
+            <a id="snapshotLink" href="snapshot.html" target="_blank" rel="noreferrer" title="导出本机数据与近 48 小时运行日志 JSON，供排查故障使用">导出排障快照（JSON）</a>
             <a href="https://github.com/Fly3n/x-inbound-rank" target="_blank" rel="noreferrer">GitHub 仓库 / 反馈问题</a>
           </div>
         </div>
