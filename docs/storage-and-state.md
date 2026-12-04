@@ -16,7 +16,7 @@
 | `root_mine` | 根帖是否属于我：`true` / `false` / `null`（抓取页未带出时） |
 | `text` | 去掉开头 `@`、最多 100 字的摘要；拿不到为空串（2026-11-14 前入库无此字段） |
 
-表内全量保留所有直接回复我的记录（含 `root_mine === false`），算榜时由 `rank.js` `underMyPosts` 判定：直接为 `true`，或 `null` 时同 `conversation_id` 下存在 `root_mine === true` 的入站记录或 `out` 表 `own: true` 记录，改口径无需重抓。
+表内保留直接回复我的记录（含二/多级与 `root_mine === false`），算榜时由 `rank.js` `underMyPosts` 严格按一级直接回复过滤（`root_mine === true` 且 `target_post_id === conversation_id`）；通知列表小 `M` 则由 `replyPlaces` 单独结合 `myConversations` 识别我帖子下的全层级回复（含二/三级），改口径无需重抓。
 
 ### 表 `out`（我回别人）
 
@@ -29,7 +29,7 @@
 | `root_user_id` | 对话根帖作者 ID（`null` 表示该页未带出根帖；第一层必有） |
 | `root_handle` | 根帖主人 `@ID`（仅用于全量导出显示） |
 | `conversation_id` | 对话根帖 ID |
-| `own` | 我在自己帖子下的回复标记为 `true`：不计数、不导出、不算入条数，仅作 `underMyPosts` 对话归属旁证（0.11.0 起存储） |
+| `own` | 我在自己帖子下的回复标记为 `true`：不计数、不导出、不算入条数，仅作通知列表小 `M` 对话归属旁证 |
 | `text` | 内容摘要 |
 
 ### 90 天保留与清理
@@ -41,16 +41,16 @@
 | 键 | 内容 |
 |---|---|
 | `accounts` | `{ [dataKey]: { handle, userId, enabled, activation } }`；以 `userId` 为唯一身份基准 |
-| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, initDays, topN, minCount, tiers: [{ min, color }], baseColor, show* }`（旧版 `fetchEnabled` / `outAutoSync` 静默废弃） |
+| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, initDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showOut, showRel, showPlace, showShareCopy, showSchedule }` |
 | `tpl:replies:<账号>` / `tpl:mentions:<账号>` | `{ url, at }`：从 X 页面旁听到的请求模板 |
 | `scheduled:<账号>` | `{ items, recentSent, syncedAt }`：已排期列表本地缓存（`items` 为待发、`recentSent` 为近 24 小时已到点发出的排期，纯旁听增量维护，零主动请求） |
 | `lastPostAt:<账号>` | 最近一次电脑端原创/引用主帖时间戳（由 `CreateTweet` 旁听记录，不含回复评论） |
-| `cursor:<账号>` | `{ newestId, syncedId, earliestTs, lastIncrementalAt, inLastReadAt, inLastReadCounts, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts, nextIncAt, lastManualAt, lastAttemptAt, lastBackfill, lastPruneAt, incResume, incLimitReached, rateUntil, rate429Count, circuitBroken, out }` |
+| `cursor:<账号>` | `{ newestId, syncedId, earliestTs, lastIncrementalAt, inLastReadAt, inLastReadCounts, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts, nextIncAt, lastManualAt, lastAttemptAt, lastBackfill, lastPruneAt, incRunning, incResume, incNeedTpl, incLimitReached, rateUntil, rate429Count, circuitBroken, out }` |
 | `job:<账号>` | 入站历史补读任务状态 |
 | `snap:<账号>` | 标签快照 `{ at, windowDays, show, users }`；抓取期节流 30 秒，结束时补算，内容不变不写入 |
 | `alert:<账号>` | 最近一次抓取/解析错误，下次成功后清除 |
 | `domWarning:<账号>` | 内容脚本结构自检异常标记 |
-| `diagnostics:<小时>` | 本机读取诊断事件，按小时分键保留最近 7 天、全量不抽样（`diagnostics.js`） |
+| `diagnostics:<小时>` | 本机读取诊断事件，按小时分键保留最近 48 小时（单桶最多 80 条、总计最多 400 条、裁剪大数组），清空账号数据时同步清理（`diagnostics.js`） |
 
 ## 状态机与游标语义
 
@@ -62,10 +62,10 @@
 
 ### 旁听收集（零主动请求，默认日常数据来源）
 
-- **别人回我（`tapInEnabled`，默认开启）**：`tap.js` → `rel.js` → `content.js` 捕获 X 页面自身发出的 `NotificationsTimeline` GET 响应（过滤自身主动请求），发往 `xir:inbound:tap` → `handleInboundTap`；关闭 `tapInEnabled` 时静默跳过不写库。`Mentions` 严格按 `parseMentions` 校验，`All` / `Verified` 允许跳过点赞/关注等非帖子条目并记录 `nonTweetEntries` / `nonTweetKinds`。结果按主键去重写入 `events` 表，记录 `cur.inLastTapAt` / `cur.inLastTapCounts`，**绝不推进 `cur.syncedId`**；全程记录 `inbound_tap`（以及异常时的 `inbound_tap_skipped` / `inbound_tap_failed`）与 `web_mentions_response` 日志，并在有新增时立即刷新快照、每次事件均触发 `queueBridgePush()` 同步至本机数据桥。
+- **别人回我（`tapInEnabled`，默认开启）**：`tap.js` → `rel.js` → `content.js` 捕获 X 页面自身发出的 `NotificationsTimeline` GET 响应（过滤自身主动请求），发往 `xir:inbound:tap` → `handleInboundTap`；关闭 `tapInEnabled` 时静默跳过不写库。`Mentions` 严格按 `parseMentions` 校验，`All` / `Verified` 允许跳过点赞/关注等非帖子条目并记录 `nonTweetEntries` / `nonTweetKinds`。结果按主键去重写入 `events` 表，记录 `cur.inLastTapAt` / `cur.inLastTapCounts`，**绝不推进 `cur.syncedId`**；全程记录 `inbound_tap`（以及异常时的 `inbound_tap_skipped` / `inbound_tap_failed`）与 `web_mentions_response` 日志，并在有新增时立即刷新快照。
 - **我回别人（`tapOutEnabled`，默认开启）**：
-  - `CreateTweet` 响应经 `xir:outbound:tap` → `handleOutboundTap` 处理：原创/引用主帖刷新 `lastPostAt` 供发帖排期缓冲（不受 `tapOutEnabled` 影响）；回复事件在 `tapOutEnabled` 开启时写入 `OUT` 表并记录 `outbound_tap` / `outbound_tap_unmatched`、`cur.outLastTapAt` / `cur.outLastTapCounts`、触发 `queueBridgePush()`（不碰 `cur.out`）。
-  - `UserRepliesTimeline` / `UserTweetsAndReplies` GET 响应经 `xir:replies:tap` → `handleRepliesTap` 在 `tapOutEnabled` 开启时核验 URL 中 `variables.userId === me.userId`（浏览他人主页时静默跳过），调用 `parseMyReplies` 写入 `OUT` 表，记录 `outbound_replies_tap` / `outbound_replies_tap_skipped` / `outbound_replies_tap_failed` 与 `cur.outLastTapAt` / `cur.outLastTapCounts`，**绝不碰 `cur.out`**（不推进 `syncedId` / `coverTs` / `lastAt`），每次事件均触发 `queueBridgePush()`。
+  - `CreateTweet` 响应经 `xir:outbound:tap` → `handleOutboundTap` 处理：原创/引用主帖在 `showSchedule` 开启时刷新 `lastPostAt` 供发帖排期缓冲（不受 `tapOutEnabled` 影响）；回复事件在 `tapOutEnabled` 开启时写入 `OUT` 表并记录 `outbound_tap` / `outbound_tap_unmatched`、`cur.outLastTapAt` / `cur.outLastTapCounts`（不碰 `cur.out`）。
+  - `UserRepliesTimeline` / `UserTweetsAndReplies` GET 响应经 `xir:replies:tap` → `handleRepliesTap` 在 `tapOutEnabled` 开启时核验 URL 中 `variables.userId === me.userId`（浏览他人主页时静默跳过），调用 `parseMyReplies` 写入 `OUT` 表，记录 `outbound_replies_tap` / `outbound_replies_tap_skipped` / `outbound_replies_tap_failed` 与 `cur.outLastTapAt` / `cur.outLastTapCounts`，**绝不碰 `cur.out`**（不推进 `syncedId` / `coverTs` / `lastAt`）。
 
 ### 出站手动同步（`cursor.out`）
 
