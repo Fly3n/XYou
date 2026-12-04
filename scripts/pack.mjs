@@ -27,9 +27,10 @@ assert.match(version, /^\d+\.\d+\.\d+$/, `非法版本号: ${version}`);
 
 const stage = mkdtempSync(path.join(os.tmpdir(), 'xir-pack-'));
 try {
-  // 1. 仅复制运行时所需目录与声明文件
-  cpSync(path.join(ROOT, 'icons'), path.join(stage, 'icons'), { recursive: true });
-  cpSync(path.join(ROOT, 'src'), path.join(stage, 'src'), { recursive: true });
+  // 1. 仅复制运行时所需目录与声明文件（排除 .DS_Store 等系统垃圾文件）
+  const skipJunk = (srcPath) => path.basename(srcPath) !== '.DS_Store';
+  cpSync(path.join(ROOT, 'icons'), path.join(stage, 'icons'), { recursive: true, filter: skipJunk });
+  cpSync(path.join(ROOT, 'src'), path.join(stage, 'src'), { recursive: true, filter: skipJunk });
   for (const doc of ['LICENSE', 'PRIVACY.md']) {
     if (existsSync(path.join(ROOT, doc))) cpSync(path.join(ROOT, doc), path.join(stage, doc));
   }
