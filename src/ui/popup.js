@@ -449,12 +449,15 @@ function renderDataSettings(s, rules, { isSession, isVisibleSession, outState })
   const outboundTapAt = s.cursor.outLastTapAt || null;
   const inTapTag = { All: '全部', Mentions: '提及', Verified: '已认证' }[s.cursor.inLastTapCounts?.timeline] || '';
   const outTapTag = s.cursor.outLastTapCounts?.source === 'replies_timeline' ? '回复栏' : s.cursor.outLastTapCounts?.source === 'create_tweet' ? '发帖' : '';
-  $('inLastAt').textContent = fmtCompactTime(latestOf(inboundAt, inboundTapAt));
-  $('outLastAt').textContent = fmtCompactTime(latestOf(outboundAt, outboundTapAt));
-  $('inReadSummary').textContent = `最近读取：${readSummary(inboundAt, s.cursor.inLastReadCounts, true)}`
-    + (inboundTapAt ? `；最近旁听${inTapTag ? `（${inTapTag}）` : ''}：${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}` : '');
-  $('outReadSummary').textContent = `最近读取：${readSummary(outboundAt, out?.lastReadCounts, true)}`
-    + (outboundTapAt ? `；最近旁听${outTapTag ? `（${outTapTag}）` : ''}：${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}` : '');
+  $('inLastAt').textContent = inboundTapAt ? fmtCompactTime(inboundTapAt) : '暂无旁听';
+  $('outLastAt').textContent = outboundTapAt ? fmtCompactTime(outboundTapAt) : '暂无旁听';
+  $('inReadSummary').textContent = inboundTapAt
+    ? `最近旁听${inTapTag ? `（${inTapTag}）` : ''}：${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}`
+    : '暂无旁听记录';
+  $('outReadSummary').textContent = outboundTapAt
+    ? `最近旁听${outTapTag ? `（${outTapTag}）` : ''}：${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}`
+    : '暂无旁听记录';
+  $('manualReadSummary').textContent = `最近补读 · 别人回我：${readSummary(inboundAt, s.cursor.inLastReadCounts, true)}；我回别人：${readSummary(outboundAt, out?.lastReadCounts, true)}`;
 
   const suggest = suggestFetchWindow(latestOf(inboundAt, inboundTapAt, outboundAt, outboundTapAt));
   $('fetchSuggest').textContent = suggest.note;
@@ -509,7 +512,7 @@ function renderDataStatus(id, data, initializedAt, spanLabel, readAt, counts, ta
     ['本机条数', `${data.count} 条`],
     ['记录日期', data.count ? `${fmtShortDay(data.from)} – ${fmtShortDay(data.to)}` : '暂无记录'],
     ['上次补读', initializedAt ? `${fmtTime(initializedAt)}${spanLabel ? `（${spanLabel}）` : ''}` : '未补读'],
-    ['上次读取', readSummary(readAt, counts)],
+    ['上次手动补读', readSummary(readAt, counts)],
   ];
   if (tapAt) fields.push(['上次旁听', readSummary(tapAt, tapCounts)]);
   renderFields(id, fields);

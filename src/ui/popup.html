@@ -57,11 +57,9 @@
 
       <div class="tip" id="tip-board" hidden>
         <ul>
-          <li>排名：所选范围内，他直接评论我主帖的第一层次数（与「我回 N」对称）。</li>
-          <li>「我回 N」：同一范围内，我直接评论他的帖子几次（只算第一层）。</li>
-          <li>范围可以比补读的长：数据是日常攒出来的，本机最多存 3 个月。</li>
-          <li>点头像去他的主页；点这一行其余位置展开双方回复明细，点时间跳原帖。</li>
-          <li>次数小块颜色和时间线标签一致，可在「设置」页自定义。</li>
+          <li>切换左上角时间范围仅重算本机已有数据，不发任何请求。</li>
+          <li>点击头像可打开对方主页；点击整行其余位置可展开双方最近 50 条互动明细，点击时间跳转原帖。</li>
+          <li>点击「导出」可在本地生成当前榜单或全量记录的 CSV 表格。</li>
         </ul>
       </div>
 
@@ -93,31 +91,34 @@
     <!-- 设置页：3 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
     <section id="view-settings" hidden>
       <section class="card">
-        <h2>数据同步</h2>
+        <h2>旁听收集 <button type="button" class="q" data-tip="tip-tap-overview" aria-label="旁听收集说明">?</button></h2>
+        <div class="tip" id="tip-tap-overview" hidden>
+          <p>后台不做定时抓取；开启后，你在电脑正常浏览或回复 X 时自动监听页面已有数据并去重入库（零额外请求）。双向均只统计直接评论主帖的一级互动。</p>
+        </div>
 
         <div class="switch-row sync-row">
           <label class="switch-main" for="tapInEnabled">
-            <span class="switch-text">旁听收集 <span class="scope">[别人回我]</span></span>
+            <span class="switch-text">别人回我</span>
             <span class="read-at" id="inLastAt"></span>
           </label>
-          <button type="button" class="q" data-tip="tip-in-auto" aria-label="旁听收集（别人回我）说明">?</button>
+          <button type="button" class="q" data-tip="tip-in-auto" aria-label="别人回我旁听说明">?</button>
           <input type="checkbox" class="switch" id="tapInEnabled">
         </div>
         <div class="tip" id="tip-in-auto" hidden>
-          <p>开启后，你在电脑浏览 X「通知 / 提及」页时自动旁听并去重记录回复（零主动请求、无时间窗口限制，后台不做定时抓接口）。</p>
+          <p>开启后，你在电脑浏览 X「通知 / 提及」页时，自动监听并收集对方直接回复你主帖的一级互动（零主动请求）。</p>
           <p id="inReadSummary"></p>
         </div>
 
         <div class="switch-row sync-row">
           <label class="switch-main" for="tapOutEnabled">
-            <span class="switch-text">旁听收集 <span class="scope">[我回别人]</span></span>
+            <span class="switch-text">我回别人</span>
             <span class="read-at" id="outLastAt"></span>
           </label>
-          <button type="button" class="q" data-tip="tip-out-auto" aria-label="旁听收集（我回别人）说明">?</button>
+          <button type="button" class="q" data-tip="tip-out-auto" aria-label="我回别人旁听说明">?</button>
           <input type="checkbox" class="switch" id="tapOutEnabled">
         </div>
         <div class="tip" id="tip-out-auto" hidden>
-          <p>开启后，你在电脑发回复或浏览本人主页「回复」栏时自动旁听并去重记录（零主动请求）。</p>
+          <p>开启后，你在电脑发送评论或浏览本人主页「回复」栏时，自动监听并收集你直接评论对方主帖的一级互动（零主动请求）。</p>
           <p id="outReadSummary"></p>
         </div>
 
@@ -135,7 +136,8 @@
           </span>
         </div>
         <div class="tip" id="tip-manual-fetch" hidden>
-          <p>按需从当下往回手动拉取（1–24 小时或 1–15 天），用于补齐手机端或未刷到的历史。仅在 08:00–24:00 且 X 页面前台可见时执行；≤ 24 小时走轻量节奏，2–15 天走慢速回填；命中连续覆盖区间自动早停，两路各自 10 分钟冷却。手动补读经网页接口只读拉取，请按需使用。</p>
+          <p>用于按需补齐手机端产生或未刷到的历史（1–24 小时或 1–15 天）。仅在 08:00–24:00 且当前 X 页面前台可见时执行；命中连续覆盖区间自动早停，两路各自 10 分钟冷却。手动补读经网页接口只读拉取，请按需使用。</p>
+          <p id="manualReadSummary"></p>
         </div>
         <p class="hint" id="fetchSuggest"></p>
         <p class="hint warn-text" id="fetchVisibilityHint" hidden></p>
@@ -161,7 +163,7 @@
 
       <section class="card">
         <h2>页面显示 <button type="button" class="q" data-tip="tip-show" aria-label="页面显示说明">?</button></h2>
-        <div class="tip" id="tip-show" hidden><p>自由开关 X 页面上的内联标签与轻量辅助功能。互是互关，粉是对方关注你，M 表示通知里的回复发生在你的帖子下。「发帖排期快捷档期」关闭后会同时停用界面与排期旁听记录，不受「旁听收集」开关影响。</p></div>
+        <div class="tip" id="tip-show" hidden><p>自由开关 X 页面上的内联标签与轻量效率功能（仅对已开启本插件的账号生效，零额外请求）。互 = 互关，粉 = 对方关注你，M = 通知里发生在你帖子下的回复（含二/三级）；「复制原文」在推文分享菜单中直接复制全文与展开链接；「发帖排期快捷档期」关闭后会同时停用排期面板与排期旁听。</p></div>
 
         <label class="switch-row">
           <span class="switch-text">名次标签（名次 + 回复次数）</span>
@@ -180,18 +182,18 @@
           <input type="checkbox" class="switch" id="showPlace">
         </label>
         <label class="switch-row">
-          <span class="switch-text">推文分享菜单显示「复制原文」</span>
+          <span class="switch-text">推文分享菜单「复制原文」</span>
           <input type="checkbox" class="switch" id="showShareCopy">
         </label>
         <label class="switch-row">
-          <span class="switch-text">发帖排期快捷档期（含排期旁听）</span>
+          <span class="switch-text">发帖排期快捷档期</span>
           <input type="checkbox" class="switch" id="showSchedule">
         </label>
       </section>
 
       <section class="card">
         <h2>榜单口径与标签颜色 <button type="button" class="q" data-tip="tip-rules" aria-label="榜单口径与标签颜色说明">?</button></h2>
-        <div class="tip" id="tip-rules" hidden><p>先按回复次数筛选，再取前几名；颜色按回复次数从最高门槛向下匹配。榜单和时间线标签共用这些设置。</p></div>
+        <div class="tip" id="tip-rules" hidden><p>先按「至少回复几次」筛选上榜成员，再按名次上限截取；标签颜色按回复次数从最高门槛向下匹配，榜单与 X 时间线标签共用此规则。</p></div>
         <div class="row field">
           <span>最多到第</span>
           <span class="stepper" data-key="topN"><button data-dir="-1">−</button><input type="number" id="topN" min="10" max="500"><button data-dir="1">+</button></span>
