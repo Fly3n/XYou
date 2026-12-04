@@ -1,14 +1,12 @@
 # 开发工具、调试与测试说明
 
-## 排障数据导出（原自动本机桥已归档）
+## 原维护期本机桥与快照页（已归档）
 
-- 原维护期自动推送到 `127.0.0.1:17321` 的本机数据桥及 `http://127.0.0.1/*` 权限已于 `v0.46.0` 彻底移除（归档于 Git 标签 `archive/with-live-bridge`，后续如需恢复可直接从该标签检出）。
-- 日常排障请直接在弹窗「高级设置与说明 → 导出诊断快照页」手动下载完整本地快照 JSON（若放到 `.local/` 目录下请勿提交或分享）。
+- 原维护期使用的本机数据桥（`127.0.0.1:17321`）与只读诊断快照页（`snapshot.html`）已从主干彻底移除，完整代码归档于 Git 标签 `archive/with-live-bridge`，后续开发调试如需恢复可直接从该标签检出。
 - 如需定位本机 Chrome 中的扩展存储，可在 `chrome://extensions/` 开启开发者模式查看当前加载目录派生的扩展 ID，再到对应 Chrome Profile 的 `Local Extension Settings/<extension-id>/` 与 `IndexedDB/` 查看。
 
-## 只读快照页与弹窗本地预览
+## 弹窗本地预览
 
-- **只读快照页**（`src/snapshot.js`、`src/ui/snapshot.html` / `snapshot.js`）：直接在扩展内打开可导出合成 JSON，作本机桥的手动兜底。
 - **弹窗本地 mock 预览**（`scripts/popup-preview.mjs`）：
   ```bash
   npm run popup:preview
@@ -41,11 +39,10 @@
   - `test/session.test.mjs`：页面仅旁听已启用会话、`CreateTweet` 旁听触发与切号清空缓存
   - `test/interface.test.mjs`：弹窗无固定入口和诊断面板、名次标签无悬浮说明的静态约束
   - `test/popup-helpers.test.mjs` / `test/popup-preview.test.mjs`：弹窗纯函数与本地预览服务
-  - `test/snapshot.test.mjs` / `test/bridge.test.mjs`：本机快照结构与桥接服务
 
 ## 运行排查
 
-- **后台日志**：`chrome://extensions` → 本插件 →「Service Worker」（最近 7 天后台静默日志亦随开发桥落盘到 `.local/xir-live.json`）。
+- **后台日志**：`chrome://extensions` → 本插件 →「Service Worker」（后台静默保留最近 48 小时精简诊断日志，可通过存储查看）。
 - **页面日志**：`x.com` 页面 DevTools 控制台。
 - **查看存储**：在 Service Worker 控制台执行 `chrome.storage.local.get(null).then(console.log)`。
-- **核对零请求**：打开 `x.com` DevTools Network 面板确认时间线标签渲染及浏览器发帖旁听期间无额外请求；扩展更新后插件会在 08:00–24:00 自动刷新各窗口当前前台 X 常规页面，后台页切回前台或跨窗口切换焦点时再补。
+- **核对零请求**：打开 `x.com` DevTools Network 面板确认时间线标签渲染及浏览器旁听期间无额外请求；扩展更新后请手动刷新已打开的 X 页面。

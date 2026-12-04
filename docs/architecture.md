@@ -44,7 +44,6 @@ Chrome Manifest V3 插件，无构建步骤，零运行时依赖，Service Worke
 | `src/diagnostics.js` | 本机诊断日志按小时分键静默写入，保留最近 48 小时并限制单桶/总条数与大数组长度，支持按账号清理 `clearDiagnostics` | 改日志字段或保留期 |
 | `src/ui/popup-helpers.js` | 弹窗纯函数与常量：格式化、状态文案（含两路任务阶段 `inTaskPhase` / `inIncStatusText` / `outTaskState`）、安全主页链接/ID 展示与防公式注入 CSV 导出构造 | 改弹窗文案或导出格式 |
 | `src/ui/popup.html` / `popup.js` / `popup.css` | 弹窗「榜单」「设置」两页渲染与事件处理；全套内联二次确认、滑动开关、对称补读双按钮、拍平高级设置区；引入 `badge.css` 共用色板 | 改界面 |
-| `src/snapshot.js` / `src/ui/snapshot.*` | 只读本机诊断快照页：把 `chrome.storage.local` 与 IndexedDB 合成 JSON 手动导出，在高级设置区提供入口 | 改快照格式 |
 | `scripts/check-contracts.mjs` / `release-check.mjs` / `pack.mjs` / `popup-preview.mjs` | 静态契约门禁、正式分发自检、纯净发行 zip 打包、弹窗本地 mock 预览服务 | 改工程护栏或预览 |
 
 ## 模块隔离与工程约束

@@ -92,7 +92,7 @@ npm run popup:preview  # 本地 127.0.0.1:17322 预览弹窗（带 mock 数据�
 | [docs/architecture.md](docs/architecture.md) | 架构数据流、全量文件职责表、模块隔离红线与共存约定 |
 | [docs/storage-and-state.md](docs/storage-and-state.md) | IndexedDB 表结构、`chrome.storage.local` 键表、状态机与 `PACE` 风控参数 |
 | [docs/x-endpoints.md](docs/x-endpoints.md) | X 网页内部接口实测状态、限流额度与字段说明 |
-| [docs/dev-tools.md](docs/dev-tools.md) | 弹窗预览、诊断快照导出与自动化测试清单 |
+| [docs/dev-tools.md](docs/dev-tools.md) | 弹窗本地预览、打包与自动化测试清单 |
 | [PRIVACY.md](PRIVACY.md) | 中英双语隐私政策 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 本地开发、模块边界与贡献规范 |
 | [CHANGELOG.md](CHANGELOG.md) | 各版本更新流水 |
