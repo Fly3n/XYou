@@ -9,10 +9,7 @@
   - `npm run bridge`：前台运行桥接接收服务
   - `npm run bridge:install` / `npm run bridge:uninstall`：安装或卸载 `~/Library/LaunchAgents/com.xir.live-bridge.plist`
 - 两个 `.local/` 文件包含账号标识和回复正文，绝不提交或分享。
-- 负责人本机 Chrome 存储定位（2026-11-21 核对，扩展 ID 由源码绝对路径派生，不可随意移动源码目录）：
-  - `~/Library/Application Support/Google/Chrome/Default/Local Extension Settings/pplobbjmpgfdghaapmflccigedljpkfm/`
-  - `~/Library/Application Support/Google/Chrome/Default/IndexedDB/chrome-extension_pplobbjmpgfdghaapmflccigedljpkfm_0.indexeddb.leveldb/`
-  - 仅用于定位与备份核对，不直接读写 LevelDB（macOS TCC 亦会拦截终端访问）；维护期一律通过 `.local/xir-live.json` 读取。
+- 如需定位本机 Chrome 中的扩展存储，可在 `chrome://extensions/` 开启开发者模式查看当前加载目录派生的扩展 ID，再到对应 Chrome Profile 的 `Local Extension Settings/<extension-id>/` 与 `IndexedDB/` 查看；不建议直接读写 LevelDB，维护期请通过快照页或 `.local/xir-live.json` 查看。
 
 ## 只读快照页与弹窗本地预览
 
