@@ -110,14 +110,11 @@ function myConversations(events, out = []) {
 }
 
 /**
- * 「在我的帖子下」的回复（任何一层）：对话根帖是我的。计数（回复榜）和通知列表的 M 都用它（别人回我不分层都算）。
- * 表里存的都是「回复的是我」的，所以这里只要判断根帖是不是我的。
- * root_mine 为 null 的（抓取时看不出根帖是谁的），同一对话里有别的记录证明根帖是我的就算；否则不算。
- * 他在别人帖子下（包括他自己的帖子）回我的不算。
+ * 计入回复榜的「别人回我」：只统计直接回复我主帖的第一层（与「我回别人」口径完全对称、100% 确切）。
+ * 二/多级深层追评、他帖下回我、引用与普通 @ 均不计入榜单；通知列表小 M 仍由 replyPlaces 单独覆盖全层级。
  */
-export function underMyPosts(events, out = []) {
-  const mine = myConversations(events, out);
-  return events.filter((e) => e.root_mine === true || (e.root_mine === null && mine.has(e.conversation_id)));
+export function underMyPosts(events) {
+  return events.filter((e) => e.root_mine === true && (!e.target_post_id || !e.conversation_id || e.target_post_id === e.conversation_id));
 }
 
 /**

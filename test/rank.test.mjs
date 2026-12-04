@@ -2,7 +2,7 @@
 // 运行：npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ranking, outboundCounts, repliesOf, badgeSnapshot, underMyPosts, cleanRules, colorOf, DEFAULT_RULES, DAY_MS, inboundInitCovered, outboundInitCovered } from '../src/rank.js';
+import { ranking, outboundCounts, repliesOf, replyPlaces, badgeSnapshot, underMyPosts, cleanRules, colorOf, DEFAULT_RULES, DAY_MS, inboundInitCovered, outboundInitCovered } from '../src/rank.js';
 import { NOW, ev, rules, board } from './helpers/fixtures.mjs';
 
 test('回复榜：时间窗、同分按最近回复、次数不够的不上榜', () => {
@@ -69,10 +69,10 @@ test('标签颜色：按次数分档，不按名次', () => {
   assert.equal(colorOf(99, cleanRules({ tiers: [], baseColor: 'purple' })), 'purple');
 });
 
-test('点开某人：窗口内、我帖子下的回复，新的在前', () => {
+test('点开某人：窗口内、我主帖下的一级直接回复，新的在前', () => {
   const events = [{ ...ev(1, 'a', 1), text: '早' }, ev(2, 'a', 3), ev(3, 'a', 10), { ...ev(4, 'a', 2), root_mine: false }, { ...ev(6, 'a', 1.5), target_post_id: 'deep' }, ev(5, 'b', 1)];
   const d = repliesOf(events, 'a', rules(), NOW);
-  assert.deepEqual([d.total, d.items.map((x) => [x.id, x.text])], [3, [['1', '早'], ['6', ''], ['2', '']]], '深层回复也算，别人帖子下的不算');
+  assert.deepEqual([d.total, d.items.map((x) => [x.id, x.text])], [2, [['1', '早'], ['2', '']]], '只计一级直接回复，深层与别人帖子下的不算');
   assert.equal(repliesOf(events, 'a', rules(), NOW, 1).items.length, 1);
 });
 
@@ -101,27 +101,29 @@ test('标签快照：就是榜上的人，键为小写 handle', () => {
   assert.equal(badgeSnapshot(evs, rules({ windowDays: 15 }), NOW, []).a.replied, 0);
 });
 
-test('口径：别人回我，在我帖子下回我的都算、不分层；别人帖子下的不算', () => {
+test('口径：别人回我与我回别人对称，榜单只算直接回复主帖的第一层；二/多级不计入榜单', () => {
   const e = (id, conv, target, root_mine) => ({ ...ev(id, 'a', 1), conversation_id: conv, target_post_id: target, root_mine });
   const events = [
-    e(1, 'p', 'p', true), // 直接评论我的帖子 p
-    e(2, 'p', 'my-comment', null), // 我帖子下：他评论 → 我回他 → 他再回我。根帖看不出来，但同一对话里第 1 条证明是我的
-    e(3, 'q', 'x', false), // 别人的帖子（包括他自己的）下回我
-    e(4, 'r', 'x', null), // 看不出根帖是谁的、也没有旁证：不算
-    e(5, 's', 'my-thread', null), // 我自己串推下回我：「我回别人」表里我在 s 下回过（own），证明 s 是我的
+    e(1, 'p', 'p', true), // 直接评论我的主帖 p（一级）-> 计入
+    e(2, 'p', 'my-comment', null), // 我帖子下的深层追评（二/三级）-> 不计入榜单
+    e(3, 'q', 'x', false), // 别人的帖子（包括他自己的）下回我 -> 不计入
+    e(4, 'r', 'x', null), // 看不出根帖是谁的深层回复 -> 不计入
+    e(5, 's', 'my-thread', null), // 我自己串推下的深层回复 -> 不计入榜单
+    e(6, 'p2', 'p2', true), // 另一条直接评论我的主帖 p2（一级）-> 计入
   ];
   const own = [{ id: 'o', own: true, conversation_id: 's', reply_to_id: 's', root_user_id: '1', created_at: NOW - DAY_MS }];
-  assert.deepEqual(ranking(events, rules(), NOW).rows.map((r) => r.count), [2]);
-  assert.deepEqual(ranking(events, rules(), NOW, own).rows.map((r) => [r.count, r.replied]), [[3, 0]], 'own 只用来认对话，不算「我回 N」');
+  assert.deepEqual(underMyPosts(events, own).map((x) => x.id), ['1', '6']);
+  assert.deepEqual(ranking(events, rules(), NOW, own).rows.map((r) => [r.count, r.replied]), [[2, 0]], '只计一级直接回复，own 不算我回 N');
 });
 
-test('通知列表 M 的「在我帖子下」不分层：根帖归属未知的靠同一对话补判', () => {
-  const e = (id, conversation_id, root_mine) => ({ ...ev(id, 'a', 1), conversation_id, root_mine });
-  const kept = underMyPosts([
-    e(1, 'mine', true), // 直接评论我的帖子
-    e(2, 'mine', null), // 同一对话里的深层回复，根帖已被上一条证明是我的
-    e(3, 'theirs', false), // 我在别人帖子下评论，对方回我
-    e(4, 'unknown', null), // 看不出根帖是谁的，也没有旁证
-  ]);
-  assert.deepEqual(kept.map((x) => x.id), ['1', '2']);
+test('通知列表 M 与榜单解耦：仍覆盖我帖子下的全层级（含二、三级）', () => {
+  const e = (id, conversation_id, target_post_id, root_mine) => ({ ...ev(id, 'a', 1), conversation_id, target_post_id, root_mine });
+  const events = [
+    e(1, 'mine', 'mine', true), // 直接评论我的主帖（一级）
+    e(2, 'mine', 'c1', null), // 同一对话里的深层回复（二/三级）
+    e(3, 'theirs', 'c2', false), // 我在别人帖子下评论，对方回我
+    e(4, 'unknown', 'c3', null), // 无旁证的孤立深层回复
+  ];
+  const places = replyPlaces(events, [], ['1', '2', '3', '4', '999'], { 999: 'mine' });
+  assert.deepEqual(places, { 1: 'me', 2: 'me', 3: null, 4: null, 999: 'me' });
 });
