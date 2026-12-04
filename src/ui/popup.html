@@ -45,13 +45,6 @@
           <option value="90">最近 3 个月</option>
         </select>
         <input id="search" type="search" placeholder="搜名字或 @ID">
-        <details class="menu" id="exportMenu">
-          <summary title="导出成 CSV 表格">导出</summary>
-          <div class="pop">
-            <button id="exportBoard">导出榜单</button>
-            <button id="exportAll">导出全量数据</button>
-          </div>
-        </details>
         <button class="q" data-tip="tip-board" title="榜单说明">?</button>
       </div>
 
@@ -59,7 +52,7 @@
         <ul>
           <li><b>时间范围</b>：切换左上角仅重算本机已有数据，不发任何请求。</li>
           <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
-          <li><b>导出表格</b>：点击「导出」在本地生成当前榜单或全量 CSV。</li>
+          <li><b>导出与备份</b>：CSV 表格导出与 JSON 迁移备份在「设置 → 导出与备份」。</li>
         </ul>
       </div>
 
@@ -80,7 +73,7 @@
 
       <div class="banner err" id="keepWarn" hidden>
         <span id="keepWarnText"></span>
-        <button id="keepExport">导出全量数据</button>
+        <button id="keepExport">去导出 / 备份</button>
       </div>
       <p class="hint meta-line" id="boardMeta" hidden></p>
       <p class="hint status-line" id="jobLine" hidden></p>
@@ -88,7 +81,7 @@
       <ol id="list"></ol>
     </section>
 
-    <!-- 设置页：3 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
+    <!-- 设置页：4 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
     <section id="view-settings" hidden>
       <section class="card">
         <h2>旁听收集 <button type="button" class="q" data-tip="tip-tap-overview" aria-label="旁听收集说明">?</button></h2>
@@ -258,6 +251,34 @@
             <button id="resetCancel" hidden>取消</button>
           </div>
         </div>
+      </section>
+
+      <section class="card" id="exportBackupCard">
+        <h2>导出与备份 <button type="button" class="q" data-tip="tip-export-backup" aria-label="导出与备份说明">?</button></h2>
+        <div class="tip" id="tip-export-backup" hidden>
+          <ul>
+            <li><b>表格导出（CSV）</b>：生成带 BOM 的表格文件，适合在 Excel / Numbers 查看与筛选，不能导回插件。</li>
+            <li><b>迁移备份（JSON）</b>：打包当前账号的双向回复记录与规则设置，用于换电脑、重装或切换 Chrome 商店版。</li>
+            <li><b>安全恢复</b>：恢复前自动校验账号归属，按帖子 ID 合并去重、空值不覆盖已知事实，不会清空现有记录。</li>
+          </ul>
+        </div>
+        <div class="action-group">
+          <div class="action-group-label">表格导出（CSV）</div>
+          <div class="row action-row">
+            <button id="exportBoard">导出当前榜单</button>
+            <button id="exportAll">导出全量记录</button>
+          </div>
+        </div>
+        <div class="sub-divider"></div>
+        <div class="action-group">
+          <div class="action-group-label">迁移备份（JSON）</div>
+          <div class="row action-row">
+            <button id="backupExport">备份数据</button>
+            <button id="backupImport">恢复备份</button>
+            <input type="file" id="backupFile" accept=".json,application/json" hidden>
+          </div>
+        </div>
+        <p class="hint" id="backupStatus" role="status"></p>
       </section>
 
       <details class="card fold" id="advanced">

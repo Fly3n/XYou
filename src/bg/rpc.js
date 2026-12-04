@@ -1,5 +1,5 @@
 // 后台数据清理与消息路由表（内容脚本 xir:* 与弹窗 RPC）。
-import { getEvents, clearEvents, pruneEvents, kvGet, kvSet, kvRemove, keys, getSettings, OUT } from '../db.js';
+import { getEvents, putEvents, clearEvents, pruneEvents, kvGet, kvSet, kvRemove, keys, getSettings, DEFAULT_SETTINGS, OUT } from '../db.js';
 import { replyPlaces, repliesOf, cleanRules, DAY_MS, WINDOWS, INIT_WINDOWS, KEEP_DAYS } from '../rank.js';
 import { record, clearDiagnostics } from '../diagnostics.js';
 import { mentionsEvidence } from '../x/mentions-diagnostics.js';
@@ -35,6 +35,97 @@ export async function clearData(account) {
     await serial(() => kvRemove([keys.cursor(account), keys.job(account), keys.snap(account), keys.alert(account), keys.scheduled(account), keys.lastPostAt(account)])); // 和改 cursor 的排同一个队
     await clearDiagnostics(account).catch(() => {});
     return { ok: true };
+  } finally {
+    releaseBusy();
+  }
+}
+
+const BACKUP_FORMAT = 'xyou-backup';
+const BACKUP_VERSION = 1;
+const safeStr = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
+const safeNullableStr = (v, max = 200) => (typeof v === 'string' && v ? v.slice(0, max) : null);
+const isValidId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
+const isValidTs = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+function sanitizeInboundEvent(e) {
+  if (!e || typeof e !== 'object' || !isValidId(e.id) || !isValidId(e.actor_id) || !isValidTs(e.created_at)) return null;
+  return {
+    id: e.id,
+    actor_id: e.actor_id,
+    actor_handle: safeStr(e.actor_handle, 64),
+    actor_name: safeStr(e.actor_name, 120),
+    actor_avatar: safeStr(e.actor_avatar, 512),
+    created_at: e.created_at,
+    target_post_id: safeStr(e.target_post_id, 64),
+    conversation_id: safeStr(e.conversation_id, 64),
+    root_mine: typeof e.root_mine === 'boolean' ? e.root_mine : null,
+    text: safeStr(e.text, 400),
+  };
+}
+
+function sanitizeOutboundEvent(e) {
+  if (!e || typeof e !== 'object' || !isValidId(e.id) || !isValidTs(e.created_at)) return null;
+  return {
+    ...(e.own === true ? { own: true } : {}),
+    id: e.id,
+    created_at: e.created_at,
+    reply_to_id: safeStr(e.reply_to_id, 64),
+    to_user_id: safeNullableStr(e.to_user_id, 64),
+    root_user_id: safeNullableStr(e.root_user_id, 64),
+    root_handle: safeNullableStr(e.root_handle, 64),
+    conversation_id: safeStr(e.conversation_id, 64),
+    text: safeStr(e.text, 400),
+  };
+}
+
+export async function exportBackup(account) {
+  const accounts = await kvGet(keys.accounts, {});
+  const acc = accounts[account];
+  if (!acc) return { error: '未找到该账号，无法生成备份。' };
+  const stripAccount = ({ account: _a, ...rest }) => rest;
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: now(),
+    account: { userId: acc.userId || '', handle: acc.handle || '' },
+    settings: await getSettings(account),
+    inbound: (await getEvents(account)).map(stripAccount),
+    out: (await getEvents(account, OUT)).map(stripAccount),
+  };
+}
+
+export async function importBackup(account, backup) {
+  const accounts = await kvGet(keys.accounts, {});
+  const target = accounts[account];
+  if (!target) return { error: '未找到目标账号，请先为此账号开启 XYou。' };
+  if (!backup || typeof backup !== 'object' || backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION) {
+    return { error: '备份文件格式不正确，请选择 XYou 导出的 JSON 备份文件。' };
+  }
+  if (!Array.isArray(backup.inbound) || !Array.isArray(backup.out)) {
+    return { error: '备份文件缺少互动记录列表，无法恢复。' };
+  }
+  const srcUid = typeof backup.account?.userId === 'string' ? backup.account.userId.trim() : '';
+  if (srcUid && target.userId && srcUid !== String(target.userId)) {
+    const who = backup.account?.handle ? `@${backup.account.handle}` : `ID ${srcUid}`;
+    return { error: `这份备份属于账号 ${who}，请先切换到对应账号再恢复。` };
+  }
+  const cleanIn = backup.inbound.map(sanitizeInboundEvent).filter(Boolean);
+  const cleanOut = backup.out.map(sanitizeOutboundEvent).filter(Boolean);
+  if ((backup.inbound.length > 0 && !cleanIn.length) || (backup.out.length > 0 && !cleanOut.length)) {
+    return { error: '备份文件中的记录结构损坏，已取消恢复。' };
+  }
+  if (!tryAcquireBusy()) return { error: '正在读取数据，请等这次读取结束再恢复备份。' };
+  try {
+    const inAdded = await putEvents(account, cleanIn);
+    const outAdded = await putEvents(account, cleanOut, OUT);
+    let settingsRestored = false;
+    if (backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
+      const next = cleanRules({ ...DEFAULT_SETTINGS, ...backup.settings });
+      await kvSet(keys.settings(account), next);
+      settingsRestored = true;
+    }
+    await refreshSnapshot(account);
+    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOut.length, outAdded, settingsRestored };
   } finally {
     releaseBusy();
   }
@@ -209,6 +300,8 @@ export const handlers = {
     return board(account); // { rows, people, replies }
   },
   exportAll: async ({ account }) => ({ inbound: await getEvents(account), out: await getEvents(account, OUT) }),
+  exportBackup: ({ account }) => exportBackup(account),
+  importBackup: ({ account, backup }) => importBackup(account, backup),
   getReplies: async ({ account, actorId }) => repliesOf(await getEvents(account), actorId, await getSettings(account), now(), 50, await getEvents(account, OUT)),
   startBackfill: ({ account }) => startBackfill(account),
   syncOutNow: ({ account }) => syncOutNow({ account }),

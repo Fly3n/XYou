@@ -22,6 +22,14 @@ test('弹窗不再提供固定入口和前端诊断面板且设置页收敛高�
   assert.match(html, /id="fetchUnit"/);
   assert.match(html, /id="fetchInBtn"/);
   assert.match(html, /id="fetchOutBtn"/);
+  assert.doesNotMatch(html, /id="exportMenu"/, '导出菜单应从榜单页移入设置页独立卡片');
+  assert.match(html, /id="exportBackupCard"/);
+  assert.match(html, /id="exportBoard"/);
+  assert.match(html, /id="exportAll"/);
+  assert.match(html, /id="backupExport"/);
+  assert.match(html, /id="backupImport"/);
+  assert.match(html, /id="backupFile"/);
+  assert.ok(html.indexOf('id="exportBackupCard"') < html.indexOf('id="advanced"'), '导出与备份卡片应在高级折叠区之前');
   assert.ok(html.indexOf('id="tapInEnabled"') < html.indexOf('id="fetchInBtn"'), '旁听收集开关应在手动补读按钮之前');
   assert.ok(html.indexOf('id="fetchInBtn"') < html.indexOf('id="advanced"'), '手动补读按钮应在高级折叠区之前');
   assert.ok(html.indexOf('id="fetchOutBtn"') < html.indexOf('id="advanced"'), '我回别人手动补读按钮应在高级折叠区之前');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { putEvents } from '../src/db.js';
+import { putEvents, getEvents, getSettings, OUT } from '../src/db.js';
 import { createBgEnv } from './helpers/bg-env.mjs';
 
 const env = await createBgEnv();
@@ -364,4 +364,70 @@ test('账号异常硬熔断：命中 403/验证锁定信号、连续 3 次 429 �
     chrome.tabs.sendMessage = realSendHtml;
   }
   assert.equal(store['cursor:me'].circuitBroken.code, 'html_challenge', 'HTML 挑战页落入 not_json 触发硬熔断');
+});
+
+test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去重保事实与设置还原', async () => {
+  await send({ type: 'clearData', account: 'me' });
+  const base = Date.now();
+  await putEvents('me', [
+    { id: 'in-1', actor_id: '2', actor_handle: 'alice', actor_name: 'Alice', actor_avatar: 'https://img/a', created_at: base - 1000, target_post_id: '10', conversation_id: '10', root_mine: true, text: '已有正文' },
+  ]);
+  await putEvents('me', [
+    { id: 'out-1', created_at: base - 500, reply_to_id: '20', to_user_id: '2', root_user_id: '2', root_handle: 'alice', conversation_id: '20', text: '我回Alice' },
+    { id: 'out-own', created_at: base - 400, reply_to_id: '10', to_user_id: '1', root_user_id: '1', root_handle: 'me', conversation_id: '10', own: true, text: '自回复旁证' },
+  ], OUT);
+  await send({ type: 'setSettings', account: 'me', patch: { minCount: 3, topN: 150 } });
+
+  const backup = await send({ type: 'exportBackup', account: 'me' });
+  assert.equal(backup.format, 'xyou-backup');
+  assert.equal(backup.version, 1);
+  assert.equal(backup.account.userId, '1');
+  assert.equal(backup.account.handle, 'Me');
+  assert.equal(backup.settings.minCount, 3);
+  assert.equal(backup.inbound.length, 1);
+  assert.equal(backup.out.length, 2, '备份保留 own 旁证以完整还原对话归属');
+  assert.equal('account' in backup.inbound[0], false, '导出时剥离内部 account 键');
+
+  // 1. 格式非法与跨账号备份均被拒绝
+  const badFmt = await send({ type: 'importBackup', account: 'me', backup: { format: 'other', version: 1, inbound: [], out: [] } });
+  assert.match(badFmt.error, /格式不正确/);
+
+  const wrongAcc = await send({ type: 'importBackup', account: 'me', backup: { ...backup, account: { userId: '999', handle: 'other' } } });
+  assert.match(wrongAcc.error, /@other/);
+
+  // 2. 清空后从备份恢复，再二次合并导入（包含空值不应覆盖已知事实）
+  await send({ type: 'clearData', account: 'me' });
+  await send({ type: 'setSettings', account: 'me', patch: { minCount: 2, topN: 100 } });
+  const restored = await send({ type: 'importBackup', account: 'me', backup });
+  assert.equal(restored.ok, true);
+  assert.equal(restored.inAdded, 1);
+  assert.equal(restored.outAdded, 2);
+  assert.equal(restored.settingsRestored, true);
+  assert.equal((await getSettings('me')).minCount, 3, '规则设置同步恢复');
+  assert.equal((await getEvents('me')).length, 1);
+  assert.equal((await getEvents('me', OUT)).length, 2);
+
+  // 合并导入：重复 id 带空 text 不覆盖已有正文，新增一条 in-2
+  const merged = await send({
+    type: 'importBackup',
+    account: 'me',
+    backup: {
+      ...backup,
+      inbound: [
+        { ...backup.inbound[0], text: '', root_mine: null },
+        { id: 'in-2', actor_id: '3', actor_handle: 'bob', actor_name: 'Bob', created_at: base - 200, target_post_id: '11', conversation_id: '11', root_mine: true, text: '新回复' },
+      ],
+      out: backup.out,
+      settings: { minCount: 999, topN: 9999 }, // 越界值应被 cleanRules 夹回合法范围
+    },
+  });
+  assert.equal(merged.ok, true);
+  assert.equal(merged.inAdded, 1, '已有 in-1 去重不重复计数，仅新增 in-2');
+  assert.equal(merged.outAdded, 0);
+  const inRows = await getEvents('me');
+  const row1 = inRows.find((r) => r.id === 'in-1');
+  assert.equal(row1.text, '已有正文', '空值不覆盖已知正文');
+  assert.equal(row1.root_mine, true, 'null 不覆盖已知根帖归属');
+  assert.equal((await getSettings('me')).topN, 500, '越界设置被夹回上限');
+  assert.ok(store['snap:me'], '恢复后立即重算时间线标签快照');
 });

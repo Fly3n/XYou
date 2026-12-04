@@ -14,10 +14,13 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const call = (type, extra = {}) => chrome.runtime.sendMessage({ type, ...extra });
+const params = new URLSearchParams(location.search);
+const isTabMode = params.get('mode') === 'tab' || location.protocol !== 'chrome-extension:';
+if (params.get('mode') === 'tab') document.body.classList.add('is-tab');
 
 const view = {
   account: null,
-  tab: null,
+  tab: ['board', 'settings'].includes(params.get('tab')) ? params.get('tab') : null,
   rows: [],
   rules: null,
   eventCount: 0,
@@ -312,6 +315,7 @@ function renderAccountPicker(g) {
     $('updateStatus').textContent = '';
     $('updateOutStatus').textContent = '';
     $('clearStatus').textContent = '';
+    $('backupStatus').textContent = '';
     view.fetchTouched = false;
     view.inlineError = '';
   }
@@ -566,10 +570,8 @@ $('fetchAmount').addEventListener('change', () => {
   readSelectedHours();
 });
 
-// 小问号展开/收起 & 导出菜单点击外部自动收起
+// 小问号展开/收起
 document.addEventListener('click', (e) => {
-  const menu = $('exportMenu');
-  if (menu?.open && !menu.contains(e.target)) menu.open = false;
   const q = e.target.closest('.q');
   if (!q) return;
   e.preventDefault();
@@ -642,28 +644,95 @@ bindInlineConfirm('disableAccount', 'disableConfirm', 'disableCancel', async () 
   }
 });
 
-function download(name, lines) {
-  const csv = buildCsv(lines);
-  const d = new Date();
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-  const a = el('a', {
-    href: url,
-    download: `${name}_${view.handle || 'X'}_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.csv`,
-  });
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: filename });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
-  $('exportMenu').open = false;
 }
 
-$('exportBoard').addEventListener('click', () =>
-  download(`回复榜_${view.rules.windowDays}天`, buildBoardExportRows(view.rows, view.outCountable)),
-);
+function dateStamp() {
+  const d = new Date();
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+}
+
+function downloadCsv(name, lines) {
+  const csv = buildCsv(lines);
+  triggerDownload(
+    new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+    `${name}_${view.handle || 'X'}_${dateStamp()}.csv`,
+  );
+}
+
+$('exportBoard').addEventListener('click', () => {
+  downloadCsv(`回复榜_${view.rules.windowDays}天`, buildBoardExportRows(view.rows, view.outCountable));
+  $('backupStatus').textContent = `已导出当前榜单（${view.rows.length} 人）。`;
+});
 
 $('exportAll').addEventListener('click', async () => {
   const { account } = view;
   const { inbound, out: outAll } = await call('exportAll', { account });
   if (view.account !== account || !Array.isArray(inbound) || !Array.isArray(outAll)) return;
-  download('全量数据', buildAllExportRows(inbound, outAll));
+  const rows = buildAllExportRows(inbound, outAll);
+  downloadCsv('全量数据', rows);
+  $('backupStatus').textContent = `已导出全量 CSV（共 ${rows.length - 1} 条）。`;
+});
+
+$('backupExport').addEventListener('click', async () => {
+  const { account } = view;
+  const res = await call('exportBackup', { account });
+  if (view.account !== account) return;
+  if (res?.error) {
+    view.inlineError = res.error;
+    await render();
+    return;
+  }
+  const json = JSON.stringify(res, null, 2);
+  triggerDownload(
+    new Blob([json], { type: 'application/json;charset=utf-8' }),
+    `XYou备份_${view.handle || 'X'}_${dateStamp()}.json`,
+  );
+  const outCount = res.out.filter((o) => !o.own).length;
+  $('backupStatus').textContent = `已生成备份：别人回我 ${res.inbound.length} 条，我回别人 ${outCount} 条，含规则设置。`;
+});
+
+$('backupImport').addEventListener('click', () => {
+  // Chrome 扩展弹窗打开系统文件选择器会失焦自动关闭，先切到普通标签页再选文件
+  if (!isTabMode && chrome.runtime?.getURL) {
+    window.open(chrome.runtime.getURL('src/ui/popup.html?mode=tab&tab=settings&focus=backup'), '_blank');
+    return;
+  }
+  $('backupFile').value = '';
+  $('backupFile').click();
+});
+
+$('backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const { account } = view;
+  const status = $('backupStatus');
+  status.textContent = '正在校验并恢复备份…';
+  let parsed;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch {
+    status.textContent = '';
+    view.inlineError = '备份文件不是有效的 JSON，无法恢复。';
+    await render();
+    return;
+  }
+  const res = await call('importBackup', { account, backup: parsed });
+  if (view.account !== account) return;
+  if (res?.error) {
+    status.textContent = '';
+    view.inlineError = res.error;
+    await render();
+    return;
+  }
+  view.inlineError = '';
+  status.textContent = `恢复完成：别人回我新增 ${res.inAdded} 条（共 ${res.inTotal} 条），我回别人新增 ${res.outAdded} 条（共 ${res.outTotal} 条）${res.settingsRestored ? '，设置已同步' : ''}。`;
+  await render();
 });
 
 $('account').addEventListener('change', (e) => {
@@ -723,7 +792,11 @@ $('fetchOutBtn').addEventListener('click', () => runManualFetch({
   rpc: 'manualFetchOut',
   okText: (h) => `已启动我回别人补读（最近 ${formatDurationLabel(h)}）。`,
 }));
-$('keepExport').addEventListener('click', () => $('exportAll').click());
+$('keepExport').addEventListener('click', async () => {
+  view.tab = 'settings';
+  await render();
+  $('exportBackupCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
 $('pause').addEventListener('click', () => act('pauseJob'));
 $('resume').addEventListener('click', () => act('resumeJob'));
 for (const k of SHOW_KEYS) $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
@@ -755,4 +828,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   clearTimeout(redrawTimer);
   redrawTimer = setTimeout(render, 200);
 });
-render();
+render().then(() => {
+  if (params.get('focus') === 'backup' && view.account) {
+    $('backupStatus').textContent = '已在新标签页打开，点击「恢复备份」选择 JSON 文件即可。';
+    $('exportBackupCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('backupImport')?.focus();
+  }
+});

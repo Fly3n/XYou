@@ -75,6 +75,23 @@ window.chrome = {
           return repliesOf(state.inbound, msg.actorId, settings, NOW, 50, state.outbound);
         case 'exportAll':
           return { inbound: state.inbound, out: state.outbound };
+        case 'exportBackup':
+          return {
+            format: 'xyou-backup',
+            version: 1,
+            exportedAt: Date.now(),
+            account: { userId: '10001', handle: 'demo_user' },
+            settings,
+            inbound: state.inbound,
+            out: state.outbound,
+          };
+        case 'importBackup': {
+          const b = msg.backup;
+          if (!b || b.format !== 'xyou-backup' || b.version !== 1 || !Array.isArray(b.inbound) || !Array.isArray(b.out)) {
+            return { error: '备份文件格式不正确，请选择 XYou 导出的 JSON 备份文件。' };
+          }
+          return { ok: true, inTotal: b.inbound.length, inAdded: 0, outTotal: b.out.length, outAdded: 0, settingsRestored: !!b.settings };
+        }
         case 'setSettings': {
           if ('windowDays' in msg.patch && !WINDOWS.includes(msg.patch.windowDays)) return { error: '无效的榜单范围' };
           if ('initDays' in msg.patch && !INIT_WINDOWS.includes(msg.patch.initDays)) return { error: '无效的初始化范围' };
