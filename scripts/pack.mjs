@@ -34,17 +34,12 @@ try {
     if (existsSync(path.join(ROOT, doc))) cpSync(path.join(ROOT, doc), path.join(stage, doc));
   }
 
-  // 2. 剥离维护期 127.0.0.1 权限与本机数据桥实现
+  // 2. 写入纯净 manifest.json（兜底剥离任何本地回环权限）
   const cleanManifest = {
     ...manifest,
     host_permissions: (manifest.host_permissions || []).filter((h) => !/^http:\/\/127\.0\.0\.1\//.test(h)),
   };
   writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify(cleanManifest, null, 2) + '\n', 'utf8');
-  writeFileSync(
-    path.join(stage, 'src/bridge.js'),
-    '// 发行版占位模块：已剥离维护期本机数据桥。\nexport function queueBridgePush() {}\n',
-    'utf8',
-  );
 
   // 3. 校验打包目录内零 127.0.0.1 残留与语法合法
   for (const file of walkFiles(stage)) {

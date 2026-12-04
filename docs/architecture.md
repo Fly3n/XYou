@@ -29,7 +29,7 @@ Chrome Manifest V3 插件，无构建步骤，零运行时依赖，Service Worke
 | `src/content/schedule-ui.js` | X 原生排期弹窗快捷档期条：找原生表单（`data-testid` 优先、语义兜底）、上下空档切换、左右分栏前后参考卡、展示占用并点击填入日期/时间，不代点确认或发布 | X 改排期弹窗结构 |
 | `src/content/content.js` | 账号识别、代发请求、注入名次/关系/`M` 标签（纯 DOM `createElementNS` 构造 SVG）、上报接口模板与通知页/`UserRepliesTimeline`/`CreateTweet` 及排期旁听响应（过滤自身主动请求）；X DOM 选择器集中在顶部 `SEL` | X 改页面结构 |
 | `src/content/share-copy.js` | 分享菜单注入「复制原文」：受账号启用状态与 `snap:<account>.show.shareCopy` 独立开关控制，优先读 `rel.js` 原文内存（`XIRRel.tweetText`），无则退回纯 DOM 解析；纯 DOM `createElementNS` 构造图标，不发消息、不发请求 | X 改分享菜单或推文 DOM |
-| `src/background.js` | Service Worker 入口：初始化与集中注册 Chrome 事件监听（`storage.onChanged` 独立桥接挂点、`runtime.onInstalled`/`runtime.onStartup`/`alarms.onAlarm`/`runtime.onMessage`） | 增删顶级事件入口 |
+| `src/background.js` | Service Worker 入口：初始化与集中注册 Chrome 事件监听（`runtime.onInstalled`/`runtime.onStartup`/`alarms.onAlarm`/`runtime.onMessage`） | 增删顶级事件入口 |
 | `src/bg/runtime.js` | 后台公共常量 `PACE`、模拟真人停顿函数（`humanIncDelay`/`humanBackfillDelay`/`humanBatchPages`）、并发 `busy` 锁、串行 `cursor` 队列、`board` 与快照节流计算 | 调风控节奏或锁 |
 | `src/bg/alarms.js` | 按账号命名闹钟清理、重试与恢复未完成的手动任务（`job:` / 手动 `inc:` / 手动 `out:`），清理历史遗留的自动定时闹钟 | 改闹钟恢复条件 |
 | `src/bg/accounts.js` | 账号升级迁移、会话校验 `senderAccount`、启停控制、`hasVisiblePage` 前台检查、`hasStaleActiveXTab` 只读检测（不自动刷新用户页面） | 改账号隔离或页面探测 |
@@ -45,8 +45,6 @@ Chrome Manifest V3 插件，无构建步骤，零运行时依赖，Service Worke
 | `src/ui/popup-helpers.js` | 弹窗纯函数与常量：格式化、状态文案（含两路任务阶段 `inTaskPhase` / `inIncStatusText` / `outTaskState`）、安全主页链接/ID 展示与防公式注入 CSV 导出构造 | 改弹窗文案或导出格式 |
 | `src/ui/popup.html` / `popup.js` / `popup.css` | 弹窗「榜单」「设置」两页渲染与事件处理；全套内联二次确认、滑动开关、对称补读双按钮、拍平高级设置区；引入 `badge.css` 共用色板 | 改界面 |
 | `src/snapshot.js` / `src/ui/snapshot.*` | 只读本机诊断快照页：把 `chrome.storage.local` 与 IndexedDB 合成 JSON 手动导出，在高级设置区提供入口 | 改快照格式 |
-| `src/bridge.js` | 独立维护期本机数据桥（仅在 `src/background.js` 挂接，`manifest.json` 无 `127.0.0.1` 权限时自动禁用，`npm run pack` 自动剥离） | 改开发数据通道 |
-| `scripts/live-bridge.mjs` / `install-bridge.mjs` | 回环 HTTP 接收器（写 `.local/xir-live.json` 与摘要）及用户级 LaunchAgent 启停 | 改本机桥服务 |
 | `scripts/check-contracts.mjs` / `release-check.mjs` / `pack.mjs` / `popup-preview.mjs` | 静态契约门禁、正式分发自检、纯净发行 zip 打包、弹窗本地 mock 预览服务 | 改工程护栏或预览 |
 
 ## 模块隔离与工程约束

@@ -1,15 +1,10 @@
 # 开发工具、调试与测试说明
 
-## 本机数据桥（仅维护期使用）
+## 排障数据导出（原自动本机桥已归档）
 
-- `manifest.json` 在维护期临时包含 `http://127.0.0.1/*` 站点权限，**正式分发前必须移除或改为按需授权**。
-- `src/bridge.js` 在账号/数据变化、旁听事件落盘（含新增、去重与异常日志）、任务结束、30 分钟兜底和页面上线时将 `{ accounts, data, storage, source: 'live' }` 推送到 `http://127.0.0.1:17321/ingest`；2.5 秒防抖合并，服务不在线静默退避 60 秒，不影响抓取。
-- `scripts/live-bridge.mjs` 仅监听 `127.0.0.1`，原子写出 `.local/xir-live.json` 与 `.local/xir-live.meta.json`（权限 `0600`，含账号计数与近期诊断/旁听摘要 `diagnostics`），不访问外网。
-- 常用命令：
-  - `npm run bridge`：前台运行桥接接收服务
-  - `npm run bridge:install` / `npm run bridge:uninstall`：安装或卸载 `~/Library/LaunchAgents/com.xir.live-bridge.plist`
-- 两个 `.local/` 文件包含账号标识和回复正文，绝不提交或分享。
-- 如需定位本机 Chrome 中的扩展存储，可在 `chrome://extensions/` 开启开发者模式查看当前加载目录派生的扩展 ID，再到对应 Chrome Profile 的 `Local Extension Settings/<extension-id>/` 与 `IndexedDB/` 查看；不建议直接读写 LevelDB，维护期请通过快照页或 `.local/xir-live.json` 查看。
+- 原维护期自动推送到 `127.0.0.1:17321` 的本机数据桥及 `http://127.0.0.1/*` 权限已于 `v0.46.0` 彻底移除（归档于 Git 标签 `archive/with-live-bridge`，后续如需恢复可直接从该标签检出）。
+- 日常排障请直接在弹窗「高级设置与说明 → 导出诊断快照页」手动下载完整本地快照 JSON（若放到 `.local/` 目录下请勿提交或分享）。
+- 如需定位本机 Chrome 中的扩展存储，可在 `chrome://extensions/` 开启开发者模式查看当前加载目录派生的扩展 ID，再到对应 Chrome Profile 的 `Local Extension Settings/<extension-id>/` 与 `IndexedDB/` 查看。
 
 ## 只读快照页与弹窗本地预览
 

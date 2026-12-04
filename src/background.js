@@ -1,7 +1,6 @@
 // 后台 Service Worker 入口：装配各领域模块并集中注册 Chrome 事件监听。
 import { kvGet, keys } from './db.js';
 import { record, readDiagnostics } from './diagnostics.js';
-import { queueBridgePush } from './bridge.js';
 import {
   TICK_ALARM, JOB_ALARM, INC_ALARM, OUT_ALARM,
   enabledAccounts, enabledAccount, refreshSnapshot,
@@ -17,13 +16,7 @@ async function ensureTick() {
   await migrateAccounts();
   if (!(await chrome.alarms.get(TICK_ALARM))) await chrome.alarms.create(TICK_ALARM, { periodInMinutes: 30 });
   await Promise.all((await enabledAccounts()).map(([account]) => recoverAlarms(account)));
-  queueBridgePush();
 }
-
-// 本机数据桥统一挂接点（独立于各业务模块；后续移除桥接只需删去此监听与顶部 import）
-chrome.storage?.onChanged?.addListener?.((_changes, area) => {
-  if (area === 'local') queueBridgePush();
-});
 
 chrome.runtime.onInstalled.addListener(ensureTick);
 chrome.runtime.onStartup.addListener(ensureTick);
@@ -37,7 +30,6 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
       await refreshSnapshot(account);
       await recoverAlarms(account);
     }));
-    queueBridgePush();
     return;
   }
   const [kind, account] = alarm.name.split(':');

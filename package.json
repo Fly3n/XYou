@@ -1,6 +1,6 @@
 {
   "name": "x-inbound-rank",
-  "version": "0.45.0",
+  "version": "0.46.0",
   "description": "Chrome 插件「X 友」：统计谁最常在我的 X 帖子下回复我",
   "license": "MIT",
   "private": true,
@@ -10,10 +10,7 @@
     "check": "node scripts/check-contracts.mjs && npm test",
     "pack": "node scripts/pack.mjs",
     "release:check": "node scripts/release-check.mjs",
-    "popup:preview": "node scripts/popup-preview.mjs",
-    "bridge": "node scripts/live-bridge.mjs",
-    "bridge:install": "node scripts/install-bridge.mjs",
-    "bridge:uninstall": "node scripts/install-bridge.mjs uninstall"
+    "popup:preview": "node scripts/popup-preview.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.0.0"

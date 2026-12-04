@@ -55,7 +55,7 @@ function checkManifestAndVersions() {
     assert.ok(allowedPerms.has(perm), `manifest.json 包含未授权权限: ${perm}`);
   }
 
-  const allowedHosts = new Set(['https://x.com/*', 'https://twitter.com/*', 'http://127.0.0.1/*']);
+  const allowedHosts = new Set(['https://x.com/*', 'https://twitter.com/*']);
   for (const host of manifest.host_permissions || []) {
     assert.ok(allowedHosts.has(host), `manifest.json 包含未授权 host_permissions: ${host}`);
   }
