@@ -20,7 +20,7 @@
   const DAYS_AHEAD = 2; // 只看今天和明天
 
   let account = null;
-  let enabled = false; // 设置页「发帖排期弹窗显示快捷档期」开关
+  let enabled = false; // 设置页「发帖排期快捷档期」总开关
   let state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
   let activeDialog = null;
   let panel = null;
@@ -462,6 +462,7 @@
     const stored = await chrome.storage.local.get(snapKey);
     if (XIRRel.session() !== session) return;
     enabled = stored[snapKey]?.show?.schedule !== false;
+    if (!enabled) return;
     await loadLocalCache();
     scanDialogs();
   }
@@ -472,9 +473,16 @@
       const next = changes[`snap:${account}`].newValue?.show?.schedule !== false;
       if (next !== enabled) {
         enabled = next;
-        scanDialogs();
+        if (enabled) {
+          loadLocalCache().then(() => {
+            if (enabled && XIRRel.session()?.account === account) scanDialogs();
+          });
+        } else {
+          unmount();
+        }
       }
     }
+    if (!enabled) return;
     if (account && (changes[`scheduled:${account}`] || changes[`lastPostAt:${account}`])) {
       if (changes[`scheduled:${account}`]) {
         const v = changes[`scheduled:${account}`].newValue || {};
@@ -494,7 +502,7 @@
 
   let pending = false;
   const scheduleScan = () => {
-    if (pending || !XIRRel.session()) return;
+    if (pending || !enabled || !XIRRel.session()) return;
     pending = true;
     requestAnimationFrame(() => {
       pending = false;

@@ -40,8 +40,10 @@ export async function handleOutboundTap(msg, sender) {
     return {};
   }
   if (!parsed.event) {
-    // 原创/引用主帖（非回复）才刷新刚发帖缓冲，不受「旁听收集 [我回别人]」回复开关影响
-    if (parsed.reason === 'not_reply') await kvSet(keys.lastPostAt(account), now());
+    // 原创/引用主帖（非回复）在发帖排期开启时刷新刚发帖缓冲，不受「旁听收集 [我回别人]」回复开关影响
+    if (parsed.reason === 'not_reply' && (await getSettings(account)).showSchedule) {
+      await kvSet(keys.lastPostAt(account), now());
+    }
     return {};
   }
   const settings = await getSettings(account);

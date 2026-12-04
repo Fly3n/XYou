@@ -15,7 +15,7 @@
 
   let account = null; // 当前账号（小写 handle）
   let users = {}; // 快照：handle -> { rank, count, color, last }
-  let show = { rank: true, rel: true, place: true }; // 三种标签各自显不显示（设置页的开关，随快照下发）
+  let show = { rank: true, rel: true, place: true, schedule: true }; // 标签与排期总开关（随快照下发）
   let alive = true; // 插件被重载后旧脚本失效，停止一切动作
 
   const send = (msg) =>
@@ -61,7 +61,7 @@
   function useSnap(snap) {
     users = snap?.users || {};
     places.clear(); // 本机数据更新了，之前问不出来的可以再问一次
-    show = snap ? { rank: true, out: true, rel: true, place: true, ...snap.show } : {};
+    show = snap ? { rank: true, out: true, rel: true, place: true, schedule: true, ...snap.show } : {};
     rescan();
   }
 
@@ -143,8 +143,8 @@
     if (alive && !XIRFetcher.isOwn(url)) sendForSession({ type: 'xir:replies:tap', url, status, text });
   };
   XIRRel.onCreateTweetTap = (text) => { if (alive) sendForSession({ type: 'xir:outbound:tap', text }); };
-  XIRRel.onScheduledTap = (text) => { if (alive) sendForSession({ type: 'xir:scheduled:tap', text }); };
-  XIRRel.onPostEvent = (ev) => { if (alive) sendForSession({ type: 'xir:postEvent', ...ev }); };
+  XIRRel.onScheduledTap = (text) => { if (alive && show.schedule !== false) sendForSession({ type: 'xir:scheduled:tap', text }); };
+  XIRRel.onPostEvent = (ev) => { if (alive && show.schedule !== false) sendForSession({ type: 'xir:postEvent', ...ev }); };
 
   // ---------- 内联标签 ----------
 

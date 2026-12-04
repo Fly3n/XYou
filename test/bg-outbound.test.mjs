@@ -343,6 +343,21 @@ test('方案 A 默认浏览器回复旁听：受 tapOutEnabled 控制，实时�
   assert.ok(store['lastPostAt:me'] > 0, '关闭我回别人旁听收集不影响原创主帖排期缓冲');
   await setSettings({ tapOutEnabled: true });
 
+  // 关闭发帖排期总开关（showSchedule: false）：原创主帖不再写入 lastPostAt 缓冲，开启后恢复
+  await setSettings({ showSchedule: false });
+  delete store['lastPostAt:me'];
+  await pageSend({
+    type: 'xir:outbound:tap',
+    text: createPayload({ id: '9907', replyTo: null, toUid: null, toHandle: null, conv: '9907', text: '关闭排期时发的主帖' }),
+  });
+  assert.equal(store['lastPostAt:me'], undefined, '关闭排期总开关后不再记录主帖发帖缓冲');
+  await setSettings({ showSchedule: true });
+  await pageSend({
+    type: 'xir:outbound:tap',
+    text: createPayload({ id: '9908', replyTo: null, toUid: null, toHandle: null, conv: '9908', text: '重开排期时发的主帖' }),
+  });
+  assert.ok(store['lastPostAt:me'] > 0, '重新开启排期总开关后恢复记录主帖发帖缓冲');
+
   // 3. 异常载荷记入后台诊断日志，不污染数据
   await pageSend({ type: 'xir:outbound:tap', text: JSON.stringify({ data: { unexpected: true } }) });
   const logs = (await readDiagnostics()).filter((e) => e.account === 'me');

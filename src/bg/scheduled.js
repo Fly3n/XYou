@@ -1,6 +1,6 @@
 // 发帖排期纯旁听与本地增量维护：零主动请求；通过旁听 FetchScheduledTweets 全量校准、
 // CreateScheduledTweet / DeleteScheduledTweet 增量维护，并保留最近 24 小时已到点发出的排期作为上一条参考。
-import { kvGet, kvSet, keys } from '../db.js';
+import { kvGet, kvSet, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
 import { queueBridgePush } from '../bridge.js';
 import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, ParseError } from '../x/parser.js';
@@ -63,6 +63,7 @@ export async function handleScheduledTap(msg, sender) {
   const { text } = msg;
   const account = await senderAccount(msg, sender);
   if (!account || typeof text !== 'string') return {};
+  if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   let parsed;
   try {
     parsed = parseScheduledTweets(JSON.parse(text));
@@ -101,6 +102,7 @@ export async function handlePostEvent(msg, sender) {
   const { op, req, res } = msg;
   const account = await senderAccount(msg, sender);
   if (!account || (op !== 'CreateScheduledTweet' && op !== 'DeleteScheduledTweet')) return {};
+  if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   const ts = now();
 
   if (op === 'CreateScheduledTweet') {

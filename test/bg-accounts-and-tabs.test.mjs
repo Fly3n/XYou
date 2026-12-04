@@ -106,6 +106,32 @@ test('多账号启用、定时更新、排期与切号隔离', { timeout: 10_000
     assert.deepEqual(store['scheduled:uid-9'].recentSent.map((x) => x.id), ['second'], '到点发出的排期在全量校准后保留为近期已发参考');
     assert.equal(requested.length, beforeSchedOps, '排期全程零主动请求');
 
+    // 关闭发帖排期总开关（showSchedule: false）：后台彻底停用排期旁听与日志写入，开启后恢复
+    await send({ type: 'setSettings', account: 'uid-9', patch: { showSchedule: false } });
+    assert.equal(store['snap:uid-9'].show.schedule, false, '快照同步下发排期关闭状态');
+    const schedLogsBefore = (await readDiagnostics()).filter((e) => e.account === 'uid-9' && e.source === 'scheduled').length;
+    assert.deepEqual(await pageSend(native('ignored-when-off'), 9), { skipped: 'schedule_disabled' });
+    assert.deepEqual(await pageSend({
+      type: 'xir:postEvent',
+      op: 'CreateScheduledTweet',
+      at: Date.now(),
+      req: JSON.stringify({ variables: { execute_at: Math.floor((Date.now() + 3 * 3_600_000) / 1000), post_tweet_request: { status: '关闭期间不记' } } }),
+      res: JSON.stringify({ data: { tweet: { rest_id: 'sched-off' } } }),
+    }, 9), { skipped: 'schedule_disabled' });
+    assert.deepEqual(await pageSend({
+      type: 'xir:postEvent',
+      op: 'DeleteScheduledTweet',
+      at: Date.now(),
+      req: JSON.stringify({ variables: { scheduled_tweet_id: 'third' } }),
+      res: JSON.stringify({ data: { scheduledtweet_delete: 'Done' } }),
+    }, 9), { skipped: 'schedule_disabled' });
+    assert.deepEqual(store['scheduled:uid-9'].items.map((x) => x.id), ['third'], '关闭排期后缓存不被改写');
+    const schedLogsAfter = (await readDiagnostics()).filter((e) => e.account === 'uid-9' && e.source === 'scheduled').length;
+    assert.equal(schedLogsAfter, schedLogsBefore, '关闭排期后不再记录排期诊断日志');
+    await send({ type: 'setSettings', account: 'uid-9', patch: { showSchedule: true } });
+    assert.equal((await pageSend(native('resumed-after-on'), 9)).ok, true);
+    assert.deepEqual(store['scheduled:uid-9'].items.map((x) => x.id), ['resumed-after-on'], '重新开启排期后恢复旁听更新');
+
     // 任一入口 429 后整个账号统一进入退避，回填、手动更新和出站都不能绕过去继续请求
     store['cursor:uid-9'].lastManualAt = 0;
     fail429Once = true;
