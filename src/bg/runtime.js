@@ -175,7 +175,7 @@ export async function refreshSnapshot(account) {
   const hasOutData = out.some((item) => !item.own) || !!o?.lastAt;
   const snap = {
     windowDays: rules.windowDays,
-    show: { rank: rules.showRank, out: rules.showOut, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },
+    show: { rank: rules.showRank, out: rules.showRank, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData),
   };
   // 和存着的一样就不写：写了也只会让各个页面白白重画一遍

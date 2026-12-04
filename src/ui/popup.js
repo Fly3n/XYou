@@ -16,7 +16,10 @@ const $ = (id) => document.getElementById(id);
 const call = (type, extra = {}) => chrome.runtime.sendMessage({ type, ...extra });
 const params = new URLSearchParams(location.search);
 const isTabMode = params.get('mode') === 'tab' || location.protocol !== 'chrome-extension:';
-if (params.get('mode') === 'tab') document.body.classList.add('is-tab');
+if (params.get('mode') === 'tab') {
+  document.documentElement.classList.add('is-tab');
+  document.body.classList.add('is-tab');
+}
 
 const view = {
   account: null,
@@ -277,6 +280,10 @@ function render() {
 
 async function draw() {
   const g = await call('getState');
+  if (!g || g.error || !g.accounts) {
+    document.body.classList.add('is-bind');
+    return banners([{ kind: 'err', text: g?.error || '无法连接插件后台，请刷新扩展后重试。' }]);
+  }
   renderAccountPicker(g);
   if (!view.account) {
     const items = [];
@@ -323,6 +330,7 @@ function renderAccountPicker(g) {
   view.activationUserId = inactivePage ? g.active.userId : null;
 
   $('bind').hidden = !!view.account;
+  document.body.classList.toggle('is-bind', !view.account);
   $('bindBtn').hidden = !inactivePage;
   $('openXLink').hidden = inactivePage;
   $('bindStatus').textContent = inactivePage
@@ -501,9 +509,6 @@ function renderDataSettings(s, rules, { isSession, isVisibleSession, outState })
     const box = $(k);
     if (box) box.checked = rules[k];
   }
-  // 「名次里带我回几次」作为「名次标签」的子项联动禁用
-  $('showOut').disabled = !rules.showRank;
-  $('showOutRow').classList.toggle('is-disabled', !rules.showRank);
 }
 
 function renderRuleSettings(rules) {
@@ -799,7 +804,11 @@ $('keepExport').addEventListener('click', async () => {
 });
 $('pause').addEventListener('click', () => act('pauseJob'));
 $('resume').addEventListener('click', () => act('resumeJob'));
-for (const k of SHOW_KEYS) $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
+for (const k of SHOW_KEYS) {
+  $(k)?.addEventListener('change', (e) => saveRules(
+    k === 'showRank' ? { showRank: e.target.checked, showOut: e.target.checked } : { [k]: e.target.checked },
+  ));
+}
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));
 

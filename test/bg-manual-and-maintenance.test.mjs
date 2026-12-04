@@ -430,4 +430,16 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   assert.equal(row1.root_mine, true, 'null 不覆盖已知根帖归属');
   assert.equal((await getSettings('me')).topN, 500, '越界设置被夹回上限');
   assert.ok(store['snap:me'], '恢复后立即重算时间线标签快照');
+
+  // 3. 本扩展在独立标签页打开 popup.html（恢复备份场景）允许调用 getState，但普通 X 网页标签页仍被拦截
+  const extTabState = await send(
+    { type: 'getState' },
+    { id: chrome.runtime.id, tab: { id: 99 }, url: chrome.runtime.getURL('src/ui/popup.html?mode=tab&tab=settings') },
+  );
+  assert.ok(extTabState.accounts?.me, '扩展自身标签页应允许调用弹窗 RPC');
+  const webTabState = await send(
+    { type: 'getState' },
+    { id: chrome.runtime.id, tab: { id: 1 }, url: 'https://x.com/home' },
+  );
+  assert.match(webTabState.error, /请从插件弹窗操作/, '普通网页内容脚本仍禁止调用弹窗 RPC');
 });

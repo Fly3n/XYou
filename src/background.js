@@ -54,7 +54,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   Promise.resolve().then(async () => {
     await migrateAccounts();
     if (msg.type.startsWith('xir:')) return h(msg, _sender);
-    if (_sender.tab) return { error: '请从插件弹窗操作。' };
+    const ownOrigin = chrome.runtime.getURL?.('') || '';
+    const isOwnExtensionPage = !_sender.tab || (
+      ownOrigin && _sender.id === chrome.runtime.id && typeof _sender.url === 'string' && _sender.url.startsWith(ownOrigin)
+    );
+    if (!isOwnExtensionPage) return { error: '请从插件弹窗操作。' };
     if (msg.account && msg.type !== 'setAccountEnabled' && !await enabledAccount(msg.account)) return { error: '此账号尚未开启插件。' };
     return h(msg, _sender);
   }).then(async (result) => {

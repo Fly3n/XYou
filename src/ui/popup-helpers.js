@@ -3,7 +3,7 @@ import { LIMITS, underMyPosts, countsFromMe } from '../rank.js';
 
 export const COLOR_NAMES = { red: '红', orange: '橙', yellow: '黄', green: '绿', cyan: '青', blue: '蓝', purple: '紫', gray: '灰' };
 
-export const SHOW_KEYS = ['showRank', 'showOut', 'showRel', 'showPlace', 'showShareCopy', 'showSchedule']; // 时间线上几种标签与辅助功能的开关
+export const SHOW_KEYS = ['showRank', 'showRel', 'showPlace', 'showShareCopy', 'showSchedule']; // 时间线上几种标签与辅助功能的开关
 export const STORAGE_WATCH = /^(accounts|tpl:(replies|mentions)|(domWarning|settings|cursor|job|snap|alert):)/;
 
 export const pad = (n) => String(n).padStart(2, '0');

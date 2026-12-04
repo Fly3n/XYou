@@ -176,6 +176,8 @@ export async function createBgEnv({
       onAlarm: hook('alarm'),
     },
     runtime: {
+      id: 'test-ext-id',
+      getURL: (p = '') => `chrome-extension://test-ext-id/${p}`,
       getManifest: () => ({ version }),
       onInstalled: hook('installed'),
       onStartup: hook('startup'),

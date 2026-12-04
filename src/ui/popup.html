@@ -81,8 +81,13 @@
       <ol id="list"></ol>
     </section>
 
-    <!-- 设置页：4 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
+    <!-- 设置页：顶部仓库反馈栏 + 4 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
     <section id="view-settings" hidden>
+      <div class="settings-top-bar">
+        <span>开源纯本地 · 数据仅存本机</span>
+        <a id="repoLink" href="https://github.com/Fly3n/XYou" target="_blank" rel="noreferrer">GitHub 仓库 / 反馈问题 ↗</a>
+      </div>
+
       <section class="card">
         <h2>旁听收集 <button type="button" class="q" data-tip="tip-tap-overview" aria-label="旁听收集说明">?</button></h2>
         <div class="tip" id="tip-tap-overview" hidden>
@@ -184,7 +189,7 @@
         <div class="tip" id="tip-show" hidden>
           <p class="tip-lead">仅对已开启本插件的 X 账号生效，渲染零额外请求：</p>
           <ul>
-            <li><b>名次标签</b>：榜上用户名旁显示名次与互动次数，可按需附带「我回他几次」。</li>
+            <li><b>小药丸</b>：在榜上用户名旁显示名次、他回我次数与（已有记录时）我回他次数。</li>
             <li><b>关系小标</b>：<b>互</b> = 互关，<b>粉</b> = 对方关注了你。</li>
             <li><b>通知标 M</b>：在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
             <li><b>复制原文</b>：推文分享菜单中直接复制全文（含折叠长文与展开链接）。</li>
@@ -193,12 +198,8 @@
         </div>
 
         <label class="switch-row">
-          <span class="switch-text">名次标签（名次 + 回复次数）</span>
+          <span class="switch-text">小药丸（名次 · 他回我 · 我回他）</span>
           <input type="checkbox" class="switch" id="showRank">
-        </label>
-        <label class="switch-row sub-opt" id="showOutRow">
-          <span class="switch-text">名次标签里带上「我回他几次」</span>
-          <input type="checkbox" class="switch" id="showOut">
         </label>
         <label class="switch-row">
           <span class="switch-text">关系小标（互 / 粉）</span>
@@ -326,9 +327,6 @@
             <li><b>零后台定时抓取</b>：后台不主动定时抓接口；仅在你手动点「补读」时在 08:00–24:00 前台按需读取，命中异常或连续限流立即硬熔断。</li>
             <li><b>隐私与只读</b>：全程只读 GET，不点赞、不关注、不发帖，数据仅存本机（滚动保留最近 90 天）。</li>
           </ul>
-          <div class="row adv-links">
-            <a href="https://github.com/Fly3n/XYou" target="_blank" rel="noreferrer">GitHub 仓库 / 反馈问题</a>
-          </div>
         </div>
       </details>
     </section>

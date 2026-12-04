@@ -23,6 +23,9 @@ test('弹窗不再提供固定入口和前端诊断面板且设置页收敛高�
   assert.match(html, /id="fetchInBtn"/);
   assert.match(html, /id="fetchOutBtn"/);
   assert.doesNotMatch(html, /id="exportMenu"/, '导出菜单应从榜单页移入设置页独立卡片');
+  assert.doesNotMatch(html, /id="showOut"|id="showOutRow"/, '名次与我回他应合并为单一小药丸开关');
+  assert.match(html, /id="repoLink"/);
+  assert.ok(html.indexOf('id="repoLink"') < html.indexOf('id="tapInEnabled"'), 'GitHub 仓库反馈入口应在设置页最上方');
   assert.match(html, /id="exportBackupCard"/);
   assert.match(html, /id="exportBoard"/);
   assert.match(html, /id="exportAll"/);
