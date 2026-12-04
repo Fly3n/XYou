@@ -72,22 +72,7 @@
 
   // ---------- 代后台抓取 ----------
 
-  const ACTIVE_WAKE_GAP_MS = 5 * 60_000;
   let lastActiveAt = document.visibilityState === 'visible' ? Date.now() : 0;
-  let lastWakeAt = 0;
-
-  function noteInteraction() {
-    if (!alive || document.visibilityState !== 'visible') return;
-    const t = Date.now();
-    lastActiveAt = t;
-    if (XIRRel.session() && t - lastWakeAt >= ACTIVE_WAKE_GAP_MS) {
-      lastWakeAt = t;
-      sendForSession({ type: 'xir:active' });
-    }
-  }
-  for (const type of ['pointerdown', 'wheel', 'keydown']) {
-    window.addEventListener(type, noteInteraction, { passive: true, capture: true });
-  }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     // 后台问：这个页面连着插件吗、是哪一版、是否前台可见及最近一次交互时间
@@ -157,10 +142,19 @@
   }
 
   // 标签格式：[名次图标]名次 [回复图标]他回我的次数 [发出图标]我回他的次数（最后一段在「我回别人」读过之后才有）
-  const ICON_RANK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 14h3.5V8H1.5zM6.25 14h3.5V2.5h-3.5zM11 14h3.5V10H11z"/></svg>';
-  const ICON_REPLY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/></svg>';
-
-  const ICON_OUT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 2 15 8 1.5 14l2.2-6z"/></svg>';
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const makeIcon = (d) => {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+    return svg;
+  };
+  const ICON_RANK_D = 'M1.5 14h3.5V8H1.5zM6.25 14h3.5V2.5h-3.5zM11 14h3.5V10H11z';
+  const ICON_REPLY_D = 'M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z';
+  const ICON_OUT_D = 'M1.5 2 15 8 1.5 14l2.2-6z';
 
   function mark(nameEl) {
     const handle = handleOf(nameEl);
@@ -174,7 +168,15 @@
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'xir-badge';
-      badge.innerHTML = `${ICON_RANK}<span class="xir-rank"></span>${ICON_REPLY}<span class="xir-count"></span><span class="xir-out" hidden>${ICON_OUT}<span></span></span>`;
+      const rankEl = document.createElement('span');
+      rankEl.className = 'xir-rank';
+      const countEl = document.createElement('span');
+      countEl.className = 'xir-count';
+      const outEl = document.createElement('span');
+      outEl.className = 'xir-out';
+      outEl.hidden = true;
+      outEl.append(makeIcon(ICON_OUT_D), document.createElement('span'));
+      badge.append(makeIcon(ICON_RANK_D), rankEl, makeIcon(ICON_REPLY_D), countEl, outEl);
     }
     // 标签放进用户名区域的最后一行里（@handle · 时间 那一行），不直接挂在用户名区域下面：
     // 别的插件（实测 FeedSieve）会把「用户名区域的最后一个子节点」当成那一行，往里塞自己的标记；
@@ -197,7 +199,7 @@
   }
 
   // ---------- 关系标签和帖子归属标签 ----------
-  // 用户名旁的单字小标，两个各自独立（负责人定：只要这三种，别的情况都不标）：
+  // 用户名旁的单字小标，两个各自独立：
   //   关系：互（互关）、粉（他关注我、我没关注他）；通知列表里回复我的那条：M（这条回复在我的帖子下）。
   const REL = { mutual: '互', fan: '粉' };
   const REL_TIP = { mutual: '互关：你们互相关注', fan: '粉丝：他关注了你，你没有关注他' };

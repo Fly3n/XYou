@@ -1,5 +1,5 @@
-// 内容脚本：在推文分享菜单注入「复制原文」（常开轻量增强，零请求）。
-// 原文优先读 rel.js 旁听内存里的完整文本（长文、外链展开、媒体直链），没有时退回纯 DOM 解析；不读本机数据、不发任何消息。
+// 内容脚本：在推文分享菜单注入「复制原文」（零请求，受设置页独立开关与账号启用状态控制）。
+// 原文优先读 rel.js 旁听内存里的完整文本（长文、外链展开、媒体直链），没有时退回纯 DOM 解析；不发任何网络请求。
 /* global XIRRel */
 
 (() => {
@@ -22,6 +22,11 @@
 
   // 插件被重载后旧脚本的 chrome.runtime.id 会消失，此后不再注入
   const alive = () => !!globalThis.chrome?.runtime?.id;
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  let account = null;
+  let enabled = false;
+  const isActive = () => alive() && enabled && !!account && XIRRel.session?.()?.account === account;
 
   // ---------- 定位帖子与读 DOM 原文 ----------
 
@@ -189,7 +194,13 @@
     const svg = item.querySelector('svg');
     if (svg) {
       svg.setAttribute('viewBox', '0 0 24 24');
-      svg.innerHTML = `<g><path d="${COPY_TEXT_ICON_PATH}"></path></g>`;
+      while (svg.firstChild) svg.firstChild.remove();
+      const createSvg = (tag) => (document.createElementNS ? document.createElementNS(SVG_NS, tag) : document.createElement(tag));
+      const g = createSvg('g');
+      const p = createSvg('path');
+      p.setAttribute('d', COPY_TEXT_ICON_PATH);
+      g.appendChild(p);
+      svg.appendChild(g);
     }
     const spans = item.querySelectorAll('span');
     if (spans.length) {
@@ -221,7 +232,7 @@
   let shareCheckScheduled = false;
 
   function injectShareCopyItem() {
-    if (!pendingShare) return;
+    if (!pendingShare || !isActive()) return;
     if (Date.now() - pendingShare.at > SHARE_PENDING_TTL_MS) {
       pendingShare = null;
       return;
@@ -239,7 +250,7 @@
   }
 
   function scheduleShareMenu() {
-    if (shareCheckScheduled || !alive()) return;
+    if (shareCheckScheduled || !isActive()) return;
     shareCheckScheduled = true;
     requestAnimationFrame(() => {
       shareCheckScheduled = false;
@@ -248,7 +259,7 @@
   }
 
   function trackShareTrigger(target) {
-    if (!alive() || !(target instanceof Element)) return;
+    if (!isActive() || !(target instanceof Element)) return;
     if (target.closest('.xir-copy-item')) return;
     const btn = target.closest('button');
     const article = btn?.closest(SEL.tweet);
@@ -260,6 +271,26 @@
     }
   }
 
+  async function useSession(session) {
+    pendingShare = null;
+    account = session?.account || null;
+    enabled = false;
+    if (!account) return;
+    const snapKey = `snap:${account}`;
+    const stored = await chrome.storage?.local?.get?.(snapKey).catch(() => ({}));
+    if (XIRRel.session?.() !== session) return;
+    enabled = stored?.[snapKey]?.show?.shareCopy !== false;
+  }
+
+  chrome.storage?.onChanged?.addListener?.((changes, area) => {
+    if (area !== 'local' || !account || XIRRel.session?.()?.account !== account) return;
+    const snapKey = `snap:${account}`;
+    if (changes[snapKey]) {
+      enabled = changes[snapKey].newValue?.show?.shareCopy !== false;
+      if (!enabled) pendingShare = null;
+    }
+  });
+
   document.addEventListener('pointerdown', (e) => trackShareTrigger(e.target), true);
   document.addEventListener('click', (e) => trackShareTrigger(e.target), true);
   document.addEventListener('keydown', (e) => {
@@ -268,6 +299,10 @@
 
   // 只在刚点过分享按钮、等菜单出现时才做事；其余页面变化直接忽略
   new MutationObserver(() => {
-    if (pendingShare) scheduleShareMenu();
+    if (pendingShare && isActive()) scheduleShareMenu();
   }).observe(document.body, { childList: true, subtree: true });
+
+  const session = XIRRel.session?.() || null;
+  XIRRel.onSession?.(useSession);
+  useSession(session);
 })();

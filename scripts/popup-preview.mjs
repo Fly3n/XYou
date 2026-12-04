@@ -27,7 +27,7 @@ const NOW = Date.now();
 const accountKey = 'uid-10001';
 const state = {
   accounts: {
-    [accountKey]: { handle: 'flynn_demo', userId: '10001', enabled: true, activation: 1 },
+    [accountKey]: { handle: 'demo_user', userId: '10001', enabled: true, activation: 1 },
   },
   settings: {
     [accountKey]: { ...DEFAULT_RULES },
@@ -64,7 +64,9 @@ window.chrome = {
       const cur = state.cursor[account] || {};
       switch (msg.type) {
         case 'getState':
-          return { accounts: state.accounts, active: { userId: '10001', handle: 'flynn_demo', account: accountKey }, online: [accountKey] };
+          return { accounts: state.accounts, active: { userId: '10001', handle: 'demo_user', account: accountKey }, online: [accountKey], visibleOnline: [accountKey], stalePage: false };
+        case 'dismissAlert':
+          return { ok: true };
         case 'getAccountState':
           return { settings, cursor: cur, job: null, alert: null, db: { in: span(state.inbound), out: span(state.outbound) }, domWarning: null, tplAt: NOW - DAY_MS, mentionsApi: 'gql' };
         case 'getBoard':

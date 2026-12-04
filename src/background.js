@@ -3,11 +3,11 @@ import { kvGet, keys } from './db.js';
 import { record, readDiagnostics } from './diagnostics.js';
 import { queueBridgePush } from './bridge.js';
 import {
-  TICK_ALARM, STALE_TABS_ALARM, JOB_ALARM, INC_ALARM, OUT_ALARM,
+  TICK_ALARM, JOB_ALARM, INC_ALARM, OUT_ALARM,
   enabledAccounts, enabledAccount, refreshSnapshot,
 } from './bg/runtime.js';
 import { recoverAlarms } from './bg/alarms.js';
-import { migrateAccounts, pingPages, refreshStaleTabs, refreshActiveStaleTab } from './bg/accounts.js';
+import { migrateAccounts, pingPages } from './bg/accounts.js';
 import { wakeJob } from './bg/backfill.js';
 import { maybeIncremental } from './bg/incremental.js';
 import { syncOut } from './bg/outbound.js';
@@ -16,19 +16,13 @@ import { maybePrune, handlers } from './bg/rpc.js';
 async function ensureTick() {
   await migrateAccounts();
   if (!(await chrome.alarms.get(TICK_ALARM))) await chrome.alarms.create(TICK_ALARM, { periodInMinutes: 30 });
-  await Promise.all([
-    refreshStaleTabs({ retry: true }),
-    ...(await enabledAccounts()).map(([account]) => recoverAlarms(account)),
-  ]);
+  await Promise.all((await enabledAccounts()).map(([account]) => recoverAlarms(account)));
   queueBridgePush();
 }
 
-chrome.tabs?.onActivated?.addListener?.(refreshActiveStaleTab);
-chrome.tabs?.onUpdated?.addListener?.((_tabId, changeInfo) => {
-  if (changeInfo?.status === 'complete' || changeInfo?.url) return refreshActiveStaleTab();
-});
-chrome.windows?.onFocusChanged?.addListener?.((windowId) => {
-  if (windowId !== chrome.windows?.WINDOW_ID_NONE) return refreshActiveStaleTab();
+// 本机数据桥统一挂接点（独立于各业务模块；后续移除桥接只需删去此监听与顶部 import）
+chrome.storage?.onChanged?.addListener?.((_changes, area) => {
+  if (area === 'local') queueBridgePush();
 });
 
 chrome.runtime.onInstalled.addListener(ensureTick);
@@ -36,7 +30,6 @@ chrome.runtime.onStartup.addListener(ensureTick);
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   await migrateAccounts();
-  if (alarm.name === STALE_TABS_ALARM) return refreshStaleTabs({ retry: true });
   if (alarm.name === TICK_ALARM) {
     await readDiagnostics().catch(() => {});
     await Promise.all((await enabledAccounts()).map(async ([account]) => {

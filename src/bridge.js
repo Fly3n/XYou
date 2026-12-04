@@ -1,5 +1,6 @@
-// 开发用本机桥：把当前账号、两份回复数据和 chrome.storage.local 自动推给本机服务。
-// 只在维护阶段启用；服务不在线时静默退避，不影响抓取和界面。
+// 开发用本机桥（独立模块，仅通过 src/background.js 挂载，便于随时整块剥离）：
+// 把当前账号、两份回复数据和 chrome.storage.local 自动推给本机服务。
+// 仅在 manifest.json 声明了 http://127.0.0.1/* 权限时生效；服务不在线时静默退避，不影响抓取和界面。
 
 import { getEvents, OUT, keys } from './db.js';
 import { buildSnapshot } from './snapshot.js';
@@ -14,7 +15,15 @@ let running = false;
 let pending = false;
 let offlineUntil = 0;
 
-const available = () => typeof chrome !== 'undefined' && !!chrome.runtime?.id;
+const hasBridgePermission = () => {
+  try {
+    const hosts = chrome.runtime.getManifest?.().host_permissions || [];
+    return hosts.some((h) => /^http:\/\/127\.0\.0\.1\//.test(h));
+  } catch {
+    return false;
+  }
+};
+const available = () => typeof chrome !== 'undefined' && !!chrome.runtime?.id && hasBridgePermission();
 
 export async function buildLiveSnapshot() {
   const storage = await chrome.storage.local.get(null);

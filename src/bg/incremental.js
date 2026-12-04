@@ -2,7 +2,6 @@
 import { putEvents, kvGet, keys, getSettings } from '../db.js';
 import { DAY_MS, KEEP_DAYS } from '../rank.js';
 import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
 import { mentionsEvidence } from '../x/mentions-diagnostics.js';
 import { parseNotificationsTap, ParseError, idGt } from '../x/parser.js';
 import {
@@ -45,14 +44,12 @@ export async function handleInboundTap(msg, sender) {
     await record('inbound_tap_skipped', {
       account, source: 'notifications_tap', tabId, timeline, hasCursor, status: validStatus, reason: 'http_status',
     });
-    queueBridgePush();
     return { ok: false, skipped: true };
   }
   if (!jsonOk) {
     await record('inbound_tap_failed', {
       account, source: 'notifications_tap', tabId, timeline, hasCursor, status: validStatus, category: 'invalid_json',
     });
-    queueBridgePush();
     return { ok: false };
   }
   const decisions = [];
@@ -73,7 +70,6 @@ export async function handleInboundTap(msg, sender) {
       shapes: evidence?.response?.timelineShapes || [],
       postCount: evidence?.response?.postCount ?? null,
     });
-    queueBridgePush();
     return { ok: false };
   }
   let added;
@@ -81,7 +77,6 @@ export async function handleInboundTap(msg, sender) {
     added = await putEvents(account, parsed.events);
   } catch {
     await record('save_failed', { account, mode: 'inbound_tap', source: 'notifications_tap', tabId, timeline, decisions });
-    queueBridgePush();
     return { ok: false };
   }
   const tapAt = now();
@@ -106,7 +101,6 @@ export async function handleInboundTap(msg, sender) {
     shapes: evidence?.response?.timelineShapes || [],
   });
   if (added > 0) await refreshSnapshot(account).catch(() => {});
-  queueBridgePush();
   return { ok: true, added, parsed: parsed.events.length, timeline };
 }
 
@@ -172,6 +166,10 @@ export async function maybeIncremental(account, manual = false, opts = {}) {
     let pagesRead = 0;
     const roundStartedAt = resume?.startedAt || run;
     const batch = { read: 0, added: 0 };
+    await updateCursor(account, (c) => {
+      c.incRunning = { at: now(), pages: resume?.pages || 0 };
+      delete c.incNeedTpl;
+    });
     const saveResume = (c, nextAt) => {
       if (cursor && (c.syncedId || null) === stopAt) {
         c.incResume = {
@@ -181,6 +179,7 @@ export async function maybeIncremental(account, manual = false, opts = {}) {
           api,
           manual: taskManual,
           startedAt: roundStartedAt,
+          nextAt,
           rounds: resume?.rounds || 0,
           pages: (resume?.pages || 0) + pagesRead,
           ...(hours ? { hours, targetTs, oldestSeenTs } : {}),
@@ -225,13 +224,15 @@ export async function maybeIncremental(account, manual = false, opts = {}) {
         // 通知模板缺失或已过期：不再降级打废弃旧 REST，等待用户自行打开一次 X 通知页后重试
         await updateCursor(account, (c) => {
           delete c.incResume;
+          c.incNeedTpl = true;
         });
         await chrome.alarms.clear(alarmFor(INC_ALARM, account));
-        await setAlert(account, 'X 通知读取方式尚未就绪或已更新，请打开一次 X 的「通知」页后再点立即更新。');
-        return { message: '请打开一次 X 的「通知」页，再点立即更新。' };
+        await setAlert(account, 'X 通知读取方式尚未就绪或已更新，请打开一次 X 的「通知」页后再点手动补读。');
+        return { message: '请打开一次 X 的「通知」页，再点手动补读。' };
       }
       await updateCursor(account, (c) => {
         c.lastAttemptAt = now();
+        c.incRunning = { at: now(), pages: (resume?.pages || 0) + pagesRead + 1 };
       });
       if (res.kind === 'unavailable') {
         const retries = (cur.serviceRetries || 0) + 1;
@@ -385,8 +386,13 @@ export async function maybeIncremental(account, manual = false, opts = {}) {
     });
     return { ok: true };
   } finally {
-    if (account) await flushSnapshot(account, true).catch(() => {});
-    queueBridgePush();
-    releaseBusy();
+    try {
+      if (account) {
+        await flushSnapshot(account, true).catch(() => {});
+        await updateCursor(account, (c) => { delete c.incRunning; }).catch(() => {});
+      }
+    } finally {
+      releaseBusy();
+    }
   }
 }

@@ -401,9 +401,13 @@ const XIRRel = (() => {
       accounts = stored.accounts || {};
       api.session();
     }).catch(() => {});
-    // cookieStore 不是每个 Chrome 都支持；轮询也覆盖 X 在同一个页面内切换账号的情况。
+    // cookieStore 不是每个 Chrome 都支持；聚焦/切回前台立刻检，后台用低频兜底覆盖单页切号。
     window.cookieStore?.addEventListener('change', () => api.session());
-    setInterval(() => api.session(), 1_000);
+    window.addEventListener?.('focus', () => api.session());
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.visibilityState === 'visible') api.session();
+    });
+    setInterval(() => api.session(), window.cookieStore ? 5_000 : 3_000);
   }
 
   return api;

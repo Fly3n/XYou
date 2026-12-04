@@ -2,7 +2,6 @@
 import { putEvents, kvGet, kvSet, kvRemove, keys, getSettings, OUT } from '../db.js';
 import { DAY_MS, OUT_SCHEMA } from '../rank.js';
 import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
 import { parseCreatedReply, parseMyReplies, repliesTapTargetUserId, repliesTapHasCursor, ParseError, idGt } from '../x/parser.js';
 import {
   PACE, EMPTY_SYNC_ID, OUT_ALARM, alarmFor,
@@ -28,7 +27,6 @@ export async function handleOutboundTap(msg, sender) {
     body = JSON.parse(text);
   } catch {
     await record('outbound_tap_unmatched', { account, reason: 'invalid_json' });
-    queueBridgePush();
     return {};
   }
   const me = (await kvGet(keys.accounts, {}))[account];
@@ -36,7 +34,6 @@ export async function handleOutboundTap(msg, sender) {
   const parsed = parseCreatedReply(body, me);
   if (!parsed.ok) {
     await record('outbound_tap_unmatched', { account, reason: parsed.reason });
-    queueBridgePush();
     return {};
   }
   if (!parsed.event) {
@@ -61,7 +58,6 @@ export async function handleOutboundTap(msg, sender) {
     added,
   });
   if (added > 0) await refreshSnapshot(account).catch(() => {});
-  queueBridgePush();
   return { ok: true, added };
 }
 
@@ -79,7 +75,6 @@ export async function handleRepliesTap(msg, sender) {
   if (targetUserId && me.userId && targetUserId !== me.userId) return { skipped: 'other_user' };
   if (!targetUserId) {
     await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'missing_target_user' });
-    queueBridgePush();
     return { ok: false, skipped: true };
   }
   const validStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
@@ -88,7 +83,6 @@ export async function handleRepliesTap(msg, sender) {
     await record('outbound_replies_tap_skipped', {
       account, source: 'replies_tap', tabId, hasCursor, status: validStatus, reason: 'http_status',
     });
-    queueBridgePush();
     return { ok: false, skipped: true };
   }
   let body;
@@ -98,7 +92,6 @@ export async function handleRepliesTap(msg, sender) {
     await record('outbound_replies_tap_failed', {
       account, source: 'replies_tap', tabId, hasCursor, status: validStatus, category: 'invalid_json',
     });
-    queueBridgePush();
     return { ok: false };
   }
   let parsed;
@@ -110,7 +103,6 @@ export async function handleRepliesTap(msg, sender) {
       category: e instanceof ParseError ? 'unexpected_payload' : 'parser_exception',
       reason: String(e?.message || e).slice(0, 200),
     });
-    queueBridgePush();
     return { ok: false };
   }
   let added;
@@ -118,7 +110,6 @@ export async function handleRepliesTap(msg, sender) {
     added = await putEvents(account, parsed.events, OUT);
   } catch {
     await record('save_failed', { account, mode: 'outbound_replies_tap', source: 'replies_tap', tabId });
-    queueBridgePush();
     return { ok: false };
   }
   const ownCount = parsed.events.filter((e) => e.own).length;
@@ -140,7 +131,6 @@ export async function handleRepliesTap(msg, sender) {
     posts: parsed.events.map(({ id, own, created_at }) => ({ postId: id, own: !!own, createdAt: created_at })),
   });
   if (added > 0) await refreshSnapshot(account).catch(() => {});
-  queueBridgePush();
   return { ok: true, added, parsed: parsed.events.length };
 }
 
@@ -194,7 +184,7 @@ function planOutRun(prev, settings, me) {
   // 首次免补历史建起点（bootstrap）：从未同步过且非补历史时，只读启用时刻前后（最多 2 页）建立接续点。
   const full = prev.fullFor === 0 || (!!(prev.lastAt || prev.syncedId) && (prev.schema || 1) < OUT_SCHEMA);
   const bootstrap = !full && !prev.syncedId;
-  const startFloor = me?.enabledAt || now();
+  const startFloor = me?.activation || now();
   // 上一轮被页数上限截断、留了续读位置：同一种读法就接着读；读法变了（比如范围调大了）就从头来
   const resume = prev.resume && (prev.resume.full ?? true) === full ? prev.resume : null;
   const stopAt = full || bootstrap ? null : resume?.stopAt || prev.syncedId;
@@ -423,12 +413,14 @@ export async function syncOut(account, manual = false) {
     await saveOut(account, { status: 'error', resume: null, retryAt: null, running: null, manualTask: false, message: `读取时出错：${String(e?.message || e)}` });
     await chrome.alarms.clear(alarmFor(OUT_ALARM, account)).catch(() => {});
   } finally {
-    if (started) {
-      await saveOut(account, { running: null }).catch(() => {});
-      await refreshSnapshot(account).catch(() => {}); // 标签里的「我回他几次」跟着更新
-      queueBridgePush();
+    try {
+      if (started) {
+        await refreshSnapshot(account).catch(() => {}); // 标签里的「我回他几次」跟着更新
+        await saveOut(account, { running: null }).catch(() => {});
+      }
+    } finally {
+      releaseBusy();
     }
-    releaseBusy();
   }
 }
 
@@ -448,6 +440,7 @@ export async function syncOutNow({ account, hours }) {
   const { initDays: savedInitDays } = await getSettings(account);
   const initDays = customHours ? Math.max(1, Math.ceil(customHours / 24)) : savedInitDays;
   const targetTs = now() - (customHours ? customHours * 3_600_000 : initDays * DAY_MS);
+  const hasTpl = !!(await kvGet(keys.tpl(account)))?.url;
   const queued = await updateCursor(account, (c) => {
     const out = c.out || {};
     if (out.running && now() - out.running.at < 120_000) return;
@@ -459,7 +452,7 @@ export async function syncOutNow({ account, hours }) {
       ...out, status: 'queued', message: null, manualTask: true, fullFor: 0, resume: null,
       initDays, hours: customHours, targetTs,
       earlyStopId, prevCoverTs: earlyStopId ? out.coverTs : null,
-      ...(customHours ? { lastManualAt: now() } : {}),
+      ...(customHours && hasTpl ? { lastManualAt: now() } : {}),
     };
     return true;
   });

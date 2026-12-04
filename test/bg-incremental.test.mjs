@@ -489,9 +489,11 @@ test('统一手动补读（manualFetchIn）：自定义小时窗口截断、连�
     assert.equal(server.calls - beforeEarly, 1, '上次连续覆盖已盖过 6 小时，命中 syncedId 自动早停');
     assert.ok(store['cursor:me'].lastBackfill.oldestTs <= Date.now() - 12 * 3_600_000, '早停后保留更早的连续覆盖起点');
 
-    // 3. 非法时长拦截，长窗口（> 24 小时）走慢速回填状态机
+    // 3. 非法时长拦截，长窗口（> 24 小时）同样受 10 分钟手动冷却保护，冷却结束后走慢速回填状态机
     assert.match((await send({ type: 'manualFetchIn', account: 'me', hours: 0 })).error, /仅支持/);
     assert.match((await send({ type: 'manualFetchIn', account: 'me', hours: 400 })).error, /仅支持/);
+    assert.match((await send({ type: 'manualFetchIn', account: 'me', hours: 72 })).error, /分钟后再试/);
+    store['cursor:me'].lastManualAt = 0;
     assert.equal((await send({ type: 'manualFetchIn', account: 'me', hours: 72 })).ok, true);
     await until(() => job()?.hours === 72 && (job().status === 'done' || job().pages >= 1), '长窗口进入回填任务');
     if (job()?.status !== 'done') await send({ type: 'pauseJob', account: 'me' });

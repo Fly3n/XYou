@@ -22,6 +22,10 @@ test('多账号启用、定时更新、排期与切号隔离', { timeout: 10_000
   assert.match((await send({ type: 'setAccountEnabled', enabled: true, userId: '8' })).error, /重试/);
   assert.deepEqual(await send({ type: 'setAccountEnabled', enabled: true, userId: '9' }), { ok: true, account: 'uid-9' });
   assert.deepEqual(await pageSend({ type: 'xir:hello' }, 9), { account: 'uid-9' });
+  // 新账号发帖排期默认关闭，开启后再参与排期旁听
+  assert.deepEqual(await pageSend(native('default-off'), 9), { skipped: 'schedule_disabled' });
+  await send({ type: 'setSettings', account: 'me', patch: { showSchedule: true } });
+  await send({ type: 'setSettings', account: 'uid-9', patch: { showSchedule: true } });
   await pageSend(native('first'), 1);
   await pageSend(native('second'), 9);
   assert.equal(store['scheduled:me'].items[0].id, 'first');
@@ -160,165 +164,46 @@ test('多账号启用、定时更新、排期与切号隔离', { timeout: 10_000
     assert.ok(store['cursor:uid-9'].inLastReadAt, '关闭账号保留已读进度');
     const logs = (await readDiagnostics()).filter((r) => r.account === 'me');
     assert.equal(logs.some((r) => r.tabId === 9), false);
+
+    // dismissAlert：普通告警可关闭，硬熔断告警拒绝误关
+    store['alert:me'] = { at: Date.now(), message: '临时提示' };
+    assert.deepEqual(await send({ type: 'dismissAlert', account: 'me' }), { ok: true });
+    assert.equal(store['alert:me'], undefined);
+    store['alert:me'] = { at: Date.now(), message: '硬熔断告警' };
+    store['cursor:me'].circuitBroken = { at: Date.now(), code: 326, reason: 'locked' };
+    assert.match((await send({ type: 'dismissAlert', account: 'me' })).error, /熔断/);
+    assert.ok(store['alert:me'], '硬熔断告警不能通过关闭按钮绕过');
+    delete store['cursor:me'].circuitBroken;
+    delete store['alert:me'];
   } finally {
     chrome.tabs.sendMessage = originalSend;
   }
 });
 
-test('扩展重载只刷新旧内容脚本', { timeout: 10_000 }, async () => {
+test('扩展重载不静默自动刷新 X 页面，但 getState 如实上报 stalePage 与 visibleOnline', { timeout: 10_000 }, async () => {
   env.setActiveTab(1);
   staleTabs.add(1);
-  loadingTabs.add(1);
   const before = reloadCalls.length;
   await listeners.startup();
-  assert.equal(reloadCalls.length, before, '加载中的页面先不打断');
-  assert.ok(alarms.staleTabs, '安排一次补查');
-  assert.equal(sessionStore.staleTabsRetries, 1);
-  await listeners.alarm({ name: 'staleTabs' });
-  assert.equal(sessionStore.staleTabsRetries, 2);
-  await listeners.alarm({ name: 'staleTabs' });
-  assert.equal(sessionStore.staleTabsRetries, 2, '最多补查两轮，避免无限刷新');
-  loadingTabs.delete(1);
-  await listeners.alarm({ name: 'staleTabs' });
-  assert.deepEqual(reloadCalls.slice(before), [1], '页面加载完后只刷新旧内容脚本所在的 X 页面');
-  assert.equal(staleTabs.has(1), false);
-  assert.equal(sessionStore.staleTabsRetries, undefined);
+  const stateStale = await send({ type: 'getState' });
+  assert.equal(reloadCalls.length, before, '扩展启动或打开弹窗绝不静默自动刷新用户 X 页面');
+  assert.equal(stateStale.stalePage, true, '前台 X 页面挂着旧脚本时通过 stalePage 提示用户手动刷新');
+  assert.equal(alarms.staleTabs, undefined, '不再创建自动刷页闹钟');
 
-  // 同一标签页 5 分钟冷却内不重复刷新，防止离线/挑战页陷入循环刷新
-  staleTabs.add(1);
-  const cooldownBefore = reloadCalls.length;
-  await listeners.startup();
-  assert.equal(reloadCalls.length, cooldownBefore, '单标签页 5 分钟冷却期内不重复刷新');
-  env.advanceNow(6 * 60_000);
-
-  // 后台标签页不刷新；切回前台时再补刷
-  hiddenTabs.add(1);
-  staleTabs.add(1);
-  const hiddenBefore = reloadCalls.length;
-  await listeners.startup();
-  assert.equal(reloadCalls.length, hiddenBefore, '后台标签页不主动刷新');
-  assert.ok(staleTabs.has(1), '留给切回前台时处理');
-  hiddenTabs.delete(1);
-  await listeners.activated({ tabId: 1, windowId: 1 });
-  assert.deepEqual(reloadCalls.slice(hiddenBefore), [1], '切回前台后刷新旧内容脚本');
-
-  // 通知页、发帖页、登录/挑战/设置页及已熔断账号绝不自动刷新
-  env.advanceNow(6 * 60_000);
-  for (const blockedUrl of [
-    'https://x.com/notifications',
-    'https://x.com/compose/post',
-    'https://x.com/account/access',
-    'https://x.com/i/flow/login',
-    'https://x.com/login',
-    'https://x.com/settings/account',
-  ]) {
-    tabUrls.set(1, blockedUrl);
-    staleTabs.add(1);
-    const guardBefore = reloadCalls.length;
-    await listeners.startup();
-    assert.equal(reloadCalls.length, guardBefore, `敏感页面不自动刷新: ${blockedUrl}`);
-  }
-  tabUrls.delete(1);
-  store['cursor:me'] = { ...(store['cursor:me'] || {}), circuitBroken: { at: Date.now(), code: 326, reason: 'locked' } };
-  const brokenBefore = reloadCalls.length;
-  await listeners.startup();
-  assert.equal(reloadCalls.length, brokenBefore, '已熔断账号不自动刷新页面');
-  delete store['cursor:me'].circuitBroken;
-  const noticeBefore = reloadCalls.length;
-  await listeners.updated(1, { status: 'complete', url: 'https://x.com/home' });
-  assert.deepEqual(reloadCalls.slice(noticeBefore), [1], '离开敏感页并导航完成后补刷');
-
-  // 跨窗口切回 X 窗口：失去焦点忽略，聚焦新窗口补刷该窗口前台旧页面，且不限制 lastFocusedWindow 并写诊断日志
-  env.advanceNow(6 * 60_000);
-  staleTabs.add(1);
-  const focusBefore = reloadCalls.length;
-  await listeners.windowFocus(-1);
-  assert.equal(reloadCalls.length, focusBefore, '窗口失焦不触发刷新');
-  await listeners.windowFocus(2);
-  assert.deepEqual(reloadCalls.slice(focusBefore), [1], '跨窗口切换焦点后补刷前台旧页面');
-
-  env.advanceNow(6 * 60_000);
-  const realQuery = chrome.tabs.query;
-  const queries = [];
-  staleTabs.add(1);
-  staleTabs.add(4);
-  chrome.tabs.query = async (query) => {
-    queries.push(query);
-    return [{ id: 1, url: 'https://x.com/home', status: 'complete' }, { id: 4, url: 'https://x.com/home', status: 'complete' }];
-  };
-  const multiBefore = reloadCalls.length;
-  try {
-    await listeners.startup();
-  } finally {
-    chrome.tabs.query = realQuery;
-  }
-  assert.equal(queries.at(-1).lastFocusedWindow, undefined, '查询不限定 lastFocusedWindow，覆盖多个窗口前台页');
-  assert.deepEqual(reloadCalls.slice(multiBefore), [1, 4], '一次性刷新各窗口正在前台的旧页面');
-  assert.ok((await readDiagnostics()).some((r) => r.event === 'stale_tab_refresh' && r.queried === 2 && r.reloaded === 2 && r.pending === 0));
-
-  // 并发触发竞态：第一轮未结束时切换到新旧脚本页，第一轮结束后不丢事件自动补跑
-  env.advanceNow(6 * 60_000);
-  const realRaceSend = chrome.tabs.sendMessage;
-  let releaseFirstPing;
-  const firstPingBlocked = new Promise((resolve) => { releaseFirstPing = resolve; });
-  let pingHeld = false;
-  chrome.tabs.sendMessage = async (id, msg) => {
-    if (msg.type === 'xir:ping' && id === 1 && !pingHeld) {
-      pingHeld = true;
-      await firstPingBlocked;
-    }
-    return realRaceSend(id, msg);
-  };
-  const raceBefore = reloadCalls.length;
-  try {
-    env.setActiveTab(1);
-    const firstRun = listeners.startup();
-    await until(() => pingHeld, '第一轮补刷开始探活');
-    env.setActiveTab(4);
-    staleTabs.add(4);
-    const secondRun = listeners.activated({ tabId: 4, windowId: 2 });
-    releaseFirstPing();
-    await Promise.all([firstRun, secondRun]);
-    assert.deepEqual(reloadCalls.slice(raceBefore), [4], '进行中新增的触发不丢弃，结束后自动补跑并刷新旧页');
-  } finally {
-    chrome.tabs.sendMessage = realRaceSend;
-    env.setActiveTab(1);
-  }
-
-  // 打开弹窗检测到当前账号离线/旧版时立即兜底补刷（常规 X 页刷新，通知页保持不动）
-  env.advanceNow(6 * 60_000);
-  staleTabs.add(1);
-  const popupBefore = reloadCalls.length;
-  await send({ type: 'getState' });
-  await until(() => reloadCalls.length > popupBefore, '打开弹窗触发未连接常规页补刷');
-  assert.deepEqual(reloadCalls.slice(popupBefore), [1]);
-
-  env.advanceNow(6 * 60_000);
-  tabUrls.set(1, 'https://x.com/notifications');
-  staleTabs.add(1);
-  const popupNoticeBefore = reloadCalls.length;
-  await send({ type: 'getState' });
-  await new Promise((r) => setTimeout(r, 15));
-  assert.equal(reloadCalls.length, popupNoticeBefore, '打开弹窗兜底补刷也绝不碰通知页');
-  tabUrls.delete(1);
   staleTabs.delete(1);
+  const stateFresh = await send({ type: 'getState' });
+  assert.equal(stateFresh.stalePage, false, '页面连接当前版本后 stalePage 为 false');
+  assert.deepEqual(stateFresh.visibleOnline, ['me'], '前台可见的已启用账号计入 visibleOnline');
 
-  env.advanceNow(6 * 60_000);
-
-  const daytime = env.getNow();
+  // 所有 X 页面均在后台时：online 仍为 ['me']，但 visibleOnline 为空（弹窗据此防误点手动补读）
+  hiddenTabs.add(1);
+  hiddenTabs.add(4);
   try {
-    env.setNow(new Date(2026, 10, 21, 2, 0, 0, 0).getTime());
-    staleTabs.add(1);
-    const nightBefore = reloadCalls.length;
-    await listeners.startup();
-    assert.equal(reloadCalls.length, nightBefore, '夜间不自动刷新 X 页面');
-    assert.ok(staleTabs.has(1), '留到白天再刷新');
-    assert.ok(alarms.staleTabs.when >= new Date(2026, 10, 21, 8, 0, 0, 0).getTime(), '白天恢复刷新');
+    const stateHidden = await send({ type: 'getState' });
+    assert.deepEqual(stateHidden.online, ['me']);
+    assert.deepEqual(stateHidden.visibleOnline, []);
   } finally {
-    env.setNow(daytime);
-    staleTabs.delete(1);
     hiddenTabs.delete(1);
-    tabUrls.delete(1);
-    delete alarms.staleTabs;
+    hiddenTabs.delete(4);
   }
 });

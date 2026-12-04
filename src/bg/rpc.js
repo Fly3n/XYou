@@ -1,8 +1,7 @@
 // 后台数据清理与消息路由表（内容脚本 xir:* 与弹窗 RPC）。
 import { getEvents, clearEvents, pruneEvents, kvGet, kvSet, kvRemove, keys, getSettings, OUT } from '../db.js';
 import { replyPlaces, repliesOf, cleanRules, DAY_MS, WINDOWS, INIT_WINDOWS, KEEP_DAYS } from '../rank.js';
-import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
+import { record, clearDiagnostics } from '../diagnostics.js';
 import { mentionsEvidence } from '../x/mentions-diagnostics.js';
 import {
   PACE, JOB_ALARM, INC_ALARM, OUT_ALARM, alarmFor,
@@ -10,7 +9,7 @@ import {
   serial, updateCursor, board, refreshSnapshot, clearSnapDirty,
 } from './runtime.js';
 import { clearAccountAlarms, recoverAlarms } from './alarms.js';
-import { senderAccount, activePage, pingPages, hasVisiblePage, setAccountEnabled, refreshActiveStaleTab } from './accounts.js';
+import { senderAccount, activePage, pingPages, hasVisiblePage, hasStaleActiveXTab, setAccountEnabled } from './accounts.js';
 import { mentionsApi } from './transport.js';
 import { startBackfill, pauseJob, resumeJob } from './backfill.js';
 import { maybeIncremental, handleInboundTap } from './incremental.js';
@@ -25,7 +24,6 @@ export async function maybePrune(account) {
     c.lastPruneAt = now();
     if (removed) c.prunedAt = now(); // 清掉过到期的数据：之后弹窗不再挂红字提示，改成一行小字
   });
-  if (removed) queueBridgePush();
 }
 
 export async function clearData(account) {
@@ -35,7 +33,7 @@ export async function clearData(account) {
     await clearEvents(account);
     clearSnapDirty(account);
     await serial(() => kvRemove([keys.cursor(account), keys.job(account), keys.snap(account), keys.alert(account), keys.scheduled(account), keys.lastPostAt(account)])); // 和改 cursor 的排同一个队
-    queueBridgePush();
+    await clearDiagnostics(account).catch(() => {});
     return { ok: true };
   } finally {
     releaseBusy();
@@ -57,7 +55,6 @@ export const handlers = {
       });
     }
     await refreshSnapshot(account);
-    queueBridgePush();
     await recoverAlarms(account);
     return { account };
   },
@@ -75,6 +72,7 @@ export const handlers = {
     } else if (template === keys.tplMentions) {
       const cur = await kvGet(keys.cursor(account), {});
       if (!cur.circuitBroken) {
+        if (cur.incNeedTpl) await updateCursor(account, (c) => { delete c.incNeedTpl; });
         const alert = await kvGet(keys.alert(account));
         if (alert?.message?.includes('通知')) await kvRemove(keys.alert(account));
         const job = await kvGet(keys.job(account));
@@ -98,7 +96,6 @@ export const handlers = {
         account, source: 'mentions-graphql', tabId: sender.tab.id,
         status: Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0, evidence,
       });
-      queueBridgePush();
     }
     return {};
   },
@@ -186,12 +183,12 @@ export const handlers = {
   async getState() {
     const registry = await kvGet(keys.accounts, {});
     const accounts = Object.fromEntries(Object.entries(registry).filter(([, a]) => a.enabled));
-    const [page, pages] = await Promise.all([activePage(), pingPages()]);
+    const [page, pages, stalePage] = await Promise.all([activePage(), pingPages(), hasStaleActiveXTab()]);
     const activeKey = accountForUser(accounts, page?.userId);
     const active = page?.userId ? { userId: page.userId, handle: page.handle, account: activeKey } : null;
     const online = [...new Set(pages.map((p) => accountForUser(accounts, p.userId)).filter(Boolean))];
-    if (!active || !online.length) refreshActiveStaleTab().catch(() => {});
-    return { accounts, active, online };
+    const visibleOnline = [...new Set(pages.filter((p) => p.visible !== false).map((p) => accountForUser(accounts, p.userId)).filter(Boolean))];
+    return { accounts, active, online, visibleOnline, stalePage };
   },
   async getAccountState({ account }) {
     // 本机两份数据各有多少条、从哪天到哪天
@@ -224,7 +221,12 @@ export const handlers = {
     const next = cleanRules(merged); // 其余越界的值夹回范围
     await kvSet(keys.settings(account), next);
     await refreshSnapshot(account); // 口径或颜色变了，标签立刻跟着变
-    queueBridgePush();
+    return { ok: true };
+  },
+  async dismissAlert({ account }) {
+    const cur = await kvGet(keys.cursor(account), {});
+    if (cur?.circuitBroken) return { error: '账号处于异常熔断状态，请确认 X 账号正常后再手动重试以解除。' };
+    await kvRemove(keys.alert(account));
     return { ok: true };
   },
   clearData: ({ account }) => clearData(account),

@@ -321,7 +321,13 @@ test('方案 A 默认浏览器回复旁听：受 tapOutEnabled 控制，实时�
   assert.equal((await boardRows())[0].replied, 1, '重复 ID、二级回复和自己帖子下回复都不误算');
   assert.equal(store['lastPostAt:me'], undefined, '回复别人不应刷新发帖排期的主帖缓冲时间');
 
-  // 发一条原创主帖（无 in_reply_to_status_id_str）：不入出站回复表，但刷新主帖缓冲时间
+  // 新账号默认关闭排期时不记主帖缓冲；开启排期后，原创主帖刷新主帖缓冲时间
+  await pageSend({
+    type: 'xir:outbound:tap',
+    text: createPayload({ id: '9904a', replyTo: null, toUid: null, toHandle: null, conv: '9904a', text: '排期默认关时发的主帖' }),
+  });
+  assert.equal(store['lastPostAt:me'], undefined, '新账号默认关闭排期时不应记录主帖缓冲');
+  await setSettings({ showSchedule: true });
   await pageSend({
     type: 'xir:outbound:tap',
     text: createPayload({ id: '9904', replyTo: null, toUid: null, toHandle: null, conv: '9904', text: '今天发条主帖' }),

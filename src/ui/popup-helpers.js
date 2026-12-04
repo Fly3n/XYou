@@ -3,7 +3,7 @@ import { LIMITS, underMyPosts, countsFromMe } from '../rank.js';
 
 export const COLOR_NAMES = { red: '红', orange: '橙', yellow: '黄', green: '绿', cyan: '青', blue: '蓝', purple: '紫', gray: '灰' };
 
-export const SHOW_KEYS = ['showRank', 'showOut', 'showRel', 'showPlace', 'showSchedule']; // 时间线上几种标签与排期辅助的开关
+export const SHOW_KEYS = ['showRank', 'showOut', 'showRel', 'showPlace', 'showShareCopy', 'showSchedule']; // 时间线上几种标签与辅助功能的开关
 export const STORAGE_WATCH = /^(accounts|tpl:(replies|mentions)|(domWarning|settings|cursor|job|snap|alert):)/;
 
 export const pad = (n) => String(n).padStart(2, '0');
@@ -65,16 +65,33 @@ export function stepRuleValue(key, current, dir) {
   return current + dir;
 }
 
-// 导出为 CSV（带 BOM，Excel 直接打开不乱码）
+/** 判断是否为合法的 X @handle（非纯数字编号）。 */
+export const isValidHandle = (handle) => typeof handle === 'string' && /^[A-Za-z0-9_]{1,15}$/.test(handle) && !/^\d+$/.test(handle);
+
+/** 用户主页链接：无合法 handle 时跳 /i/user/<id> 避免 404 死链。 */
+export const profileUrl = (actorId, handle) => (isValidHandle(handle) ? `https://x.com/${handle}` : `https://x.com/i/user/${actorId}`);
+
+/** 用户展示 ID：合法 handle 显示 @handle，否则显示数字 ID。 */
+export const displayHandle = (actorId, handle) => (isValidHandle(handle) ? `@${handle}` : `ID ${actorId}`);
+
+// 导出为 CSV（带 BOM，Excel 直接打开不乱码；对可触发公式注入的前缀做安全转义）
 export function buildCsv(lines) {
-  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const safe = (v) => {
+    const s = String(v ?? '');
+    const dangerous = /^[=+\t\r]/.test(s) || (/^-/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) || /^@[A-Za-z]+\(/.test(s);
+    return dangerous ? `'${s}` : s;
+  };
+  const cell = (v) => `"${safe(v).replace(/"/g, '""')}"`;
   return '\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n');
 }
 
 export function buildBoardExportRows(rows, outCountable) {
   return [
     ['名次', '名字', 'ID', '回复次数', '我回他次数', '最近一次回复', '主页'],
-    ...rows.map((r) => [r.rank, r.name, `@${r.handle}`, r.count, outCountable ? r.replied : '', fullTime(r.last), `https://x.com/${r.handle}`]),
+    ...rows.map((r) => [
+      r.rank, r.name, displayHandle(r.actor_id, r.handle), r.count,
+      outCountable ? r.replied : '', fullTime(r.last), profileUrl(r.actor_id, r.handle),
+    ]),
   ];
 }
 
@@ -109,9 +126,28 @@ export function fmtCompactTime(ts, now = Date.now()) {
 /** 几个时间戳里最新的一个；都没有返回 null。 */
 export const latestOf = (...vals) => Math.max(0, ...vals.map((v) => v || 0)) || null;
 
-/** 「别人回我」补历史任务当前阶段的短文案；没在跑返回空串。 */
-export const inTaskPhase = (job) => (job?.status === 'running' ? '进行中' : job?.status === 'waiting_tab' ? '等待 X 页面'
-  : job?.status === 'paused' ? '已暂停' : '');
+/** 「别人回我」手动补读任务当前阶段的短文案（兼容长回填 job 与 ≤24h 增量 incRunning/incResume）；没在跑返回空串。 */
+export function inTaskPhase(job, cur = null, now = Date.now()) {
+  if (job?.status === 'running') return '进行中';
+  if (job?.status === 'waiting_tab') return '等待 X 页面';
+  if (job?.status === 'paused') return '已暂停';
+  if (cur?.incRunning && now - cur.incRunning.at < 120_000) return '进行中';
+  if (cur?.incResume) return '等待续读';
+  return '';
+}
+
+/** 「别人回我」非 job 期间的 ≤24h 补读进度文案（job 活跃时仍走 jobText）。 */
+export function inIncStatusText(cur, now = Date.now()) {
+  if (!cur) return '';
+  if (cur.incRunning && now - cur.incRunning.at < 120_000) {
+    return `别人回我补读进行中，本轮已读 ${cur.incRunning.pages || 0} 页…`;
+  }
+  if (cur.incResume) {
+    const next = cur.incResume.nextAt && cur.incResume.nextAt > now ? `，下次续读约 ${fmtTime(cur.incResume.nextAt)}` : '';
+    return `别人回我已读 ${cur.incResume.pages || 0} 页，等待分段续读${next}`;
+  }
+  return '';
+}
 
 /** 「我回别人」手动任务的状态：阶段文案、是否有未结束任务、进度句与报错句。running 超过两分钟没动静当它已停。 */
 export function outTaskState(out, now = Date.now()) {

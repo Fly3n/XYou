@@ -2,7 +2,6 @@
 // CreateScheduledTweet / DeleteScheduledTweet 增量维护，并保留最近 24 小时已到点发出的排期作为上一条参考。
 import { kvGet, kvSet, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
 import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, ParseError } from '../x/parser.js';
 import { now, serial } from './runtime.js';
 import { senderAccount } from './accounts.js';
@@ -74,7 +73,6 @@ export async function handleScheduledTap(msg, sender) {
       mode: 'tap',
       category: e instanceof ParseError ? 'unexpected_payload' : 'parser_exception',
     });
-    queueBridgePush();
     return {};
   }
   const ts = now();
@@ -94,7 +92,6 @@ export async function handleScheduledTap(msg, sender) {
     recentSentCount: next.recentSent.length,
     scheduledTimes: next.items.map(({ executeAt }) => executeAt),
   });
-  queueBridgePush();
   return { ok: true, items: next.items, recentSent: next.recentSent, syncedAt: ts };
 }
 
@@ -117,7 +114,6 @@ export async function handlePostEvent(msg, sender) {
         reqKeys: parsed.diag.reqKeys,
         resKeys: parsed.diag.resKeys,
       });
-      queueBridgePush();
       return { ok: false, reason: parsed.reason };
     }
     const next = await serial(async () => {
@@ -141,7 +137,6 @@ export async function handlePostEvent(msg, sender) {
       reqKeys: parsed.diag.reqKeys,
       resKeys: parsed.diag.resKeys,
     });
-    queueBridgePush();
     return { ok: true, item: parsed.item, count: next.items.length };
   }
 
@@ -156,7 +151,6 @@ export async function handlePostEvent(msg, sender) {
       reqKeys: parsed.diag.reqKeys,
       resKeys: parsed.diag.resKeys,
     });
-    queueBridgePush();
     return { ok: false, reason: parsed.reason };
   }
   const result = await serial(async () => {
@@ -179,6 +173,5 @@ export async function handlePostEvent(msg, sender) {
     reqKeys: parsed.diag.reqKeys,
     resKeys: parsed.diag.resKeys,
   });
-  queueBridgePush();
   return { ok: true, removed: result.removed, count: result.value.items.length };
 }

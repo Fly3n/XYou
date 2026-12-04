@@ -31,13 +31,11 @@ export const EMPTY_SYNC_ID = '0';
 // 本地数据保存多久见 rank.js 的 KEEP_DAYS（90 天，和最长的榜单范围一致）
 
 export const TICK_ALARM = 'tick';
-export const STALE_TABS_ALARM = 'staleTabs';
 export const JOB_ALARM = 'job';
 export const INC_ALARM = 'inc';
 export const OUT_ALARM = 'out';
 export const alarmFor = (kind, account) => `${kind}:${account}`;
 export const X_TABS = { url: ['https://x.com/*', 'https://twitter.com/*'] };
-export const STALE_TABS_RETRY = 'staleTabsRetries';
 
 export const enabledAccounts = async () => Object.entries(await kvGet(keys.accounts, {})).filter(([, a]) => a.enabled && a.userId);
 export const enabledAccount = async (account) => account && (await kvGet(keys.accounts, {}))[account]?.enabled === true;
@@ -177,7 +175,7 @@ export async function refreshSnapshot(account) {
   const hasOutData = out.some((item) => !item.own) || !!o?.lastAt;
   const snap = {
     windowDays: rules.windowDays,
-    show: { rank: rules.showRank, out: rules.showOut, rel: rules.showRel, place: rules.showPlace, schedule: rules.showSchedule },
+    show: { rank: rules.showRank, out: rules.showOut, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData),
   };
   // 和存着的一样就不写：写了也只会让各个页面白白重画一遍

@@ -3,7 +3,8 @@ import test from 'node:test';
 import {
   jobText, readSummary, formatDurationLabel, suggestFetchWindow, stepRuleValue,
   buildCsv, buildBoardExportRows, buildAllExportRows,
-  fmtCompactTime, latestOf, inTaskPhase, outTaskState,
+  fmtCompactTime, latestOf, inTaskPhase, inIncStatusText, outTaskState,
+  profileUrl, displayHandle,
 } from '../src/ui/popup-helpers.js';
 
 test('jobText 与 readSummary：展示进行中、等待、完成与精确扫描/新增条数', () => {
@@ -43,11 +44,22 @@ test('stepRuleValue：topN 在 10 与 50 之间直接跳，其余按步长增减
 test('导出构造：CSV BOM 转义、榜单导出和全量导出过滤 own 并补全 @ID', () => {
   const csv = buildCsv([['a', 'b"c'], ['1', '2']]);
   assert.equal(csv, '\uFEFF"a","b""c"\r\n"1","2"');
+  // CSV 防公式注入转义，但不破坏正常 @handle 与负数
+  const safeCsv = buildCsv([['=1+1', '+cmd', '-cmd', '@SUM(A1)', '@alice', '-42']]);
+  assert.equal(safeCsv, '\uFEFF"\'=1+1","\'+cmd","\'-cmd","\'@SUM(A1)","@alice","-42"');
 
   const ts = new Date(2026, 10, 21, 8, 0, 0).getTime();
-  const boardVisible = buildBoardExportRows([{ rank: 1, name: 'Alice', handle: 'alice', count: 5, replied: 2, last: ts }], true);
+  const boardVisible = buildBoardExportRows([
+    { rank: 1, actor_id: '2', name: 'Alice', handle: 'alice', count: 5, replied: 2, last: ts },
+    { rank: 2, actor_id: '9988', name: '无名', handle: '9988', count: 3, replied: 0, last: ts },
+  ], true);
   assert.equal(boardVisible[1][4], 2);
-  const boardHidden = buildBoardExportRows([{ rank: 1, name: 'Alice', handle: 'alice', count: 5, replied: 2, last: ts }], false);
+  assert.equal(boardVisible[1][6], 'https://x.com/alice');
+  assert.equal(boardVisible[2][2], 'ID 9988', '无合法 handle 不伪造 @数字ID');
+  assert.equal(boardVisible[2][6], 'https://x.com/i/user/9988', '无合法 handle 跳 /i/user/<id> 避免 404');
+  assert.equal(profileUrl('9988', ''), 'https://x.com/i/user/9988');
+  assert.equal(displayHandle('9988', 'alice_1'), '@alice_1');
+  const boardHidden = buildBoardExportRows([{ rank: 1, actor_id: '2', name: 'Alice', handle: 'alice', count: 5, replied: 2, last: ts }], false);
   assert.equal(boardHidden[1][4], '');
 
   const inbound = [
@@ -78,6 +90,10 @@ test('弹窗状态纯函数：紧凑时间、最新时间、两路任务阶段',
   assert.equal(latestOf(null, undefined), null);
   assert.equal(inTaskPhase({ status: 'paused' }), '已暂停');
   assert.equal(inTaskPhase(null), '');
+  assert.equal(inTaskPhase(null, { incRunning: { at: now - 1000, pages: 2 } }, now), '进行中');
+  assert.equal(inTaskPhase(null, { incResume: { pages: 6, nextAt: now + 60_000 } }, now), '等待续读');
+  assert.match(inIncStatusText({ incRunning: { at: now - 1000, pages: 3 } }, now), /已读 3 页/);
+  assert.match(inIncStatusText({ incResume: { pages: 6, nextAt: now + 60_000 } }, now), /等待分段续读/);
   assert.deepEqual(outTaskState({ running: { at: now - 1000, pages: 2 }, status: 'reading' }, now),
     { phase: '进行中', pending: true, progress: '进行中，本轮已读 2 页。', error: '' });
   // 超过两分钟没动静的 running 不算进行中

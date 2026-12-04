@@ -1,7 +1,6 @@
 // 经由 x.com 标签页发请求、统一限流退避、账号异常硬熔断与提及拉取入库。
 import { putEvents, kvGet, kvSet, kvRemove, keys } from '../db.js';
 import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
 import { parseMentions, detectAccountAnomaly, ParseError, idGt } from '../x/parser.js';
 import { mentionsEvidence } from '../x/mentions-diagnostics.js';
 import {
@@ -35,7 +34,6 @@ export async function tripAccountCircuit(account, anomaly, source) {
   }
   await setAlert(account, `检测到 X 账号异常/验证限制（${anomaly.reason}），已立即熔断并停止读取；请先在 X 确认账号正常后再手动重试。`);
   await record('circuit_breaker', { account, source, code: anomaly.code, reason: anomaly.reason });
-  queueBridgePush();
 }
 
 /** 仅在用户显式触发手动读取（立即更新 / 补历史 / 继续）时解除熔断。 */
@@ -47,7 +45,6 @@ export async function clearAccountCircuit(account) {
   });
   if (had) {
     await kvRemove(keys.alert(account));
-    queueBridgePush();
   }
 }
 
@@ -73,7 +70,7 @@ export const clearRateLimit = (account) => updateCursor(account, (cur) => {
 export async function fetchViaTab(account, req, trace) {
   const me = (await kvGet(keys.accounts, {}))[account];
   const started = now();
-  const source = req.kind === 'out' ? 'replies' : req.kind === 'scheduled' ? 'scheduled' : req.tpl ? 'mentions-graphql' : 'mentions-rest';
+  const source = req.kind === 'out' ? 'replies' : req.tpl ? 'mentions-graphql' : 'mentions-rest';
   let tabsTried = 0;
   const report = async (result, tabId = null) => {
     const durationMs = now() - started;

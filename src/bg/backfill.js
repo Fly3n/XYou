@@ -2,7 +2,6 @@
 import { kvGet, kvSet, keys, getSettings } from '../db.js';
 import { DAY_MS } from '../rank.js';
 import { record } from '../diagnostics.js';
-import { queueBridgePush } from '../bridge.js';
 import { idGt } from '../x/parser.js';
 import {
   PACE, EMPTY_SYNC_ID, JOB_ALARM, alarmFor,
@@ -32,6 +31,11 @@ export async function startBackfill(account, opts = {}) {
     return { error: `接口正在退避，请在 ${new Date(cur.rateUntil).toLocaleTimeString()} 后再试。` };
   }
   const customHours = Number.isInteger(opts?.hours) && opts.hours >= 1 && opts.hours <= 15 * 24 ? opts.hours : null;
+  if (customHours) {
+    const wait = PACE.manualCooldownMs - (now() - (cur.lastManualAt || 0));
+    if (wait > 0) return { error: `刚刚补读过，请 ${Math.ceil(wait / 60_000)} 分钟后再试。` };
+  }
+  const hasTpl = !!(await kvGet(keys.tplMentions(account)))?.url;
   const rangeDays = customHours ? Math.max(1, Math.ceil(customHours / 24)) : settings.initDays;
   const targetTs = now() - (customHours ? customHours * 3_600_000 : rangeDays * DAY_MS);
   // 若上次连续补读已经覆盖过本次目标边界，且是从手动补读入口指定时长触发的，碰到 syncedId 可智能早停
@@ -62,7 +66,10 @@ export async function startBackfill(account, opts = {}) {
     await saveJob(account, job);
     return true;
   });
-  if (accepted) stepBackfill(account); // 不等待，界面立刻返回
+  if (accepted) {
+    if (customHours && hasTpl) await updateCursor(account, (c) => { c.lastManualAt = now(); });
+    stepBackfill(account); // 不等待，界面立刻返回
+  }
   return { ok: true };
 }
 
@@ -88,7 +95,6 @@ async function finishJob(account, job, { reachedEnd }) {
   });
   await record('backfill_finished', { account, rangeDays: job.rangeDays, pages: job.pages, added: job.added, reachedEnd, oldestTs: job.oldestTs });
   await refreshSnapshot(account);
-  queueBridgePush();
 }
 
 /** 当前有没有该往下走的回填任务。 */
@@ -213,7 +219,6 @@ export async function stepBackfill(account) {
       } else if (job.batchPages >= (job.batchLimit || 10)) {
         job.batchPages = 0;
         job.batchLimit = humanBatchPages();
-        queueBridgePush(); // 每批结束把本机数据推给开发桥，长回填期间也能看到进度
         await scheduleJob(account, job, humanRestDelay(PACE.batchRestMs));
       } else {
         await scheduleJob(account, job, humanBackfillDelay());
@@ -221,13 +226,15 @@ export async function stepBackfill(account) {
     }
     await saveJob(account, job);
   } finally {
-    // 任务停下来（暂停、出错、等标签页）时，把节流期间没跟上的数据补进快照
-    if (account) {
-      const status = (await kvGet(keys.job(account)))?.status;
-      await flushSnapshot(account, status !== 'running').catch(() => {});
-      if (status !== 'running') queueBridgePush();
+    try {
+      // 任务停下来（暂停、出错、等标签页）时，把节流期间没跟上的数据补进快照
+      if (account) {
+        const status = (await kvGet(keys.job(account)))?.status;
+        await flushSnapshot(account, status !== 'running').catch(() => {});
+      }
+    } finally {
+      releaseBusy();
     }
-    releaseBusy();
   }
 }
 

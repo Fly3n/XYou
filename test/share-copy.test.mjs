@@ -465,6 +465,12 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
     stopPropagation() {}
   }
 
+  let currentSession = { account: 'uid-1', userId: '1', activation: 1, handle: 'me' };
+  const sessionListeners = new Set();
+  const storageListeners = new Set();
+  const mockStorage = { 'snap:uid-1': { show: { shareCopy: true } } };
+  doc.createElementNS = (_ns, tag) => new dom.FakeElement(tag);
+
   const ctx = {
     window: { innerWidth: 1200, innerHeight: 800, addEventListener: () => {} },
     document: doc,
@@ -482,19 +488,19 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
     chrome: {
       runtime: {
         id: 'test-extension',
-        getManifest: () => ({ version: '0.41.0' }),
+        getManifest: () => ({ version: '0.44.0' }),
         onMessage: { addListener: () => {} },
         sendMessage: async () => null,
       },
       storage: {
-        local: { get: async () => ({}) },
-        onChanged: { addListener: () => {} },
+        local: { get: async (k) => (typeof k === 'string' ? { [k]: mockStorage[k] } : { ...mockStorage }) },
+        onChanged: { addListener: (fn) => storageListeners.add(fn) },
       },
     },
-    XIRFetcher: { sessionUserId: () => null, isOwn: () => false, tplKind: () => null },
+    XIRFetcher: { sessionUserId: () => currentSession?.userId || null, isOwn: () => false, tplKind: () => null },
     XIRRel: {
-      session: () => null,
-      onSession: () => {},
+      session: () => currentSession,
+      onSession: (fn) => sessionListeners.add(fn),
       rel: new Map(),
       tweets: new Map(),
       tpls: [],
@@ -504,6 +510,7 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
     },
   };
   runInNewContext(shareCopyCode, ctx);
+  await new Promise((r) => setImmediate(r));
 
   const openMenu = (kind) => {
     const backdrop = el('div', { 'data-backdrop': '1' });
@@ -568,4 +575,22 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
   await new Promise((r) => setImmediate(r));
   flushRaf();
   assert.equal(copied[1], '主帖正文 🔥\n第二行 https://docs.example.com/guide\nhttps://pbs.twimg.com/media/main_photo.jpg');
+
+  // 4. 关闭「复制原文」开关后不再注入
+  mockStorage['snap:uid-1'] = { show: { shareCopy: false } };
+  for (const fn of storageListeners) fn({ 'snap:uid-1': { newValue: mockStorage['snap:uid-1'] } }, 'local');
+  doc.dispatchEvent(new FakeEvent('click', { target: tweetA.shareBtn }));
+  const menuOff = openMenu('share');
+  assert.equal(menuOff.dropdown.querySelector('.xir-copy-item'), null, '关闭复制原文开关后不应注入');
+  menuOff.layerWrap.remove();
+
+  // 5. 未开启账号会话时不注入
+  mockStorage['snap:uid-1'] = { show: { shareCopy: true } };
+  currentSession = null;
+  for (const fn of sessionListeners) fn(null);
+  await new Promise((r) => setImmediate(r));
+  doc.dispatchEvent(new FakeEvent('click', { target: tweetA.shareBtn }));
+  const menuNoAcc = openMenu('share');
+  assert.equal(menuNoAcc.dropdown.querySelector('.xir-copy-item'), null, '未开启账号页面不应注入复制原文');
+  menuNoAcc.layerWrap.remove();
 });

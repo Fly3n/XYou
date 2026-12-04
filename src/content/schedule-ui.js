@@ -461,7 +461,7 @@
     const snapKey = `snap:${account}`;
     const stored = await chrome.storage.local.get(snapKey);
     if (XIRRel.session() !== session) return;
-    enabled = stored[snapKey]?.show?.schedule !== false;
+    enabled = stored[snapKey]?.show?.schedule === true;
     if (!enabled) return;
     await loadLocalCache();
     scanDialogs();
@@ -470,7 +470,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || XIRRel.session()?.account !== account) return;
     if (account && changes[`snap:${account}`]) {
-      const next = changes[`snap:${account}`].newValue?.show?.schedule !== false;
+      const next = changes[`snap:${account}`].newValue?.show?.schedule === true;
       if (next !== enabled) {
         enabled = next;
         if (enabled) {

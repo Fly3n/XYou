@@ -1,6 +1,6 @@
 {
   "name": "x-inbound-rank",
-  "version": "0.43.0",
+  "version": "0.44.0",
   "description": "Chrome 插件「X 友」：统计谁最常在我的 X 帖子下回复我",
   "license": "MIT",
   "private": true,
@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "check": "node scripts/check-contracts.mjs && npm test",
+    "pack": "node scripts/pack.mjs",
     "release:check": "node scripts/release-check.mjs",
     "popup:preview": "node scripts/popup-preview.mjs",
     "bridge": "node scripts/live-bridge.mjs",

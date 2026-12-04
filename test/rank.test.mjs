@@ -31,8 +31,10 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapInEnabled, true);
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
-  // 布尔开关：只有明确写 false 才是关
-  assert.deepEqual(r, { windowDays: 7, initDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showOut: true, showRel: false, showPlace: true, showSchedule: true, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  // 布尔开关：showRank/Out/Rel/Place/ShareCopy 默认开；showSchedule 对新账号默认关，仅显式 true 开启
+  assert.deepEqual(r, { windowDays: 7, initDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showOut: true, showRel: false, showPlace: true, showShareCopy: true, showSchedule: false, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);
+  assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showShareCopy, false);
   assert.equal(cleanRules({ topN: 3 }).topN, 10);
   assert.equal(cleanRules({ tiers: [1, 2, 3, 4, 5, 6].map((min) => ({ min, color: 'red' })) }).tiers.length, 4);
   assert.deepEqual(cleanRules({ tiers: [] }).tiers, []);

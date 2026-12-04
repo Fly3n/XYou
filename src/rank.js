@@ -49,7 +49,8 @@ export const DEFAULT_RULES = {
   showOut: true, // 名次标签里再带上「我回他几次」
   showRel: true, // 关系：互 / 粉
   showPlace: true, // 通知列表里回复在我的帖子下的标 M
-  showSchedule: true, // 发帖排期弹窗里显示快捷档期
+  showShareCopy: true, // 推文分享菜单里显示「复制原文」
+  showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
 };
 
 const clampInt = (v, [lo, hi], fallback) => {
@@ -87,14 +88,15 @@ export function cleanRules(raw = {}) {
     showOut: raw.showOut !== false,
     showRel: raw.showRel !== false,
     showPlace: raw.showPlace !== false,
-    showSchedule: raw.showSchedule !== false,
+    showShareCopy: raw.showShareCopy !== false,
+    showSchedule: raw.showSchedule === true,
   };
 }
 
 export const colorOf = (count, rules) => (rules.tiers.find((t) => count >= t.min) || { color: rules.baseColor }).color;
 
 /**
- * 「我回 N」计入的那一条：我直接评论他的帖子（第一层），记在帖子主人名下（负责人 2026-11-19 定）。
+ * 「我回 N」计入的那一条：我直接评论他的帖子（第一层），记在帖子主人名下。
  * 深层（回他帖子下的评论、他回我后我再回）不算：实测只有一半左右认得出根帖是谁的。
  * own：我在自己帖子下的回复，只用来认「哪些对话是我的」，不计数。没有 reply_to_id 的是旧版本存的，判断不了，不算。
  */
@@ -108,7 +110,7 @@ function myConversations(events, out = []) {
 }
 
 /**
- * 「在我的帖子下」的回复（任何一层）：对话根帖是我的。计数（回复榜）和通知列表的 M 都用它（负责人 2026-11-19 定：别人回我不分层都算）。
+ * 「在我的帖子下」的回复（任何一层）：对话根帖是我的。计数（回复榜）和通知列表的 M 都用它（别人回我不分层都算）。
  * 表里存的都是「回复的是我」的，所以这里只要判断根帖是不是我的。
  * root_mine 为 null 的（抓取时看不出根帖是谁的），同一对话里有别的记录证明根帖是我的就算；否则不算。
  * 他在别人帖子下（包括他自己的帖子）回我的不算。

@@ -10,14 +10,21 @@
 <body>
   <header>
     <h1>X 友 <span class="ver" id="version"></span></h1>
-    <select id="account" title="切换账号"></select>
+    <div class="header-right">
+      <span class="account-pill" id="accountBadge" hidden></span>
+      <select id="account" title="切换账号" hidden></select>
+    </div>
   </header>
 
   <div id="banners"></div>
 
-  <section class="card" id="bind" hidden>
+  <section class="card bind-card" id="bind" hidden>
+    <p class="bind-lead">本地统计谁最常在你的 X 帖子下回复你，日常零请求旁听，所有数据仅存本机。</p>
     <p id="bindStatus" role="status"></p>
-    <button id="bindBtn" class="primary" hidden>为此账号开启</button>
+    <div class="row bind-actions">
+      <button id="bindBtn" class="primary" hidden>为此账号开启</button>
+      <a id="openXLink" class="btn-link" href="https://x.com/home" target="_blank" rel="noreferrer" hidden>打开 X.com</a>
+    </div>
   </section>
 
   <!-- 说明一律做成小问号：<button class="q" data-tip="某个 id">，点了展开/收起那个 .tip -->
@@ -47,58 +54,77 @@
         </details>
         <button class="q" data-tip="tip-board" title="榜单说明">?</button>
       </div>
+
       <div class="tip" id="tip-board" hidden>
         <ul>
-          <li id="boardHint"></li>
           <li>排名：所选范围内，他在我的帖子下回复我几次，不分第几层。</li>
           <li>「我回 N」：同一范围内，我直接评论他的帖子几次（只算第一层）。</li>
-          <li>范围可以比补历史读的长：数据是攒出来的，本机最多存 3 个月。</li>
-          <li>点头像去他的主页。点这一行其他地方，看双方回复的时间；悬停时间可看回复摘要，点击打开原文。</li>
-          <li>次数小块的颜色和时间线标签一致，在设置页改。</li>
-          <li>导出榜单：当前榜上的人；导出全量数据：本机保存的全部统计相关记录，仅用于判定归属的内部记录不导出。</li>
+          <li>范围可以比补读的长：数据是日常攒出来的，本机最多存 3 个月。</li>
+          <li>点头像去他的主页；点这一行其余位置展开双方回复明细，点时间跳原帖。</li>
+          <li>次数小块颜色和时间线标签一致，可在「设置」页自定义。</li>
         </ul>
       </div>
-      <div class="banner err" id="keepWarn" hidden><span id="keepWarnText"></span> <button id="keepExport">导出全量数据</button></div>
-      <p class="hint" id="keepLine" hidden></p>
-      <p class="hint" id="shortLine" hidden></p>
-      <p class="hint" id="jobLine" hidden></p>
-      <p class="hint" id="outLine" hidden></p>
+
+      <div class="onboard" id="onboardCard" hidden>
+        <div class="row between">
+          <b>快速上手</b>
+          <button type="button" class="icon-close" id="dismissOnboard" title="收起提示">×</button>
+        </div>
+        <ol>
+          <li>照常在电脑刷 X「通知」页，插件会零请求自动攒回复记录；</li>
+          <li>想立刻补齐近期历史，切到「设置」点一次手动补读即可。</li>
+        </ol>
+      </div>
+
+      <div class="summary-bar" id="boardSummary" hidden>
+        <span id="boardHint"></span>
+      </div>
+
+      <div class="banner err" id="keepWarn" hidden>
+        <span id="keepWarnText"></span>
+        <button id="keepExport">导出全量数据</button>
+      </div>
+      <p class="hint meta-line" id="boardMeta" hidden></p>
+      <p class="hint status-line" id="jobLine" hidden></p>
+      <p class="hint status-line" id="outLine" hidden></p>
       <ol id="list"></ol>
     </section>
 
-    <!-- 设置页：顶部默认折叠补历史卡 + 3 张核心功能卡 + 底部统一高级与说明折叠区 -->
+    <!-- 设置页：3 张核心功能卡 + 底部拍平的高级设置与说明折叠区 -->
     <section id="view-settings" hidden>
       <section class="card">
         <h2>数据同步</h2>
 
-        <div class="row between sync-row">
-          <span class="inline-opt sync-opt">
-            <label class="line"><input type="checkbox" id="tapInEnabled"> 旁听收集 <span class="scope">[别人回我]</span></label>
-            <button class="q" data-tip="tip-in-auto" aria-label="旁听收集（别人回我）说明">?</button>
-          </span>
-          <span class="read-at" id="inLastAt"></span>
+        <div class="switch-row sync-row">
+          <label class="switch-main" for="tapInEnabled">
+            <span class="switch-text">旁听收集 <span class="scope">[别人回我]</span></span>
+            <span class="read-at" id="inLastAt"></span>
+          </label>
+          <button type="button" class="q" data-tip="tip-in-auto" aria-label="旁听收集（别人回我）说明">?</button>
+          <input type="checkbox" class="switch" id="tapInEnabled">
         </div>
         <div class="tip" id="tip-in-auto" hidden>
-          <p>开启后，你在电脑浏览 X「通知 / 提及」页时自动旁听并去重记录回复（零主动请求、无时间窗口限制，后台不再定时抓接口）。</p>
+          <p>开启后，你在电脑浏览 X「通知 / 提及」页时自动旁听并去重记录回复（零主动请求、无时间窗口限制，后台不做定时抓接口）。</p>
           <p id="inReadSummary"></p>
         </div>
 
-        <div class="row between sync-row">
-          <span class="inline-opt sync-opt">
-            <label class="line"><input type="checkbox" id="tapOutEnabled"> 旁听收集 <span class="scope">[我回别人]</span></label>
-            <button class="q" data-tip="tip-out-auto" aria-label="旁听收集（我回别人）说明">?</button>
-          </span>
-          <span class="read-at" id="outLastAt"></span>
+        <div class="switch-row sync-row">
+          <label class="switch-main" for="tapOutEnabled">
+            <span class="switch-text">旁听收集 <span class="scope">[我回别人]</span></span>
+            <span class="read-at" id="outLastAt"></span>
+          </label>
+          <button type="button" class="q" data-tip="tip-out-auto" aria-label="旁听收集（我回别人）说明">?</button>
+          <input type="checkbox" class="switch" id="tapOutEnabled">
         </div>
         <div class="tip" id="tip-out-auto" hidden>
-          <p>开启后，你在电脑发回复或浏览本人主页「回复」栏时自动旁听并去重记录（零主动请求，后台不再定时抓接口）。</p>
+          <p>开启后，你在电脑发回复或浏览本人主页「回复」栏时自动旁听并去重记录（零主动请求）。</p>
           <p id="outReadSummary"></p>
         </div>
 
         <div class="sub-divider"></div>
 
         <div class="row between">
-          <span class="inline-opt"><span>手动补读</span><button class="q" data-tip="tip-manual-fetch" aria-label="手动补读说明">?</button></span>
+          <span class="inline-opt"><span class="sub-heading">手动补读</span><button type="button" class="q" data-tip="tip-manual-fetch" aria-label="手动补读说明">?</button></span>
           <span class="row fetch-range">
             <span class="dim-label">最近</span>
             <input type="number" id="fetchAmount" min="1" max="24" value="3" aria-label="手动补读时长">
@@ -109,13 +135,14 @@
           </span>
         </div>
         <div class="tip" id="tip-manual-fetch" hidden>
-          <p>按需从当下往回手动拉取（1–24 小时或 1–15 天），用于补齐手机端或未刷到的历史。仅在 08:00–24:00 且 X 页面前台可见时执行；≤ 24 小时走轻量节奏，2–15 天自动走慢速回填节奏；命中上次连续覆盖区间时自动早停。两路各自 10 分钟冷却。</p>
+          <p>按需从当下往回手动拉取（1–24 小时或 1–15 天），用于补齐手机端或未刷到的历史。仅在 08:00–24:00 且 X 页面前台可见时执行；≤ 24 小时走轻量节奏，2–15 天走慢速回填；命中连续覆盖区间自动早停，两路各自 10 分钟冷却。手动补读经网页接口只读拉取，请按需使用。</p>
         </div>
         <p class="hint" id="fetchSuggest"></p>
+        <p class="hint warn-text" id="fetchVisibilityHint" hidden></p>
 
         <div class="row fetch-actions">
-          <button id="fetchInBtn" class="primary" aria-describedby="updateStatus">补读 [别人回我]</button>
-          <button id="fetchOutBtn" aria-describedby="updateOutStatus">补读 [我回别人]</button>
+          <button id="fetchInBtn" class="fetch-btn" aria-describedby="updateStatus">补读 [别人回我]</button>
+          <button id="fetchOutBtn" class="fetch-btn" aria-describedby="updateOutStatus">补读 [我回别人]</button>
           <button id="pause" hidden>暂停</button>
           <button id="resume" hidden>继续</button>
         </div>
@@ -124,6 +151,7 @@
 
         <div id="jobControls" class="sync-notice" hidden>
           <p id="jobStatus" hidden></p>
+          <a id="inNotificationsLink" href="https://x.com/notifications" target="_blank" rel="noreferrer" hidden>打开 X 通知页</a>
         </div>
         <div id="outNotice" class="sync-notice" hidden>
           <p class="hint" id="outIssue" role="status" hidden></p>
@@ -132,17 +160,37 @@
       </section>
 
       <section class="card">
-        <h2>页面显示 <button class="q" data-tip="tip-show" aria-label="页面显示说明">?</button></h2>
-        <div class="tip" id="tip-show" hidden><p>选择 X 页面名字旁显示的标签，以及是否启用发帖排期辅助。互是互关，粉是对方关注你，M 表示通知里的回复发生在你的帖子下。关闭排期开关后会同时隐藏快捷档期条并停止排期旁听与主帖缓冲记录，且不受「旁听收集」开关影响。</p></div>
-        <label class="line"><input type="checkbox" id="showRank"> 名次标签（名次 + 回复次数）</label>
-        <label class="line"><input type="checkbox" id="showOut"> 名次标签里带上「我回他几次」</label>
-        <label class="line"><input type="checkbox" id="showRel"> 关系（互 / 粉）</label>
-        <label class="line"><input type="checkbox" id="showPlace"> 通知列表里在我帖子下的回复标 M</label>
-        <label class="line"><input type="checkbox" id="showSchedule"> 发帖排期快捷档期（关闭后同时停用排期旁听）</label>
+        <h2>页面显示 <button type="button" class="q" data-tip="tip-show" aria-label="页面显示说明">?</button></h2>
+        <div class="tip" id="tip-show" hidden><p>自由开关 X 页面上的内联标签与轻量辅助功能。互是互关，粉是对方关注你，M 表示通知里的回复发生在你的帖子下。「发帖排期快捷档期」关闭后会同时停用界面与排期旁听记录，不受「旁听收集」开关影响。</p></div>
+
+        <label class="switch-row">
+          <span class="switch-text">名次标签（名次 + 回复次数）</span>
+          <input type="checkbox" class="switch" id="showRank">
+        </label>
+        <label class="switch-row sub-opt" id="showOutRow">
+          <span class="switch-text">名次标签里带上「我回他几次」</span>
+          <input type="checkbox" class="switch" id="showOut">
+        </label>
+        <label class="switch-row">
+          <span class="switch-text">关系小标（互 / 粉）</span>
+          <input type="checkbox" class="switch" id="showRel">
+        </label>
+        <label class="switch-row">
+          <span class="switch-text">通知列表在我帖子下的回复标 M</span>
+          <input type="checkbox" class="switch" id="showPlace">
+        </label>
+        <label class="switch-row">
+          <span class="switch-text">推文分享菜单显示「复制原文」</span>
+          <input type="checkbox" class="switch" id="showShareCopy">
+        </label>
+        <label class="switch-row">
+          <span class="switch-text">发帖排期快捷档期（含排期旁听）</span>
+          <input type="checkbox" class="switch" id="showSchedule">
+        </label>
       </section>
 
       <section class="card">
-        <h2>榜单口径与标签颜色 <button class="q" data-tip="tip-rules" aria-label="榜单口径与标签颜色说明">?</button></h2>
+        <h2>榜单口径与标签颜色 <button type="button" class="q" data-tip="tip-rules" aria-label="榜单口径与标签颜色说明">?</button></h2>
         <div class="tip" id="tip-rules" hidden><p>先按回复次数筛选，再取前几名；颜色按回复次数从最高门槛向下匹配。榜单和时间线标签共用这些设置。</p></div>
         <div class="row field">
           <span>最多到第</span>
@@ -156,21 +204,26 @@
         </div>
         <div class="sub-divider"></div>
         <div id="tiers"></div>
+        <p class="hint" id="tierHint" hidden></p>
         <div class="row">
           <button id="addTier">＋ 加一档</button>
         </div>
         <p class="hint">效果预览：</p>
         <div class="row between preview-row">
           <div class="row" id="preview"></div>
-          <button id="reset">恢复默认</button>
+          <div class="inline-confirm" id="resetWrap">
+            <button id="reset">恢复默认</button>
+            <button id="resetConfirm" class="primary" hidden>确认恢复</button>
+            <button id="resetCancel" hidden>取消</button>
+          </div>
         </div>
       </section>
 
       <details class="card fold" id="advanced">
         <summary>高级设置与说明</summary>
 
-        <details class="sub-fold">
-          <summary>数据详情</summary>
+        <div class="adv-block">
+          <h3>数据详情</h3>
           <div class="src">
             <div><b>别人回我</b></div>
             <dl class="data-status" id="coverage"></dl>
@@ -179,30 +232,43 @@
             <div><b>我回别人</b></div>
             <dl class="data-status" id="outStatus"></dl>
           </div>
-        </details>
+        </div>
 
-        <details class="sub-fold">
-          <summary>本机存储与清空数据</summary>
+        <div class="adv-block">
+          <h3>本机存储与清空数据</h3>
           <p class="hint" id="storage"></p>
-          <p class="hint">清空会删掉该账号在本机的两份回复数据和读取进度，榜单和时间线标签都会消失，不可恢复。账号绑定和设置保留。</p>
-          <button id="clear" class="danger">清空该账号的数据</button>
-        </details>
+          <p class="hint">清空会删掉该账号在本机的两份回复数据、读取进度和诊断日志，不可恢复；账号绑定和设置保留。</p>
+          <div class="row inline-confirm">
+            <button id="clear" class="danger">清空该账号的数据</button>
+            <button id="clearConfirm" class="danger-solid" hidden>确认彻底清空</button>
+            <button id="clearCancel" hidden>取消</button>
+          </div>
+          <p class="hint" id="clearStatus" role="status"></p>
+        </div>
 
-        <details class="sub-fold">
-          <summary>账号管理</summary>
-          <button id="disableAccount">关闭 X 友</button>
-          <p class="hint">按 X 的数字用户 ID 识别账号，改 @用户名 不会改变数据归属。关闭会暂停此账号的功能和更新，保留本机数据。</p>
-        </details>
+        <div class="adv-block">
+          <h3>账号管理</h3>
+          <p class="hint">按 X 数字用户 ID 隔离账号，改 @用户名不丢数据。关闭后暂停本账号的全部标签、旁听与补读，保留本机数据。</p>
+          <div class="row inline-confirm">
+            <button id="disableAccount">关闭 X 友</button>
+            <button id="disableConfirm" class="danger-solid" hidden>确认关闭</button>
+            <button id="disableCancel" hidden>取消</button>
+          </div>
+        </div>
 
-        <details class="sub-fold">
-          <summary>口径与风险说明</summary>
+        <div class="adv-block">
+          <h3>口径与隐私说明</h3>
           <ul>
-            <li><b>别人回我</b>：根帖是我的帖子，直接回复我的每一条都算（不分层），决定榜单排名。默认在浏览 X「通知 / 提及」页时零请求旁听收集。</li>
-            <li><b>我回别人</b>：只算我直接评论对方根帖的第一层。默认在电脑浏览器发回复及浏览本人「回复」栏时零请求旁听收集。</li>
-            <li><b>零后台定时抓取</b>：后台不再自动定时请求 X 接口；仅在你手动点「立即更新」或「补历史」时在 08:00–24:00 前台按需读取，命中账号异常或连续限流立即硬熔断。</li>
-            <li><b>隐私与风险</b>：全程只读 GET，不点赞、不关注、不发帖，数据仅存本机（滚动保留最近 90 天）。手动拉取使用网页内部接口仍无法保证风险为零。</li>
+            <li><b>别人回我</b>：根帖是我的帖子，直接回复我的每一条都算（不分层），决定榜单排名。默认在刷 X「通知 / 提及」页时零请求旁听收集。</li>
+            <li><b>我回别人</b>：只算我直接评论对方根帖的第一层。默认在电脑发回复及浏览本人「回复」栏时零请求旁听收集。</li>
+            <li><b>零后台定时抓取</b>：后台不主动定时抓接口；仅在你手动点「补读」时在 08:00–24:00 前台按需读取，命中异常或连续限流立即硬熔断。</li>
+            <li><b>隐私与只读</b>：全程只读 GET，不点赞、不关注、不发帖，数据仅存本机（滚动保留最近 90 天）。</li>
           </ul>
-        </details>
+          <div class="row adv-links">
+            <a id="snapshotLink" href="snapshot.html" target="_blank" rel="noreferrer">导出诊断快照页</a>
+            <a href="https://github.com/Fly3n/x-inbound-rank" target="_blank" rel="noreferrer">GitHub 仓库 / 反馈问题</a>
+          </div>
+        </div>
       </details>
     </section>
   </main>
