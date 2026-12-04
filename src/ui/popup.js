@@ -284,7 +284,7 @@ async function draw() {
 
   const { handle, userId } = g.accounts[view.account];
   const disableAccount = $('disableAccount');
-  disableAccount.textContent = `关闭 ${handle ? `@${handle}` : `用户 ID ${userId}`} 的 X 友`;
+  disableAccount.textContent = `关闭 ${handle ? `@${handle}` : `用户 ID ${userId}`} 的 XYou`;
   disableAccount.dataset.account = view.account;
 
   const s = await call('getAccountState', { account: view.account });
@@ -322,8 +322,8 @@ function renderAccountPicker(g) {
   $('bindBtn').hidden = !inactivePage;
   $('openXLink').hidden = inactivePage;
   $('bindStatus').textContent = inactivePage
-    ? `${g.active.handle ? '@' + g.active.handle : '当前 X 账号'}尚未开启 X 友。`
-    : '请打开或刷新一个已登录的 X 页面，再为该账号开启 X 友。';
+    ? `${g.active.handle ? '@' + g.active.handle : '当前 X 账号'}尚未开启 XYou。`
+    : '请打开或刷新一个已登录的 X 页面，再为该账号开启 XYou。';
   $('main').hidden = !view.account;
 
   const accountOptions = handles.map((h) => el('option', {

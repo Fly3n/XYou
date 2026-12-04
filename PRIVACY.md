@@ -4,7 +4,7 @@
 
 ## 简体中文
 
-「X 友」（XYou — Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展，严格遵循**数据仅存本机、零云端上传、零跟踪统计**原则：
+XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展，严格遵循**数据仅存本机、零云端上传、零跟踪统计**原则：
 
 1. **我们收集与存储什么数据**
    - 仅在你明确为某个 X 账号开启本扩展后，在本地浏览器（IndexedDB 与 `chrome.storage.local`）保存该账号的回复互动记录（发帖人 ID、用户名、头像链接、时间、帖子 ID、简短摘要）、你的显示/榜单偏好设置，以及最近 48 小时精简运行诊断日志。
@@ -23,7 +23,7 @@
 
 ## English
 
-**XYou (X 友 — Reply Rank for X)** is an open-source, local-first Chrome extension.
+**XYou (Reply Rank for X)** is an open-source, local-first Chrome extension.
 
 - **Local-only storage**: Reply statistics, user settings, and compact 48-hour diagnostic logs are stored exclusively inside your browser's local storage (`IndexedDB` and `chrome.storage.local`). Historical records automatically roll off after 90 days and can be erased at any time from Settings.
 - **Zero external data transmission**: The extension has no backend server, no analytics, no telemetry, no ads, and never transmits user data or credentials to any third party.

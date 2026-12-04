@@ -55,7 +55,7 @@ try {
 
   // 4. 打包到 dist/
   mkdirSync(DIST, { recursive: true });
-  const zipPath = path.join(DIST, `x-inbound-rank-v${version}.zip`);
+  const zipPath = path.join(DIST, `XYou-v${version}.zip`);
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-r', '-X', '-q', zipPath, '.'], { cwd: stage, stdio: 'inherit' });
   console.log(`发行包已生成（已剥离 127.0.0.1 与本机桥）: ${path.relative(ROOT, zipPath)}`);

@@ -1,7 +1,7 @@
 {
-  "name": "x-inbound-rank",
-  "version": "0.46.3",
-  "description": "Chrome 插件「X 友」：统计谁最常在我的 X 帖子下回复我",
+  "name": "xyou",
+  "version": "0.47.0",
+  "description": "Chrome 插件 XYou：统计谁最常在你的 X 帖子下回复你",
   "license": "MIT",
   "private": true,
   "type": "module",
