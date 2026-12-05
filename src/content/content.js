@@ -1,7 +1,6 @@
-// 内容脚本：① 识别当前登录账号 ② 代后台读一页列表（抓取层在 fetcher.js）③ 在用户名旁注入排名标签 ④ 记下 X 读「回复」栏的请求地址
-// ⑤ 在用户名旁标出他和我的关注关系，通知列表里再标出这条回复是在谁的帖子下（数据来自 rel.js）。
-// 标签只读本地快照、页面旁听内存和当前 DOM，全程不发任何网络请求。分享菜单「复制原文」在 share-copy.js。
-/* global XIRFetcher, XIRRel */
+// 内容脚本：① 识别当前登录账号 ② 转发页面旁听到的通知/回复/排期数据 ③ 在用户名旁注入小药丸、关系小标（互 / 粉）与通知归属标（M）。
+// 全程零主动网络请求：标签只读本地快照、页面旁听内存和当前 DOM。分享菜单「复制原文」在 share-copy.js。
+/* global XIRRel */
 
 (() => {
   // 页面结构相关的选择器集中在这里，X 改版时只改这一处
@@ -40,7 +39,6 @@
 
   async function useSession(next) {
     currentSession = next;
-    lastTpl = {};
     reported = null;
     account = next?.account || null;
     asking = new Set();
@@ -53,7 +51,6 @@
     if (XIRRel.session() !== next) return;
     useSnap(stored[key]);
     sendForSession({ type: 'xir:hello', handle: detectHandle() });
-    for (const url of XIRRel.tpls) noteTpl(url);
     for (const item of XIRRel.notificationsTaps.splice(0)) XIRRel.onNotificationsTap(item);
     for (const item of XIRRel.repliesTaps.splice(0)) XIRRel.onRepliesTap(item);
   }
@@ -70,62 +67,36 @@
     if (XIRRel.session() && account && changes[`snap:${account}`]) useSnap(changes[`snap:${account}`].newValue);
   });
 
-  // ---------- 代后台抓取 ----------
-
-  let lastActiveAt = document.visibilityState === 'visible' ? Date.now() : 0;
+  // ---------- 会话探测（纯本地，不发任何 X 请求） ----------
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    // 后台问：这个页面连着插件吗、是哪一版、是否前台可见及最近一次交互时间
+    // 后台问：这个页面连着插件吗、是哪一版、当前登录哪个账号
     if (msg?.type === 'xir:ping') {
       sendResponse({
         ok: true,
         version: chrome.runtime.getManifest().version,
-        userId: XIRFetcher.sessionUserId(),
+        userId: XIRRel.sessionUserId(),
         handle: detectHandle(),
         visible: document.visibilityState === 'visible',
-        lastActiveAt,
       });
       return false;
     }
-    if (msg?.type !== 'xir:fetch') return false;
-    const session = XIRRel.session();
-    if (!session || session.userId !== msg.userId || session.activation !== msg.activation) {
-      sendResponse({ ok: false, error: 'no_session' });
-      return false;
-    }
-    const run = msg.kind === 'out'
-      ? XIRFetcher.fetchMyReplies(msg.tpl, msg.cursor)
-      : XIRFetcher.fetchMentions(msg.cursor, msg.tpl);
-    run.then((result) => sendResponse(XIRRel.session() === session && result.userId === session.userId
-      ? result : { ok: false, error: 'no_session' }), () => sendResponse({ ok: false, error: 'no_session' }));
-    return true;
+    return false;
   });
 
-  // 切回 X 页面时刷新最近交互时间并唤醒后台检查；是否真正请求仍由后台的时段和活跃门控决定。
+  // 切回 X 页面时同步账号状态与快照
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      lastActiveAt = Date.now();
-      if (XIRRel.session()) sendForSession({ type: 'xir:hello', handle: detectHandle() });
+    if (document.visibilityState === 'visible' && XIRRel.session()) {
+      sendForSession({ type: 'xir:hello', handle: detectHandle() });
     }
   });
 
-  // ---------- 记下 X 自己读「回复」栏、读通知的请求地址 ----------
-  // 这两个接口的参数随 X 发版变化。tap.js 看到 X 页面自己发的这两种请求，把地址报过来（不含请求头和返回内容），
-  // 这里交给后台存成模板，读的时候照着发。浏览器的资源计时记录在 x.com 上是空的（2026-11-19 实测），不能靠它。
-  let lastTpl = {};
-  function noteTpl(url) {
-    if (!alive || XIRFetcher.isOwn(url)) return;
-    const kind = XIRFetcher.tplKind(url);
-    if (!kind || lastTpl[kind] === url) return;
-    lastTpl[kind] = url;
-    sendForSession({ type: 'xir:tpl', url, kind });
-  }
-  XIRRel.onTpl = noteTpl;
-  XIRRel.onNotificationsTap = ({ url, status, metadata, text }) => {
-    if (alive && !XIRFetcher.isOwn(url)) sendForSession({ type: 'xir:inbound:tap', url, status, metadata, text });
+  // ---------- 转发页面旁听到的通知、回复与排期响应（零主动请求） ----------
+  XIRRel.onNotificationsTap = ({ url, status, text }) => {
+    if (alive) sendForSession({ type: 'xir:inbound:tap', url, status, text });
   };
   XIRRel.onRepliesTap = ({ url, status, text }) => {
-    if (alive && !XIRFetcher.isOwn(url)) sendForSession({ type: 'xir:replies:tap', url, status, text });
+    if (alive) sendForSession({ type: 'xir:replies:tap', url, status, text });
   };
   XIRRel.onCreateTweetTap = (text) => { if (alive) sendForSession({ type: 'xir:outbound:tap', text }); };
   XIRRel.onScheduledTap = (text) => { if (alive && show.schedule !== false) sendForSession({ type: 'xir:scheduled:tap', text }); };
@@ -234,7 +205,7 @@
     const link = [...article.querySelectorAll(SEL.statusLink)].find((a) => a.querySelector('time'));
     const id = link?.getAttribute('href').match(/\/status\/(\d+)/)?.[1];
     if (!id) return null;
-    const known = XIRRel.placeOf(id, XIRFetcher.sessionUserId(), XIRRel.tweets, XIRRel.convOwners);
+    const known = XIRRel.placeOf(id, XIRRel.sessionUserId(), XIRRel.tweets, XIRRel.convOwners);
     if (known) return known;
     if (places.has(id)) return places.get(id);
     if (account && alive) {

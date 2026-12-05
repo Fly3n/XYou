@@ -5,7 +5,6 @@ import test from 'node:test';
 
 const tap = readFileSync(new URL('../src/content/tap.js', import.meta.url), 'utf8');
 const rel = readFileSync(new URL('../src/content/rel.js', import.meta.url), 'utf8');
-const fetcher = readFileSync(new URL('../src/x/fetcher.js', import.meta.url), 'utf8');
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 function makeHarness() {
@@ -67,9 +66,9 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
     const isolated = { ...globals };
     if (order === 'main-first') {
       runInNewContext(tap, { ...globals });
-      runInNewContext(fetcher + '\n' + rel, isolated);
+      runInNewContext(rel, isolated);
     } else {
-      runInNewContext(fetcher + '\n' + rel, isolated);
+      runInNewContext(rel, isolated);
       runInNewContext(tap, { ...globals });
     }
     await flush();
@@ -102,7 +101,7 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
     await pending;
     await flush();
     assert.equal(cloned, 1);
-    assert.equal(isolated.XIRRel.tpls.at(-1), url);
+    assert.equal(isolated.XIRRel.notificationsTaps.at(-1).url, url);
 
     // CreateScheduledTweet POST 旁听携带 req / res，且非 2xx 不触发
     const postEvents = [];
@@ -174,7 +173,7 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
     await flush();
     assert.equal(isolated.XIRRel.notificationsTaps.length, 1, `${order}: 回调未就绪前通知旁听进入短缓冲`);
     assert.equal(isolated.XIRRel.notificationsTaps[0].url, notifAllUrl);
-    assert.equal(isolated.XIRRel.notificationsTaps[0].metadata.age, '5');
+    assert.equal(isolated.XIRRel.notificationsTaps[0].status, 200);
 
     pending = window.fetch(repliesUrl);
     h.settle({ status: 200, headers: new Map(), clone: () => ({ text: async () => '{"data":{"replies":1}}' }) });

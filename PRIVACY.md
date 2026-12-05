@@ -1,6 +1,6 @@
 # 隐私政策 / Privacy Policy
 
-最后更新：2026-12-04
+最后更新：2026-12-05
 
 ## 简体中文
 
@@ -15,9 +15,9 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
    - **不读取或外传登录凭据**，不申请 `cookies`、`tabs`、`scripting`、`history` 等宽泛权限。
    - **不代用户执行任何写操作**：绝不自动点赞、关注、转发、发帖、发回复或点击排期确认，也不主动打开通知页修改已读状态。
 
-3. **页面旁听与手动补读说明**
-   - 日常默认通过页面旁听（0 额外网络请求）记录你自行浏览 X 通知页、个人回复栏或发回复时页面已收到的数据。
-   - 仅在你手动点击「补读」时，扩展才会经由你当前前台已登录的 X 页面向 `x.com` 发起只读 `GET` 请求；不会与任何其他外部域名通信。
+3. **100% 零主动网络请求（纯旁听）**
+   - 本扩展**绝不主动发起任何网络请求**（不发 `fetch` / `XMLHttpRequest`，不读取或发送 `x-csrf-token`，不内置 X Bearer Token），仅在你的浏览器正常浏览 X 通知页、个人回复栏或发回复时，旁听页面自身已加载的响应数据并在本机统计。
+   - 不与任何第三方域名通信。
 
 ---
 
@@ -27,4 +27,4 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
 
 - **Local-only storage**: Reply statistics, user settings, and compact 48-hour diagnostic logs are stored exclusively inside your browser's local storage (`IndexedDB` and `chrome.storage.local`). Historical records automatically roll off after 90 days and can be erased at any time from Settings.
 - **Zero external data transmission**: The extension has no backend server, no analytics, no telemetry, no ads, and never transmits user data or credentials to any third party.
-- **Read-only by design**: The extension never posts, replies, likes, follows, or submits scheduled posts on your behalf. Network requests are strictly read-only `GET` requests to `x.com` / `twitter.com` initiated only when you manually click backfill.
+- **Zero active network requests**: The extension never initiates any `fetch` or `XMLHttpRequest` calls on its own, never reads or sends CSRF tokens or Bearer tokens, and never posts, replies, likes, follows, or submits scheduled posts on your behalf. It only passively observes responses already loaded by `x.com` / `twitter.com` during normal browsing.

@@ -188,7 +188,7 @@ export async function createBgEnv({
       onFocusChanged: hook('windowFocus'),
     },
     tabs: {
-      query: async ({ active } = {}) => (active ? [tab(activeTab)] : [...sessions.keys()].map((id) => ({ ...tab(id), status: loadingTabs.has(id) ? 'loading' : 'complete' }))),
+      query: async ({ active } = {}) => (active ? [{ ...tab(activeTab), status: loadingTabs.has(activeTab) ? 'loading' : 'complete' }] : [...sessions.keys()].map((id) => ({ ...tab(id), status: loadingTabs.has(id) ? 'loading' : 'complete' }))),
       get: async (id) => ({ ...tab(id), status: loadingTabs.has(id) ? 'loading' : 'complete' }),
       reload: async (id) => {
         reloadCalls.push(id);

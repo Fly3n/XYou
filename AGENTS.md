@@ -4,7 +4,7 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 
 - **产品需求、口径与不可越过的红线**以 [`docs/product.md`](docs/product.md) 为唯一出处；本文不再重复产品决策，发生冲突时以那份为准。
 - 固定优先级：**账号安全 > 数据完整与正确 > 轻量低噪声 > 及时性**。技术实现不能用更高优先级去交换更低优先级。
-- 三条数据与流程底线：**同一帖子 ID 只算一次**、**空值不覆盖已知事实**、**任务中断可续读**；全程只读 GET，不主动打开通知页。
+- 三条数据与流程底线：**同一帖子 ID 只算一次**、**空值不覆盖已知事实**、**100% 零主动网络请求（绝不带 Cookie 主动调用 X 接口）**。
 
 ## 文档导航（按需读取）
 
@@ -20,8 +20,8 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 
 ## 代码导航与隔离红线
 
-- `src/background.js` + `src/bg/`：Service Worker 入口与 9 个无环 ESM 领域模块（`runtime` / `alarms` / `accounts` / `transport` / `backfill` / `incremental` / `outbound` / `scheduled` / `rpc`）；Chrome 事件监听仅在 `src/background.js` 注册。
-- `src/x/`：`fetcher.js`、`parser.js`、`mentions-diagnostics.js`（主动请求的 X 接口字段与路径只允许出现在此处）。
+- `src/background.js` + `src/bg/`：Service Worker 入口与 6 个无环 ESM 领域模块（`runtime` / `accounts` / `incremental` / `outbound` / `scheduled` / `rpc`）；Chrome 事件监听仅在 `src/background.js` 注册。
+- `src/x/`：`parser.js`（解析旁听到的 X 响应结构，零主动请求）。
 - `src/content/`：`tap.js`、`rel.js`（仅作旁听路由与内存解析的例外，不发请求不落候选数据）、`content.js`、`schedule.js`、`schedule-ui.js`、`share-copy.js`、`badge.css`（X 页面 DOM 选择器只允许在 `content.js`、`schedule-ui.js`、`share-copy.js`）。新的页面增强功能优先做成独立内容脚本，不往 `content.js` 里堆。
 - `src/rank.js`、`src/db.js`、`src/diagnostics.js`：纯统计口径与规则合法化、存储封装、48 小时精简诊断日志。
 - `src/ui/`：`popup.html` / `popup.js` / `popup-helpers.js` / `popup.css`。

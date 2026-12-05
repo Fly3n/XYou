@@ -43,11 +43,10 @@ const state = {
   ],
   cursor: {
     [accountKey]: {
-      syncedId: '904',
-      inLastReadAt: NOW - 15 * 60_000,
-      inLastReadCounts: { read: 12, added: 1 },
-      lastBackfill: { rangeDays: 7, finishedAt: NOW - 2 * DAY_MS, oldestTs: NOW - 8 * DAY_MS, reachedEnd: false },
-      out: { status: 'ok', lastAt: NOW - 20 * 60_000, lastReadAt: NOW - 20 * 60_000, lastReadCounts: { read: 5, added: 0 }, coverTs: NOW - 8 * DAY_MS, lastFullAt: NOW - 2 * DAY_MS, lastFullDays: 7, schema: 2, reachedEnd: false },
+      inLastTapAt: NOW - 15 * 60_000,
+      inLastTapCounts: { read: 12, added: 1, timeline: 'All' },
+      outLastTapAt: NOW - 20 * 60_000,
+      outLastTapCounts: { read: 5, added: 0, source: 'replies_timeline' },
     },
   },
 };
@@ -64,11 +63,11 @@ window.chrome = {
       const cur = state.cursor[account] || {};
       switch (msg.type) {
         case 'getState':
-          return { accounts: state.accounts, active: { userId: '10001', handle: 'demo_user', account: accountKey }, online: [accountKey], visibleOnline: [accountKey], stalePage: false };
+          return { accounts: state.accounts, active: { userId: '10001', handle: 'demo_user', account: accountKey }, online: [accountKey], stalePage: false };
         case 'dismissAlert':
           return { ok: true };
         case 'getAccountState':
-          return { settings, cursor: cur, job: null, alert: null, db: { in: span(state.inbound), out: span(state.outbound) }, domWarning: null, tplAt: NOW - DAY_MS, mentionsApi: 'gql' };
+          return { settings, cursor: cur, alert: null, db: { in: span(state.inbound), out: span(state.outbound) }, domWarning: null };
         case 'getBoard':
           return ranking(state.inbound, settings, NOW, state.outbound, true);
         case 'getReplies':
@@ -100,13 +99,6 @@ window.chrome = {
           for (const fn of listeners) fn({ [\`settings:\${account}\`]: { newValue: state.settings[account] } }, 'local');
           return { ok: true };
         }
-        case 'manualFetchIn':
-          cur.inLastReadAt = Date.now();
-          cur.inLastReadCounts = { read: 12, added: 0 };
-          return { ok: true, readAt: { inbound: cur.inLastReadAt } };
-        case 'manualFetchOut':
-          cur.out = { ...cur.out, lastReadAt: Date.now(), lastReadCounts: { read: 5, added: 0 } };
-          return { ok: true, readAt: { outbound: cur.out.lastReadAt } };
         default:
           return { ok: true };
       }

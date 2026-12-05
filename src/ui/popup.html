@@ -62,8 +62,8 @@
           <button type="button" class="icon-close" id="dismissOnboard" title="收起提示">×</button>
         </div>
         <ol>
-          <li>照常在电脑刷 X「通知」页，插件会零请求自动攒回复记录；</li>
-          <li>想立刻补齐近期历史，切到「设置」点一次手动补读即可。</li>
+          <li>照常在电脑刷 X「通知」页和个人「回复」栏，插件会零请求自动攒互动记录；</li>
+          <li>想补齐手机端近期互动，打开 X「通知」页往下多滑几屏即可自动收全。</li>
         </ol>
       </div>
 
@@ -76,8 +76,6 @@
         <button id="keepExport">去导出 / 备份</button>
       </div>
       <p class="hint meta-line" id="boardMeta" hidden></p>
-      <p class="hint status-line" id="jobLine" hidden></p>
-      <p class="hint status-line" id="outLine" hidden></p>
       <ol id="list"></ol>
     </section>
 
@@ -137,50 +135,10 @@
         </div>
 
         <div class="sub-divider"></div>
-
-        <div class="row between">
-          <span class="inline-opt"><span class="sub-heading">手动补读</span><button type="button" class="q" data-tip="tip-manual-fetch" aria-label="手动补读说明">?</button></span>
-          <span class="row fetch-range">
-            <span class="dim-label">最近</span>
-            <input type="number" id="fetchAmount" min="1" max="24" value="3" aria-label="手动补读时长">
-            <select id="fetchUnit" aria-label="手动补读单位">
-              <option value="h">小时</option>
-              <option value="d">天</option>
-            </select>
-          </span>
-        </div>
-        <div class="tip" id="tip-manual-fetch" hidden>
-          <ul>
-            <li><b>适用场景</b>：按需补齐手机端产生或漏刷的近期记录（支持 1–24 小时或 1–15 天）。</li>
-            <li><b>运行条件</b>：仅在 08:00–24:00 且当前 X 页面前台可见时执行；命中连续覆盖区间自动早停。</li>
-            <li><b>冷却与说明</b>：两路各自独立 10 分钟冷却，经当前网页会话只读拉取，请按需使用。</li>
-          </ul>
-          <dl class="tip-kv">
-            <dt>别人回我</dt>
-            <dd id="manualInSummary"></dd>
-            <dt>我回别人</dt>
-            <dd id="manualOutSummary"></dd>
-          </dl>
-        </div>
-        <p class="hint" id="fetchSuggest"></p>
-        <p class="hint warn-text" id="fetchVisibilityHint" hidden></p>
-
-        <div class="row fetch-actions">
-          <button id="fetchInBtn" class="fetch-btn" aria-describedby="updateStatus">补读 [别人回我]</button>
-          <button id="fetchOutBtn" class="fetch-btn" aria-describedby="updateOutStatus">补读 [我回别人]</button>
-          <button id="pause" hidden>暂停</button>
-          <button id="resume" hidden>继续</button>
-        </div>
-        <p class="hint" id="updateStatus" role="status"></p>
-        <p class="hint" id="updateOutStatus" role="status"></p>
-
-        <div id="jobControls" class="sync-notice" hidden>
-          <p id="jobStatus" hidden></p>
-          <a id="inNotificationsLink" href="https://x.com/notifications" target="_blank" rel="noreferrer" hidden>打开 X 通知页</a>
-        </div>
-        <div id="outNotice" class="sync-notice" hidden>
-          <p class="hint" id="outIssue" role="status" hidden></p>
-          <a id="outRepliesLink" target="_blank" rel="noreferrer" hidden>打开我的回复页</a>
+        <p class="hint">想补齐近期或手机端互动？点开页面往下滑几屏即可零请求自动收全：</p>
+        <div class="row tap-links">
+          <a class="btn-link" href="https://x.com/notifications" target="_blank" rel="noreferrer">打开 X 通知页 ↗</a>
+          <a class="btn-link" id="myRepliesLink" href="https://x.com/home" target="_blank" rel="noreferrer">打开我的回复栏 ↗</a>
         </div>
       </section>
 
@@ -311,7 +269,7 @@
 
         <div class="adv-block">
           <h3>账号管理</h3>
-          <p class="hint">按 X 数字用户 ID 隔离账号，改 @用户名不丢数据。关闭后暂停本账号的全部标签、旁听与补读，保留本机数据。</p>
+          <p class="hint">按 X 数字用户 ID 隔离账号，改 @用户名不丢数据。关闭后暂停本账号的全部标签与旁听，保留本机数据。</p>
           <div class="row inline-confirm">
             <button id="disableAccount">关闭 XYou</button>
             <button id="disableConfirm" class="danger-solid" hidden>确认关闭</button>
@@ -324,8 +282,8 @@
           <ul>
             <li><b>别人回我</b>：只算对方直接评论我主帖的第一层（与「我回别人」完全对称），决定榜单排名。默认在刷 X「通知 / 提及」页时零请求旁听收集。</li>
             <li><b>我回别人</b>：只算我直接评论对方根帖的第一层。默认在电脑发回复及浏览本人「回复」栏时零请求旁听收集。</li>
-            <li><b>零后台定时抓取</b>：后台不主动定时抓接口；仅在你手动点「补读」时在 08:00–24:00 前台按需读取，命中异常或连续限流立即硬熔断。</li>
-            <li><b>隐私与只读</b>：全程只读 GET，不点赞、不关注、不发帖，数据仅存本机（滚动保留最近 90 天）。</li>
+            <li><b>100% 零主动请求</b>：插件绝不带 Cookie 主动调用任何 X 接口，仅在正常浏览 X 时旁听页面已加载的数据，无后台抓取、无风控风险。</li>
+            <li><b>隐私与本机存储</b>：不点赞、不关注、不发帖，所有数据仅存本机（滚动保留最近 90 天）。</li>
           </ul>
         </div>
       </details>

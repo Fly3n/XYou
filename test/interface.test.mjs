@@ -4,28 +4,24 @@ import test from 'node:test';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('弹窗不再提供固定入口和前端诊断面板且设置页收敛高级区，名次标签不再显示鼠标悬浮说明', () => {
+test('弹窗纯旁听精简布局：无主动补读/诊断面板/固定入口，小药丸合并且仓库入口置顶', () => {
   const html = read('src/ui/popup.html');
   const popup = read('src/ui/popup.js');
   assert.doesNotMatch(html, /id="pin"|固定为独立窗口/);
   assert.doesNotMatch(html, /id="diagnostics"|diagnoseMentions/);
+  assert.doesNotMatch(html, /id="exportMenu"/, '导出菜单应从榜单页移入设置页独立卡片');
+  assert.doesNotMatch(html, /id="showOut"|id="showOutRow"/, '名次与我回他应合并为单一小药丸开关');
+  assert.doesNotMatch(html, /id="fetchAmount"|id="fetchUnit"|id="fetchInBtn"|id="fetchOutBtn"|id="pause"|id="resume"/, '纯旁听架构不保留手动补读按钮');
   assert.match(html, /id="advanced"/);
+  assert.match(html, /id="repoLink"/);
+  assert.ok(html.indexOf('id="repoLink"') < html.indexOf('id="tapInEnabled"'), 'GitHub 仓库反馈入口应在设置页最上方');
   assert.match(html, /id="inReadSummary"/);
   assert.match(html, /id="outReadSummary"/);
   assert.match(html, /id="inLastAt"/);
   assert.match(html, /id="outLastAt"/);
-  assert.doesNotMatch(html, /id="backfillCard"|id="updateSummary"/);
   assert.match(html, /id="tapInEnabled"/);
   assert.match(html, /id="tapOutEnabled"/);
-  assert.doesNotMatch(html, /id="fetchEnabled"|id="outAutoSync"/);
-  assert.match(html, /id="fetchAmount"/);
-  assert.match(html, /id="fetchUnit"/);
-  assert.match(html, /id="fetchInBtn"/);
-  assert.match(html, /id="fetchOutBtn"/);
-  assert.doesNotMatch(html, /id="exportMenu"/, '导出菜单应从榜单页移入设置页独立卡片');
-  assert.doesNotMatch(html, /id="showOut"|id="showOutRow"/, '名次与我回他应合并为单一小药丸开关');
-  assert.match(html, /id="repoLink"/);
-  assert.ok(html.indexOf('id="repoLink"') < html.indexOf('id="tapInEnabled"'), 'GitHub 仓库反馈入口应在设置页最上方');
+  assert.match(html, /id="myRepliesLink"/);
   assert.match(html, /id="exportBackupCard"/);
   assert.match(html, /id="exportBoard"/);
   assert.match(html, /id="exportAll"/);
@@ -33,15 +29,11 @@ test('弹窗不再提供固定入口和前端诊断面板且设置页收敛高�
   assert.match(html, /id="backupImport"/);
   assert.match(html, /id="backupFile"/);
   assert.ok(html.indexOf('id="exportBackupCard"') < html.indexOf('id="advanced"'), '导出与备份卡片应在高级折叠区之前');
-  assert.ok(html.indexOf('id="tapInEnabled"') < html.indexOf('id="fetchInBtn"'), '旁听收集开关应在手动补读按钮之前');
-  assert.ok(html.indexOf('id="fetchInBtn"') < html.indexOf('id="advanced"'), '手动补读按钮应在高级折叠区之前');
-  assert.ok(html.indexOf('id="fetchOutBtn"') < html.indexOf('id="advanced"'), '我回别人手动补读按钮应在高级折叠区之前');
-  assert.doesNotMatch(html, /<summary>数据怎么读取<\/summary>|<summary>统计口径与读取频率<\/summary>|<summary>本机存储（两份数据合计）<\/summary>/);
-  assert.doesNotMatch(popup, /pinned|openPinned/);
+  assert.doesNotMatch(popup, /pinned|openPinned|manualFetchIn|manualFetchOut|startBackfill|syncOutNow/);
   assert.doesNotMatch(popup, /diagnoseMentions|getDiagnostics/);
 
   const content = read('src/content/content.js');
   const css = read('src/content/badge.css');
-  assert.doesNotMatch(content, /xir-tip|mouseenter|mouseleave/);
+  assert.doesNotMatch(content, /xir-tip|mouseenter|mouseleave|xir:fetch|XIRFetcher/);
   assert.doesNotMatch(css, /\.xir-tip/);
 });

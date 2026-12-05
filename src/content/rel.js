@@ -290,12 +290,21 @@ const XIRRel = (() => {
     }
   };
 
+  /** 读取当前登录的 X 数字用户 ID（仅读本页 twid cookie 用于多账号隔离，不发任何网络请求）。 */
+  function sessionUserId() {
+    if (typeof document === 'undefined') return null;
+    const raw = (document.cookie || '').match(/(?:^|;\s*)twid=([^;]*)/)?.[1];
+    try { return raw && decodeURIComponent(raw).match(/u=(\d+)/)?.[1] || null; }
+    catch { return null; }
+  }
+
   let accounts = {};
   let session = null;
   const listeners = new Set();
+  api.sessionUserId = sessionUserId;
   api.onSession = (fn) => listeners.add(fn);
   api.session = () => {
-    const userId = globalThis.XIRFetcher?.sessionUserId();
+    const userId = sessionUserId();
     const matches = userId ? Object.entries(accounts).filter(([, a]) => a.enabled && a.userId === userId) : [];
     const [account, entry] = matches.length === 1 ? matches[0] : [];
     if (session?.account === account && session?.activation === entry?.activation) return session;
@@ -305,7 +314,6 @@ const XIRRel = (() => {
     convOwners.clear();
     tweetTexts.clear();
     ops.clear();
-    api.tpls.length = 0;
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;
     pushSession(session && { userId, activation: session.activation });
@@ -340,11 +348,6 @@ const XIRRel = (() => {
         ops.delete(data.op);
         ops.add(data.op);
         if (ops.size > 40) ops.delete(ops.values().next().value);
-      }
-      if (typeof data.tpl === 'string') {
-        api.tpls.push(data.tpl);
-        if (api.tpls.length > 6) api.tpls.shift();
-        api.onTpl?.(data.tpl);
       }
       if (data.pe && typeof data.pe.op === 'string') {
         api.onPostEvent?.(data.pe);

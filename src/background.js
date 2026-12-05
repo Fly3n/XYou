@@ -1,21 +1,12 @@
-// 后台 Service Worker 入口：装配各领域模块并集中注册 Chrome 事件监听。
-import { kvGet, keys } from './db.js';
+// 后台 Service Worker 入口：装配各领域模块并集中注册 Chrome 事件监听（零主动请求）。
 import { record, readDiagnostics } from './diagnostics.js';
-import {
-  TICK_ALARM, JOB_ALARM, INC_ALARM, OUT_ALARM,
-  enabledAccounts, enabledAccount, refreshSnapshot,
-} from './bg/runtime.js';
-import { recoverAlarms } from './bg/alarms.js';
-import { migrateAccounts, pingPages } from './bg/accounts.js';
-import { wakeJob } from './bg/backfill.js';
-import { maybeIncremental } from './bg/incremental.js';
-import { syncOut } from './bg/outbound.js';
+import { TICK_ALARM, enabledAccounts, enabledAccount, refreshSnapshot } from './bg/runtime.js';
+import { migrateAccounts } from './bg/accounts.js';
 import { maybePrune, handlers } from './bg/rpc.js';
 
 async function ensureTick() {
   await migrateAccounts();
   if (!(await chrome.alarms.get(TICK_ALARM))) await chrome.alarms.create(TICK_ALARM, { periodInMinutes: 30 });
-  await Promise.all((await enabledAccounts()).map(([account]) => recoverAlarms(account)));
 }
 
 chrome.runtime.onInstalled.addListener(ensureTick);
@@ -23,34 +14,18 @@ chrome.runtime.onStartup.addListener(ensureTick);
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   await migrateAccounts();
-  if (alarm.name === TICK_ALARM) {
-    await readDiagnostics().catch(() => {});
-    await Promise.all((await enabledAccounts()).map(async ([account]) => {
-      await maybePrune(account);
-      await refreshSnapshot(account);
-      await recoverAlarms(account);
-    }));
-    return;
-  }
-  const [kind, account] = alarm.name.split(':');
-  if (!await enabledAccount(account)) return;
-  if (kind === JOB_ALARM) {
-    const job = await kvGet(keys.job(account));
-    const waiting = job?.status === 'waiting_tab';
-    if (waiting) {
-      const me = (await kvGet(keys.accounts, {}))[account];
-      if (!(await pingPages()).some((page) => page.userId === me.userId)) return;
-    }
-    return wakeJob(account, waiting);
-  }
-  if (kind === INC_ALARM) return maybeIncremental(account);
-  if (kind === OUT_ALARM) return syncOut(account);
+  if (alarm.name !== TICK_ALARM) return;
+  await readDiagnostics().catch(() => {});
+  await Promise.all((await enabledAccounts()).map(async ([account]) => {
+    await maybePrune(account);
+    await refreshSnapshot(account);
+  }));
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const h = msg && handlers[msg.type];
   if (!h) return false;
-  const logged = ['startBackfill', 'syncOutNow', 'manualFetchIn', 'manualFetchOut', 'pauseJob', 'resumeJob', 'clearData', 'updateNowWithReceipt', 'updateOutNowWithReceipt'].includes(msg.type);
+  const logged = ['clearData', 'importBackup'].includes(msg.type);
   Promise.resolve().then(async () => {
     await migrateAccounts();
     if (msg.type.startsWith('xir:')) return h(msg, _sender);

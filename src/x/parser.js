@@ -246,6 +246,19 @@ export function parseNotificationsTap(body, me, { timeline = null, inspect = nul
   };
 }
 
+/** 从旁听到的 NotificationsTimeline URL 提取时间线类型与是否带翻页 cursor（仅读 URL 参数，不发请求）。 */
+export function notificationsTapMeta(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.length > 30_000) return { timeline: 'unknown', hasCursor: null };
+  try {
+    const vars = JSON.parse(new URL(rawUrl).searchParams.get('variables') || '{}');
+    const rawType = typeof vars?.timeline_type === 'string' ? vars.timeline_type : '';
+    const timeline = ['All', 'Mentions', 'Verified'].includes(rawType) ? rawType : (rawType ? rawType.slice(0, 32) : 'unknown');
+    return { timeline, hasCursor: Boolean(vars?.cursor) };
+  } catch {
+    return { timeline: 'unknown', hasCursor: null };
+  }
+}
+
 /** 从旁听到的 UserRepliesTimeline URL 提取目标用户数字 ID，读不到返回 null。 */
 export function repliesTapTargetUserId(rawUrl) {
   if (typeof rawUrl !== 'string' || rawUrl.length > 30_000) return null;

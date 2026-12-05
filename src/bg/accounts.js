@@ -1,10 +1,6 @@
 // 账号管理、升级迁移与页面会话校验（不自动刷新用户页面，避免丢失正在编辑的草稿）。
 import { kvGet, kvSet, kvRemove, keys } from '../db.js';
-import {
-  serial, now, accountForUser, refreshSnapshot,
-  JOB_ALARM, INC_ALARM, OUT_ALARM, X_TABS,
-} from './runtime.js';
-import { clearAccountAlarms, recoverAlarms } from './alarms.js';
+import { serial, now, accountForUser, refreshSnapshot, X_TABS } from './runtime.js';
 
 let migration;
 export function migrateAccounts() {
@@ -21,19 +17,13 @@ export function migrateAccounts() {
       const verified = /^\d+$/.test(account.userId || '') && frequencies.get(account.userId) === 1;
       const cur = data[keys.cursor(key)];
       const enabled = verified && !!(cur?.syncedId || cur?.lastBackfill || cur?.out?.lastAt || cur?.out?.syncedId ||
-        cur?.out?.fullFor === 0 || data[keys.job(key)]?.startedAt);
+        cur?.out?.fullFor === 0 || cur?.inLastTapAt || cur?.outLastTapAt);
       next[key] = { ...account, enabled, activation: enabled ? now() : null };
-      if (enabled) {
-        // 旧回复模板只提供接口参数，实际用户 ID 在发请求时会替换。旧档期缓存无法确认来源，重新同步。
-        if (data.current === key && data['tpl:replies'] && !data[keys.tpl(key)]) {
-          await kvSet(keys.tpl(key), data['tpl:replies']);
-        }
-      }
       await kvRemove([keys.scheduled(key), keys.lastPostAt(key)]);
     }
     await chrome.storage.local.set({ [keys.accounts]: next, accountIsolationV1: true });
     await kvRemove(['current', 'pendingUserId', 'activeJobAccount', 'tpl:replies', 'tpl:mentions', 'tpl:scheduled', 'domWarning']);
-    await Promise.all([JOB_ALARM, INC_ALARM, OUT_ALARM].map((kind) => chrome.alarms.clear(kind)));
+    await Promise.all(['job', 'inc', 'out'].map((kind) => chrome.alarms.clear(kind)));
   }).catch((e) => {
     migration = null;
     throw e;
@@ -83,20 +73,12 @@ export async function pingPages() {
   return (await Promise.all(tabs.map(pingTab))).filter(Boolean);
 }
 
-/** 只有正在前台显示的已登录 X 页面才接受读取；隐藏标签页不发请求。 */
-export async function hasVisiblePage(account) {
-  const me = (await kvGet(keys.accounts, {}))[account];
-  if (!me?.enabled || !me.userId) return false;
-  return (await pingPages()).some((page) => page.userId === me.userId && page.visible !== false);
-}
-
 export async function setAccountEnabled({ userId, account, enabled }) {
   const page = enabled ? await activePage() : null;
   if (enabled && (!/^\d+$/.test(userId || '') || page?.userId !== userId)) return { error: '请在要开启的 X 账号页面重试。' };
   const updated = await serial(async () => {
     const accounts = await kvGet(keys.accounts, {});
     const existing = enabled ? accountForUser(accounts, userId) : account;
-    // uid- 不可能出现在旧版使用的 @用户名键里。
     const key = existing || (enabled ? `uid-${userId}` : null);
     const previous = accounts[key];
     if (!key || (!enabled && !previous?.enabled)) return null;
@@ -105,13 +87,9 @@ export async function setAccountEnabled({ userId, account, enabled }) {
     accounts[key] = { ...previous, userId: enabled ? userId : previous.userId, handle, enabled,
       activation: Math.max(now(), (previous?.activation || 0) + 1) };
     await kvSet(keys.accounts, accounts);
-    if (!enabled) await clearAccountAlarms(key);
     return key;
   });
   if (!updated) return { error: '找不到要关闭的账号。' };
-  if (enabled) {
-    await refreshSnapshot(updated);
-    await recoverAlarms(updated);
-  }
+  if (enabled) await refreshSnapshot(updated);
   return { ok: true, account: updated };
 }

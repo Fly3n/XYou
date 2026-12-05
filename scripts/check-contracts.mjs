@@ -65,9 +65,7 @@ function checkModuleIsolation() {
   const jsFiles = walkFiles('src', ['.js']);
   const apiPattern = /\b(in_reply_to_status_id_str|conversation_id_str|relationship_perspectives|tweet_results|globalObjects)\b|\/i\/api\/(graphql|2)\//;
   const apiAllowed = new Set([
-    'src/x/fetcher.js',
     'src/x/parser.js',
-    'src/x/mentions-diagnostics.js',
     'src/content/tap.js',
     'src/content/rel.js',
   ]);
@@ -322,36 +320,14 @@ function checkStorageKeyContracts() {
   }
 }
 
-function checkTplAlignment() {
-  const tapCode = readText('src/content/tap.js');
-  const tapOpMatch = tapCode.match(/const\s+TPL_OP\s*=\s*(\/[^;]+\/[gimsuy]*)\s*;/);
-  const opMatch = tapCode.match(/const\s+OP\s*=\s*(\/[^;]+\/[gimsuy]*)\s*;/);
-  assert.ok(tapOpMatch && opMatch, 'src/content/tap.js 缺少 TPL_OP 或 OP 定义');
-
-  const TPL_OP = runInNewContext(tapOpMatch[1]);
-  const OP = runInNewContext(opMatch[1]);
-  const fetcherCtx = { location: { origin: 'https://x.com' }, URL };
-  runInNewContext(readText('src/x/fetcher.js'), fetcherCtx);
-  const { tplKind } = fetcherCtx.XIRFetcher;
-
-  const samples = [
-    ['https://x.com/i/api/graphql/QID1/UserRepliesTimeline?variables=%7B%7D', true],
-    ['https://x.com/i/api/graphql/QID2/UserTweetsAndReplies?variables=%7B%7D', true],
-    ['https://x.com/i/api/graphql/QID3/NotificationsTimeline?variables=%7B%7D', true],
-    ['https://x.com/i/api/graphql/QID4/FetchScheduledTweets?variables=%7B%7D', false],
-    ['https://x.com/i/api/graphql/QID5/HomeTimeline?variables=%7B%7D', false],
-    ['https://x.com/i/api/graphql/QID6/CreateTweet?variables=%7B%7D', false],
-    ['https://x.com/i/api/graphql/QID7/NotificationsTimelineExtra?variables=%7B%7D', false],
-    ['https://x.com/i/api/2/notifications/mentions.json?count=20', false],
-  ];
-
-  for (const [url, expected] of samples) {
-    const op = url.match(OP)?.[1] || null;
-    const tapMatched = Boolean(op && TPL_OP.test(op));
-    const fetcherMatched = Boolean(tplKind(url));
-    assert.equal(tapMatched, expected, `tap.js 模板匹配与预期不符: ${url}`);
-    assert.equal(fetcherMatched, expected, `fetcher.js tplKind 与预期不符: ${url}`);
-    assert.equal(tapMatched, fetcherMatched, `tap.js 与 fetcher.js 对模板的判定不一致: ${url}`);
+function checkZeroActiveFetch() {
+  const jsFiles = walkFiles('src', ['.js']);
+  for (const file of jsFiles) {
+    const code = readText(file);
+    assert.equal(/x-csrf-token|Bearer\s+AAAA|xir:fetch/i.test(code), false, `${file} 禁止携带认证头、Bearer Token 或主动抓取消息`);
+    if (file !== 'src/content/tap.js') {
+      assert.equal(/\bfetch\s*\(/.test(code), false, `${file} 禁止主动发起 fetch 网络请求`);
+    }
   }
 }
 
@@ -416,11 +392,11 @@ export async function runContracts() {
   checkDocs();
   await checkMessageContracts();
   checkStorageKeyContracts();
-  checkTplAlignment();
+  checkZeroActiveFetch();
   return { checkedFiles };
 }
 
 if (resolve(process.argv[1] || '') === resolve(fileURLToPath(import.meta.url))) {
   const { checkedFiles } = await runContracts();
-  console.log(`契约检查通过（语法校验 ${checkedFiles} 个文件，版本/权限/隔离/消息/键名/模板全对齐）`);
+  console.log(`契约检查通过（语法校验 ${checkedFiles} 个文件，版本/权限/隔离/消息/键名/零主动请求全对齐）`);
 }

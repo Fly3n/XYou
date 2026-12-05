@@ -6,8 +6,7 @@ import {
 import {
   COLOR_NAMES, SHOW_KEYS, STORAGE_WATCH,
   pad, fmtDay, fmtShortDay, fmtTime, fullTime, windowLabel,
-  jobText, readSummary, formatDurationLabel, suggestFetchWindow, stepRuleValue,
-  fmtCompactTime, latestOf, inTaskPhase, inIncStatusText, outTaskState,
+  readSummary, stepRuleValue, fmtCompactTime,
   profileUrl, displayHandle,
   buildCsv, buildBoardExportRows, buildAllExportRows,
 } from './popup-helpers.js';
@@ -33,7 +32,6 @@ const view = {
   open: null,
   detail: null,
   outCountable: false,
-  fetchTouched: false,
   onboardDismissed: false,
   inlineError: '',
 };
@@ -135,7 +133,7 @@ function renderList() {
   const rows = q ? view.rows.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : view.rows;
   renderBoardSummary(q, rows.length);
   const empty = !eventCount
-    ? '还没有数据，刷一下 X 通知页即可旁听收集，或在「设置」手动补读'
+    ? '还没有数据，去刷一下 X 通知页即可零请求自动收集'
     : q
       ? '榜上没有匹配的人'
       : `这个范围内还没有人回复我 ${view.rules.minCount} 次及以上`;
@@ -301,13 +299,11 @@ async function draw() {
   if (s.error) return banners([{ kind: 'warn', text: s.error }]);
   const rules = s.settings;
   const isSession = g.online.includes(view.account);
-  const isVisibleSession = Array.isArray(g.visibleOnline) ? g.visibleOnline.includes(view.account) : isSession;
   renderBanners(s, { isSession, stalePage: !!g.stalePage });
   renderTabs(s);
 
-  const outState = outTaskState(s.cursor.out);
-  await renderBoardPage(s, rules, { handle, isSession, outState });
-  renderDataSettings(s, rules, { isSession, isVisibleSession, outState });
+  await renderBoardPage(s, rules, { handle });
+  renderDataSettings(s, rules, { handle });
   renderRuleSettings(rules);
 }
 
@@ -319,11 +315,8 @@ function renderAccountPicker(g) {
     view.selected = g.active?.account || (inactivePage ? null : handles[0] || null);
   }
   if (view.account !== view.selected) {
-    $('updateStatus').textContent = '';
-    $('updateOutStatus').textContent = '';
     $('clearStatus').textContent = '';
     $('backupStatus').textContent = '';
-    view.fetchTouched = false;
     view.inlineError = '';
   }
   view.account = view.selected;
@@ -359,14 +352,13 @@ function renderAccountPicker(g) {
 function renderBanners(s, { isSession, stalePage }) {
   const items = [];
   if (stalePage) items.push({ kind: 'info', text: '插件已更新，请刷新当前 X 页面后生效。' });
-  if (!isSession) items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可旁听收集或手动补读。' });
+  if (!isSession) items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可零请求旁听收集。' });
   if (s.domWarning) items.push({ kind: 'warn', text: 'X 页面结构可能变了，暂时无法显示时间线标签。' });
   if (s.alert) {
-    const canDismiss = !s.cursor?.circuitBroken;
     items.push({
       kind: 'err',
       text: `${fmtTime(s.alert.at)} ${s.alert.message}`,
-      ...(canDismiss ? { onClose: () => act('dismissAlert') } : {}),
+      onClose: () => act('dismissAlert'),
     });
   }
   if (view.inlineError) {
@@ -376,27 +368,27 @@ function renderBanners(s, { isSession, stalePage }) {
 }
 
 function renderTabs(s) {
-  view.tab ??= s.db.in.count || s.job ? 'board' : 'settings';
+  view.tab ??= s.db.in.count ? 'board' : 'settings';
   for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === view.tab);
   $('view-board').hidden = view.tab !== 'board';
   $('view-settings').hidden = view.tab !== 'settings';
 }
 
-/** 榜单页：引导卡、汇总条、保存期限提示、任务状态行与名单。 */
-async function renderBoardPage(s, rules, { handle, isSession, outState }) {
+/** 榜单页：引导卡、汇总条、保存期限提示与名单。 */
+async function renderBoardPage(s, rules, { handle }) {
   const { rows, people, replies } = await call('getBoard', { account: view.account });
   const out = s.cursor.out;
   const outHasData = s.db.out.count > 0 || !!out?.lastAt;
-  Object.assign(view, { rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData });
+  Object.assign(view, { rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData, handle });
 
   $('onboardCard').hidden = view.onboardDismissed || s.db.in.count > 0;
 
-  // 保存期限：最早的数据存满 80 天时挂红字提示先导出；合并清理与覆盖起始提示
+  // 保存期限：最早的数据存满 80 天时挂红字提示先导出或备份
   const oldest = Math.min(s.db.in.from ?? Infinity, s.db.out.from ?? Infinity);
   const age = Number.isFinite(oldest) ? (Date.now() - oldest) / DAY_MS : 0;
   const warn = !s.cursor.prunedAt && age >= WARN_DAYS;
   $('keepWarn').hidden = !warn;
-  if (warn) $('keepWarnText').textContent = `本机最早数据为 ${fmtDay(oldest)}，约 ${Math.max(0, Math.ceil(KEEP_DAYS - age))} 天后自动清理（保留最近 3 个月），需要留底请先导出。`;
+  if (warn) $('keepWarnText').textContent = `本机最早数据为 ${fmtDay(oldest)}，约 ${Math.max(0, Math.ceil(KEEP_DAYS - age))} 天后自动清理（保留最近 3 个月），需要留底请先导出或备份。`;
 
   const metaParts = [];
   const inOldest = s.db.in.from;
@@ -407,91 +399,34 @@ async function renderBoardPage(s, rules, { handle, isSession, outState }) {
   $('boardMeta').textContent = metaParts.join(' · ');
   $('boardMeta').hidden = !metaParts.length;
 
-  // 「我回别人」提示与直达回复页链接
-  const { progress: outProgress, error: outBad } = outState;
-  $('outIssue').textContent = outBad + (out?.limitReached && out?.attemptCoverTs ? ` 实际最早读到 ${fmtDay(out.attemptCoverTs)}。` : '');
-  $('outIssue').hidden = !outBad;
-  view.handle = handle;
-  const outLink = $('outRepliesLink');
-  outLink.hidden = !(isSession && out?.status === 'need_tpl' && /^[A-Za-z0-9_]{1,15}$/.test(handle || ''));
-  if (!outLink.hidden) outLink.href = `https://x.com/${handle}/with_replies`;
-  $('outLine').textContent = outProgress || outBad ? `我回别人 · ${outProgress}${outBad}` : '';
-  $('outLine').hidden = !$('outLine').textContent;
-  $('outNotice').hidden = $('outIssue').hidden && outLink.hidden;
-
   $('window').value = String(rules.windowDays);
   $('exportBoard').disabled = !rows.length;
   $('exportAll').disabled = !s.db.in.count && !s.db.out.count;
-
-  const job = s.job;
-  const unfinishedJob = job && job.status !== 'done';
-  const incText = inIncStatusText(s.cursor);
-  $('jobLine').textContent = unfinishedJob
-    ? `别人回我 · ${jobText(job)}`
-    : incText;
-  $('jobLine').hidden = !$('jobLine').textContent;
 
   await loadDetail();
   renderList();
 }
 
-/** 设置页「数据」与「页面显示」区。 */
-function renderDataSettings(s, rules, { isSession, isVisibleSession, outState }) {
-  const out = s.cursor.out;
-  const lbIn = s.cursor.lastBackfill;
-  const job = s.job;
-  const incText = inIncStatusText(s.cursor);
-  const showJobStatus = (job && job.status !== 'done') || !!incText;
-  const needInTpl = !!(job?.needTpl || s.cursor.incNeedTpl);
-
-  $('jobStatus').hidden = !showJobStatus;
-  if (job && job.status !== 'done') $('jobStatus').textContent = jobText(job);
-  else if (incText) $('jobStatus').textContent = incText;
-  $('inNotificationsLink').hidden = !needInTpl;
-  $('pause').hidden = !(job && ['running', 'waiting_tab'].includes(job.status)) && !(job && job.status === 'paused' && job.auto);
-  $('resume').hidden = !(job && (job.status === 'error' || (job.status === 'paused' && !job.auto)));
-  $('jobControls').hidden = $('jobStatus').hidden && $('inNotificationsLink').hidden;
-
-  const inPhase = inTaskPhase(job, s.cursor);
-  $('resume').disabled = !isVisibleSession;
-
-  const inboundAt = s.cursor.inLastReadAt ?? s.cursor.lastIncrementalAt;
+/** 设置页「旁听收集」与「页面显示」区。 */
+function renderDataSettings(s, rules, { handle }) {
   const inboundTapAt = s.cursor.inLastTapAt || null;
-  const outboundAt = out?.lastReadAt ?? out?.lastAt;
   const outboundTapAt = s.cursor.outLastTapAt || null;
   const inTapTag = { All: '全部', Mentions: '提及', Verified: '已认证' }[s.cursor.inLastTapCounts?.timeline] || '';
   const outTapTag = s.cursor.outLastTapCounts?.source === 'replies_timeline' ? '回复栏' : s.cursor.outLastTapCounts?.source === 'create_tweet' ? '发帖' : '';
-  $('inLastAt').textContent = inboundTapAt ? fmtCompactTime(inboundTapAt) : '暂无旁听';
-  $('outLastAt').textContent = outboundTapAt ? fmtCompactTime(outboundTapAt) : '暂无旁听';
+  $('inLastAt').textContent = fmtCompactTime(inboundTapAt);
+  $('outLastAt').textContent = fmtCompactTime(outboundTapAt);
   $('inReadSummary').textContent = inboundTapAt
     ? `${inTapTag ? `${inTapTag} · ` : ''}${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}`
     : '暂无记录';
   $('outReadSummary').textContent = outboundTapAt
     ? `${outTapTag ? `${outTapTag} · ` : ''}${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}`
     : '暂无记录';
-  $('manualInSummary').textContent = inboundAt ? readSummary(inboundAt, s.cursor.inLastReadCounts, true) : '暂无记录';
-  $('manualOutSummary').textContent = outboundAt ? readSummary(outboundAt, out?.lastReadCounts, true) : '暂无记录';
 
-  const suggest = suggestFetchWindow(latestOf(inboundAt, inboundTapAt, outboundAt, outboundTapAt));
-  $('fetchSuggest').textContent = suggest.note;
-  if (!view.fetchTouched) {
-    $('fetchUnit').value = suggest.unit;
-    $('fetchAmount').max = suggest.unit === 'd' ? '15' : '24';
-    setValue($('fetchAmount'), suggest.amount);
-  }
+  const repliesLink = $('myRepliesLink');
+  repliesLink.href = /^[A-Za-z0-9_]{1,15}$/.test(handle || '') ? `https://x.com/${handle}/with_replies` : 'https://x.com/home';
 
-  const visHint = $('fetchVisibilityHint');
-  if (isSession && !isVisibleSession) {
-    visHint.textContent = '请先切回此账号的 X 页面（当前在后台标签页），再点击手动补读。';
-    visHint.hidden = false;
-  } else {
-    visHint.hidden = true;
-  }
-
-  const inLastLabel = lbIn?.hours ? formatDurationLabel(lbIn.hours) : lbIn?.rangeDays ? `${lbIn.rangeDays} 天` : '';
-  const outLastLabel = out?.lastFullHours ? formatDurationLabel(out.lastFullHours) : out?.lastFullDays ? `${out.lastFullDays} 天` : '';
-  renderDataStatus('coverage', s.db.in, lbIn?.finishedAt, inLastLabel, inboundAt, s.cursor.inLastReadCounts, inboundTapAt, s.cursor.inLastTapCounts);
-  renderDataStatus('outStatus', s.db.out, out?.lastFullAt, outLastLabel, outboundAt, out?.lastReadCounts, outboundTapAt, s.cursor.outLastTapCounts);
+  renderDataStatus('coverage', s.db.in, inboundTapAt, s.cursor.inLastTapCounts);
+  renderDataStatus('outStatus', s.db.out, outboundTapAt, s.cursor.outLastTapCounts);
 
   navigator.storage?.estimate?.().then(
     (e) => ($('storage').textContent = `本机共存 ${s.db.in.count + s.db.out.count} 条回复，插件数据约占 ${(e.usage / 1048576).toFixed(1)} MB。只保留最近 3 个月。`),
@@ -500,10 +435,6 @@ function renderDataSettings(s, rules, { isSession, isVisibleSession, outState })
 
   $('tapInEnabled').checked = rules.tapInEnabled;
   $('tapOutEnabled').checked = rules.tapOutEnabled;
-  $('fetchInBtn').disabled = !isVisibleSession || !!inPhase || updatingNow;
-  $('fetchInBtn').textContent = updatingNow ? '补读中…' : inPhase ? `别人回我（${inPhase}）` : '补读 [别人回我]';
-  $('fetchOutBtn').disabled = !isVisibleSession || outState.pending || updatingOutNow;
-  $('fetchOutBtn').textContent = updatingOutNow ? '补读中…' : outState.phase ? `我回别人（${outState.phase}）` : '补读 [我回别人]';
 
   for (const k of SHOW_KEYS) {
     const box = $(k);
@@ -517,14 +448,12 @@ function renderRuleSettings(rules) {
   renderTiers(rules);
 }
 
-function renderDataStatus(id, data, initializedAt, spanLabel, readAt, counts, tapAt, tapCounts) {
+function renderDataStatus(id, data, tapAt, tapCounts) {
   const fields = [
     ['本机条数', `${data.count} 条`],
     ['记录日期', data.count ? `${fmtShortDay(data.from)} – ${fmtShortDay(data.to)}` : '暂无记录'],
-    ['上次补读', initializedAt ? `${fmtTime(initializedAt)}${spanLabel ? `（${spanLabel}）` : ''}` : '未补读'],
-    ['上次手动补读', readSummary(readAt, counts)],
+    ['上次旁听', readSummary(tapAt, tapCounts)],
   ];
-  if (tapAt) fields.push(['上次旁听', readSummary(tapAt, tapCounts)]);
   renderFields(id, fields);
 }
 
@@ -555,25 +484,6 @@ $('dismissOnboard').addEventListener('click', () => {
   $('onboardCard').hidden = true;
 });
 $('window').addEventListener('change', (e) => saveRules({ windowDays: Number(e.target.value) }));
-
-function readSelectedHours() {
-  const unit = $('fetchUnit').value === 'd' ? 'd' : 'h';
-  const max = unit === 'd' ? 15 : 24;
-  const raw = Math.round(Number($('fetchAmount').value));
-  const clamped = Number.isFinite(raw) ? Math.min(max, Math.max(1, raw)) : 1;
-  $('fetchAmount').value = String(clamped);
-  return unit === 'd' ? clamped * 24 : clamped;
-}
-$('fetchUnit').addEventListener('change', () => {
-  view.fetchTouched = true;
-  const max = $('fetchUnit').value === 'd' ? 15 : 24;
-  $('fetchAmount').max = String(max);
-  readSelectedHours();
-});
-$('fetchAmount').addEventListener('change', () => {
-  view.fetchTouched = true;
-  readSelectedHours();
-});
 
 // 小问号展开/收起
 document.addEventListener('click', (e) => {
@@ -744,66 +654,14 @@ $('account').addEventListener('change', (e) => {
   view.selected = e.target.value || null;
   view.tab = null;
   view.open = null;
-  view.fetchTouched = false;
   render();
 });
 
-let updatingNow = false;
-let updatingOutNow = false;
-async function runManualFetch({ buttonId, statusId, isBusy, setBusy, rpc, okText }) {
-  const button = $(buttonId);
-  const { account } = view;
-  const status = $(statusId);
-  if (isBusy() || button.disabled) return;
-  const hours = readSelectedHours();
-  setBusy(true);
-  button.disabled = true;
-  button.textContent = '补读中…';
-  button.setAttribute('aria-busy', 'true');
-  status.textContent = `正在补读最近 ${formatDurationLabel(hours)}…`;
-  const visible = new Promise((resolve) => setTimeout(resolve, 600));
-  let message;
-  try {
-    const result = await call(rpc, { account, hours });
-    if (result?.ok) {
-      message = okText(hours);
-    } else {
-      message = result?.error || result?.message || '未收到本次补读结果，请重新加载扩展再试。';
-    }
-  } catch {
-    message = '未能确认补读结果，请重新加载扩展再试。';
-  } finally {
-    await visible;
-    if (view.account === account) status.textContent = message;
-    button.removeAttribute('aria-busy');
-    setBusy(false);
-    await render();
-  }
-}
-
-$('fetchInBtn').addEventListener('click', () => runManualFetch({
-  buttonId: 'fetchInBtn',
-  statusId: 'updateStatus',
-  isBusy: () => updatingNow,
-  setBusy: (v) => { updatingNow = v; },
-  rpc: 'manualFetchIn',
-  okText: (h) => h > 24 ? `已启动别人回我补读（最近 ${formatDurationLabel(h)}）。` : `别人回我已补读完成（最近 ${formatDurationLabel(h)}）。`,
-}));
-$('fetchOutBtn').addEventListener('click', () => runManualFetch({
-  buttonId: 'fetchOutBtn',
-  statusId: 'updateOutStatus',
-  isBusy: () => updatingOutNow,
-  setBusy: (v) => { updatingOutNow = v; },
-  rpc: 'manualFetchOut',
-  okText: (h) => `已启动我回别人补读（最近 ${formatDurationLabel(h)}）。`,
-}));
 $('keepExport').addEventListener('click', async () => {
   view.tab = 'settings';
   await render();
   $('exportBackupCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
-$('pause').addEventListener('click', () => act('pauseJob'));
-$('resume').addEventListener('click', () => act('resumeJob'));
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules(
     k === 'showRank' ? { showRank: e.target.checked, showOut: e.target.checked } : { [k]: e.target.checked },

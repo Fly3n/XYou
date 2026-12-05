@@ -4,7 +4,7 @@
 (() => {
   const API = /\/i\/api\/(graphql|2)\//;
   const OP = /\/i\/api\/graphql\/[\w-]+\/(\w+)/;
-  const TPL_OP = /^User\w*Replies|^NotificationsTimeline$/;
+  const TAP_URL_OP = /^User\w*Replies|^NotificationsTimeline$/;
   const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet)$/;
   const BOOT_INIT = 'ui:ch:i';
   const BOOT_READY = 'ui:ch:r';
@@ -75,9 +75,8 @@
       const upper = String(method || 'GET').toUpperCase();
       const msg = { s: session, op: `${op}${upper === 'GET' ? '' : '(POST)'}` };
       let sameOriginUrl = null;
-      if (TPL_OP.test(op)) {
+      if (TAP_URL_OP.test(op)) {
         const urlObject = new URL(url, location.href);
-        msg.tpl = urlObject.href;
         if (urlObject.origin === location.origin) sameOriginUrl = urlObject.href;
       }
       emit(msg);
@@ -96,13 +95,7 @@
       const current = approved();
       if (!current || current.userId !== meta.session.userId || current.activation !== meta.session.activation) return;
       if (typeof text === 'string' && text.length < MAX && text[0] === '{') {
-        const ev = meta?.notifUrl ? {
-          url: meta.notifUrl, status,
-          metadata: {
-            date: readHeader('date'), age: readHeader('age'),
-            cache: readHeader('x-cache'), cloudflareCache: readHeader('cf-cache-status'),
-          },
-        } : undefined;
+        const ev = meta?.notifUrl ? { url: meta.notifUrl, status } : undefined;
         const rv = meta?.repliesUrl ? { url: meta.repliesUrl, status } : undefined;
         emit({ s: current, tap: text, ...(meta?.op ? { top: meta.op } : {}), ...(ev ? { ev } : {}), ...(rv ? { rv } : {}) });
       }
