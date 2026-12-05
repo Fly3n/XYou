@@ -45,37 +45,43 @@ export const pingTab = async (tab) => {
   return page?.version === chrome.runtime.getManifest().version ? page : null;
 };
 
-/** 当前窗口前台是否为 X 页面但尚未连上当前版本的内容脚本（如刚更新插件尚未刷新）。 */
+/** 查找当前浏览器中所有未连上当前版本脚本的旧 X 标签页。 */
+async function staleXTabs() {
+  const tabs = await chrome.tabs.query(X_TABS).catch(() => []);
+  const stale = [];
+  for (const tab of tabs) {
+    if (!tab?.id || tab.discarded || tab.status === 'loading') continue;
+    const page = await probeTab(tab);
+    if (!page || page.version !== chrome.runtime.getManifest().version) stale.push(tab);
+  }
+  return stale;
+}
+
+/** 是否存在尚未连上当前版本脚本的旧 X 页面（含后台已打开的 X 标签页）。 */
 export async function hasStaleActiveXTab() {
-  const [tab] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
-  if (!tab?.id || tab.discarded || tab.status === 'loading') return false;
-  const page = await probeTab(tab);
-  return !page || page.version !== chrome.runtime.getManifest().version;
+  return (await staleXTabs()).length > 0;
 }
 
 /** 同步扩展工具栏图标角标：存在未刷新的旧 X 标签页时显示 ↻，全部连上新版或无 X 页时清除。 */
 export async function syncUpdateBadge() {
   if (!chrome.action?.setBadgeText) return false;
-  const tabs = await chrome.tabs.query(X_TABS).catch(() => []);
-  let hasStale = false;
-  for (const tab of tabs) {
-    if (!tab?.id || tab.discarded || tab.status === 'loading') continue;
-    const page = await probeTab(tab);
-    if (!page || page.version !== chrome.runtime.getManifest().version) {
-      hasStale = true;
-      break;
-    }
-  }
+  const hasStale = (await staleXTabs()).length > 0;
   await chrome.action.setBadgeText({ text: hasStale ? '↻' : '' }).catch(() => {});
   if (hasStale) await chrome.action.setBadgeBackgroundColor?.({ color: '#1d9bf0' }).catch(() => {});
   return hasStale;
 }
 
-/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新当前前台 X 标签页。 */
+/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新待更新的旧 X 标签页（优先刷新当前前台 X 页）。 */
 export async function reloadActiveXTab() {
-  const [tab] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
-  if (!tab?.id) return { error: '当前标签页不是 X 页面，请切到 X 页面后手动刷新。' };
-  await chrome.tabs.reload(tab.id);
+  const stale = await staleXTabs();
+  if (!stale.length) {
+    const [active] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
+    if (!active?.id) return { error: '没有找到需要刷新的 X 页面。' };
+    await chrome.tabs.reload(active.id);
+    await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
+    return { ok: true };
+  }
+  await Promise.allSettled(stale.map((t) => chrome.tabs.reload(t.id)));
   await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
   return { ok: true };
 }

@@ -381,11 +381,12 @@ function renderBanners(s, { isSession, stalePage }) {
   if (stalePage) {
     items.push({
       kind: 'info',
-      text: '插件已更新，请刷新当前 X 页面后生效。',
+      text: '插件已更新，请刷新 X 页面后生效。',
       action: { label: '立即刷新', onClick: reloadCurrentX },
     });
+  } else if (!isSession) {
+    items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可零请求旁听收集。' });
   }
-  if (!isSession) items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可零请求旁听收集。' });
   if (s.domWarning) items.push({ kind: 'warn', text: 'X 页面结构可能变了，暂时无法显示时间线标签。' });
   if (s.alert) {
     items.push({
