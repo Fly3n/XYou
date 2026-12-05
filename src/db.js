@@ -16,8 +16,19 @@ function open() {
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: ['account', 'id'] });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { dbPromise = null; };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
   return dbPromise;
 }
@@ -51,13 +62,19 @@ export async function putEvents(account, events, name = STORE) {
 }
 
 async function putRows(account, events, name) {
+  // 同一批次内若出现重复 ID，先按 mergeKnown 合并去重，避免重复计数或同批后项空值覆盖前项已知事实
+  const deduped = new Map();
+  for (const e of events) {
+    const row = { ...e, account };
+    const prev = deduped.get(e.id);
+    deduped.set(e.id, prev ? mergeKnown(prev, row) : row);
+  }
   const db = await open();
   const tx = db.transaction(name, 'readwrite');
   const store = tx.objectStore(name);
   let added = 0;
-  for (const e of events) {
-    const row = { ...e, account };
-    const get = store.get([account, e.id]);
+  for (const row of deduped.values()) {
+    const get = store.get([account, row.id]);
     get.onsuccess = () => {
       const previous = get.result;
       if (previous === undefined) added++;

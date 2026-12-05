@@ -17,11 +17,21 @@
   let show = { rank: true, rel: true, place: true, schedule: true }; // 标签与排期总开关（随快照下发）
   let alive = true; // 插件被重载后旧脚本失效，停止一切动作
 
-  const send = (msg) =>
-    chrome.runtime.sendMessage(msg).catch(() => {
+  const send = (msg) => {
+    if (!alive || !chrome.runtime?.id) {
       alive = false;
-      return null;
-    });
+      return Promise.resolve(null);
+    }
+    try {
+      return Promise.resolve(chrome.runtime.sendMessage(msg)).catch((err) => {
+        if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) alive = false;
+        return null;
+      });
+    } catch (err) {
+      if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) alive = false;
+      return Promise.resolve(null);
+    }
+  };
 
   // ---------- 账号识别 ----------
 
@@ -45,9 +55,9 @@
     clearTimeout(askTimer);
     askTimer = null;
     useSnap(null);
-    if (!next) return;
+    if (!next || !alive || !chrome.runtime?.id) return;
     const key = `snap:${next.account}`;
-    const stored = await chrome.storage.local.get(key);
+    const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
     if (XIRRel.session() !== next) return;
     useSnap(stored[key]);
     sendForSession({ type: 'xir:hello', handle: detectHandle() });
@@ -86,7 +96,7 @@
 
   // 切回 X 页面时同步账号状态与快照
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && XIRRel.session()) {
+    if (alive && document.visibilityState === 'visible' && XIRRel.session()) {
       sendForSession({ type: 'xir:hello', handle: detectHandle() });
     }
   });
@@ -193,6 +203,13 @@
     sendForSession({ type: 'xir:where', ids, convs }).then((res) => {
       if (!session || XIRRel.session() !== session) return;
       for (const id of ids) places.set(id, res?.places?.[id] ?? null);
+      if (places.size > 4000) {
+        let drop = places.size - 3000;
+        for (const k of places.keys()) {
+          if (drop-- <= 0) break;
+          places.delete(k);
+        }
+      }
       if (ids.some((id) => places.get(id))) rescan();
     });
   }

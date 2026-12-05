@@ -25,7 +25,10 @@ export async function clearData(account) {
   if (!tryAcquireBusy()) return { error: '正在处理本机数据，请稍后再清空。' };
   try {
     await clearEvents(account);
-    await serial(() => kvRemove([keys.cursor(account), keys.snap(account), keys.alert(account), keys.scheduled(account), keys.lastPostAt(account)]));
+    await serial(() => kvRemove([
+      keys.cursor(account), keys.snap(account), keys.alert(account),
+      keys.domWarning(account), keys.scheduled(account), keys.lastPostAt(account),
+    ]));
     await clearDiagnostics(account).catch(() => {});
     return { ok: true };
   } finally {
@@ -126,7 +129,7 @@ export async function importBackup(account, backup) {
     let settingsRestored = false;
     if (backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
       const next = cleanRules({ ...DEFAULT_SETTINGS, ...backup.settings });
-      await kvSet(keys.settings(account), next);
+      await serial(() => kvSet(keys.settings(account), next));
       settingsRestored = true;
     }
     await refreshSnapshot(account);
@@ -202,10 +205,13 @@ export const handlers = {
   importBackup: ({ account, backup }) => importBackup(account, backup),
   getReplies: async ({ account, actorId }) => repliesOf(await getEvents(account), actorId, await getSettings(account), now(), 50, await getEvents(account, OUT)),
   async setSettings({ account, patch }) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: '无效的设置参数。' };
     if ('windowDays' in patch && !WINDOWS.includes(patch.windowDays)) return { error: '榜单范围只能是 7 天、15 天、30 天、2 个月或 3 个月' };
-    const merged = { ...(await getSettings(account)), ...patch };
-    const next = cleanRules(merged);
-    await kvSet(keys.settings(account), next);
+    await serial(async () => {
+      const merged = { ...(await getSettings(account)), ...patch };
+      const next = cleanRules(merged);
+      await kvSet(keys.settings(account), next);
+    });
     await refreshSnapshot(account);
     return { ok: true };
   },

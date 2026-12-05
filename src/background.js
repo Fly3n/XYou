@@ -16,7 +16,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await migrateAccounts();
   if (alarm.name !== TICK_ALARM) return;
   await readDiagnostics().catch(() => {});
-  await Promise.all((await enabledAccounts()).map(async ([account]) => {
+  await Promise.allSettled((await enabledAccounts()).map(async ([account]) => {
     await maybePrune(account);
     await refreshSnapshot(account);
   }));
@@ -34,7 +34,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       ownOrigin && _sender.id === chrome.runtime.id && typeof _sender.url === 'string' && _sender.url.startsWith(ownOrigin)
     );
     if (!isOwnExtensionPage) return { error: '请从插件弹窗操作。' };
-    if (msg.account && msg.type !== 'setAccountEnabled' && !await enabledAccount(msg.account)) return { error: '此账号尚未开启插件。' };
+    const needsAccount = msg.type !== 'getState' && msg.type !== 'setAccountEnabled';
+    if (needsAccount && (!msg.account || !await enabledAccount(msg.account))) return { error: '此账号尚未开启插件。' };
     return h(msg, _sender);
   }).then(async (result) => {
     if (logged) await record(msg.type, { account: msg.account, outcome: result?.error ? 'rejected' : 'accepted' });

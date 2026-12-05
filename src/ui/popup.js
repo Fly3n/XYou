@@ -21,6 +21,7 @@ if (params.get('mode') === 'tab') {
 
 const view = {
   account: null,
+  selected: params.get('account') || undefined,
   tab: ['board', 'settings'].includes(params.get('tab')) ? params.get('tab') : null,
   rows: [],
   allRows: [],
@@ -279,7 +280,7 @@ function render() {
 }
 
 async function draw() {
-  const g = await call('getState');
+  const g = await call('getState').catch((e) => ({ error: String(e?.message || e) }));
   if (!g || g.error || !g.accounts) {
     document.body.classList.add('is-bind');
     return banners([{ kind: 'err', text: g?.error || '无法连接插件后台，请刷新扩展后重试。' }]);
@@ -297,14 +298,17 @@ async function draw() {
   disableAccount.textContent = `关闭 ${handle ? `@${handle}` : `用户 ID ${userId}`} 的 XYou`;
   disableAccount.dataset.account = view.account;
 
-  const s = await call('getAccountState', { account: view.account });
-  if (s.error) return banners([{ kind: 'warn', text: s.error }]);
+  const s = await call('getAccountState', { account: view.account }).catch((e) => ({ error: String(e?.message || e) }));
+  if (!s || s.error) return banners([{ kind: 'warn', text: s?.error || '读取账号状态失败，请稍后重试。' }]);
   const rules = s.settings;
+  view.rules = rules;
   const isSession = g.online.includes(view.account);
-  renderBanners(s, { isSession, stalePage: !!g.stalePage });
+  const bannerCtx = { isSession, stalePage: !!g.stalePage };
+  renderBanners(s, bannerCtx);
   renderTabs(s);
 
-  await renderBoardPage(s, rules, { handle });
+  const boardOk = await renderBoardPage(s, rules, { handle });
+  if (!boardOk) renderBanners(s, bannerCtx);
   renderDataSettings(s, rules, { handle });
   renderRuleSettings(rules);
 }
@@ -378,7 +382,12 @@ function renderTabs(s) {
 
 /** 榜单页：引导卡、汇总条、保存期限提示与名单。 */
 async function renderBoardPage(s, rules, { handle }) {
-  const { rows, allRows, people, replies } = await call('getBoard', { account: view.account });
+  const b = await call('getBoard', { account: view.account }).catch((e) => ({ error: String(e?.message || e) }));
+  if (!b || b.error || !Array.isArray(b.rows)) {
+    view.inlineError = b?.error || '读取榜单失败，请稍后重试。';
+    return false;
+  }
+  const { rows, allRows, people, replies } = b;
   const out = s.cursor.out;
   const outHasData = s.db.out.count > 0 || !!out?.lastAt;
   Object.assign(view, { rows, allRows: allRows || rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData, handle });
@@ -405,6 +414,7 @@ async function renderBoardPage(s, rules, { handle }) {
 
   await loadDetail();
   renderList();
+  return true;
 }
 
 /** 设置页「旁听收集」与「页面显示」区。 */
@@ -421,7 +431,7 @@ function renderDataSettings(s, rules, { handle }) {
   renderDataStatus('outStatus', s.db.out, outboundTapAt, s.cursor.outLastTapCounts);
 
   navigator.storage?.estimate?.().then(
-    (e) => ($('storage').textContent = `本机共存 ${s.db.in.count + s.db.out.count} 条回复，插件数据约占 ${(e.usage / 1048576).toFixed(1)} MB。只保留最近 3 个月。`),
+    (e) => ($('storage').textContent = `本机共存 ${s.db.in.count + s.db.out.count} 条回复，插件数据约占 ${((e?.usage || 0) / 1048576).toFixed(1)} MB。只保留最近 3 个月。`),
     () => {},
   );
 
@@ -461,7 +471,7 @@ function renderFields(id, fields) {
 }
 
 async function act(type, extra) {
-  const r = await call(type, { account: view.account, ...extra });
+  const r = await call(type, { account: view.account, ...extra }).catch((e) => ({ error: String(e?.message || e) }));
   view.inlineError = r?.error || '';
   await render();
   return r;
@@ -542,9 +552,9 @@ bindInlineConfirm('disableAccount', 'disableConfirm', 'disableCancel', async () 
   if (!account) return;
   button.disabled = true;
   try {
-    const result = await call('setAccountEnabled', { enabled: false, account });
-    if (result?.error) {
-      view.inlineError = result.error;
+    const result = await call('setAccountEnabled', { enabled: false, account }).catch((e) => ({ error: String(e?.message || e) }));
+    if (!result || result.error) {
+      view.inlineError = result?.error || '关闭账号失败，请重试。';
       await render();
       return;
     }
@@ -568,27 +578,36 @@ function dateStamp() {
 }
 
 $('backupExport').addEventListener('click', async () => {
+  const btn = $('backupExport');
   const { account } = view;
-  const res = await call('exportBackup', { account });
-  if (view.account !== account) return;
-  if (res?.error) {
-    view.inlineError = res.error;
-    await render();
-    return;
+  if (!account || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await call('exportBackup', { account }).catch((e) => ({ error: String(e?.message || e) }));
+    if (view.account !== account) return;
+    if (!res || res.error) {
+      view.inlineError = res?.error || '生成备份失败，请重试。';
+      await render();
+      return;
+    }
+    const json = JSON.stringify(res, null, 2);
+    triggerDownload(
+      new Blob([json], { type: 'application/json;charset=utf-8' }),
+      `XYou备份_${view.handle || 'X'}_${dateStamp()}.json`,
+    );
+    const outCount = res.out.filter((o) => !o.own).length;
+    $('backupStatus').textContent = `已生成备份：别人回我 ${res.inbound.length} 条，我回别人 ${outCount} 条，含规则设置。`;
+  } finally {
+    btn.disabled = false;
   }
-  const json = JSON.stringify(res, null, 2);
-  triggerDownload(
-    new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `XYou备份_${view.handle || 'X'}_${dateStamp()}.json`,
-  );
-  const outCount = res.out.filter((o) => !o.own).length;
-  $('backupStatus').textContent = `已生成备份：别人回我 ${res.inbound.length} 条，我回别人 ${outCount} 条，含规则设置。`;
 });
 
 $('backupImport').addEventListener('click', () => {
-  // Chrome 扩展弹窗打开系统文件选择器会失焦自动关闭，先切到普通标签页再选文件
+  // Chrome 扩展弹窗打开系统文件选择器会失焦自动关闭，先切到普通标签页再选文件（携带当前所选账号）
   if (!isTabMode && chrome.runtime?.getURL) {
-    window.open(chrome.runtime.getURL('src/ui/popup.html?mode=tab&tab=settings&focus=backup'), '_blank');
+    const q = new URLSearchParams({ mode: 'tab', tab: 'settings', focus: 'backup' });
+    if (view.account) q.set('account', view.account);
+    window.open(chrome.runtime.getURL(`src/ui/popup.html?${q.toString()}`), '_blank');
     return;
   }
   $('backupFile').value = '';
@@ -600,28 +619,36 @@ $('backupFile').addEventListener('change', async (e) => {
   e.target.value = '';
   if (!file) return;
   const { account } = view;
+  if (!account) return;
   const status = $('backupStatus');
+  const btn = $('backupImport');
+  btn.disabled = true;
   status.textContent = '正在校验并恢复备份…';
-  let parsed;
   try {
-    parsed = JSON.parse(await file.text());
-  } catch {
-    status.textContent = '';
-    view.inlineError = '备份文件不是有效的 JSON，无法恢复。';
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      status.textContent = '';
+      view.inlineError = '备份文件不是有效的 JSON，无法恢复。';
+      await render();
+      return;
+    }
+    if (view.account !== account) return;
+    const res = await call('importBackup', { account, backup: parsed }).catch((err) => ({ error: String(err?.message || err) }));
+    if (view.account !== account) return;
+    if (!res || res.error) {
+      status.textContent = '';
+      view.inlineError = res?.error || '恢复备份失败，请重试。';
+      await render();
+      return;
+    }
+    view.inlineError = '';
+    status.textContent = `恢复完成：别人回我新增 ${res.inAdded} 条（共 ${res.inTotal} 条），我回别人新增 ${res.outAdded} 条（共 ${res.outTotal} 条）${res.settingsRestored ? '，设置已同步' : ''}。`;
     await render();
-    return;
+  } finally {
+    btn.disabled = false;
   }
-  const res = await call('importBackup', { account, backup: parsed });
-  if (view.account !== account) return;
-  if (res?.error) {
-    status.textContent = '';
-    view.inlineError = res.error;
-    await render();
-    return;
-  }
-  view.inlineError = '';
-  status.textContent = `恢复完成：别人回我新增 ${res.inAdded} 条（共 ${res.inTotal} 条），我回别人新增 ${res.outAdded} 条（共 ${res.outTotal} 条）${res.settingsRestored ? '，设置已同步' : ''}。`;
-  await render();
 });
 
 $('account').addEventListener('change', (e) => {
@@ -668,9 +695,9 @@ $('bindBtn').addEventListener('click', async () => {
   const button = $('bindBtn');
   button.disabled = true;
   try {
-    const result = await call('setAccountEnabled', { enabled: true, userId: view.activationUserId });
-    if (result?.error) {
-      view.inlineError = result.error;
+    const result = await call('setAccountEnabled', { enabled: true, userId: view.activationUserId }).catch((e) => ({ error: String(e?.message || e) }));
+    if (!result || result.error) {
+      view.inlineError = result?.error || '开启账号失败，请重试。';
       await render();
       return;
     }

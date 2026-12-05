@@ -42,10 +42,25 @@ test('快照补齐、双向明细、全量导出、清空数据与 90 天自动�
   assert.equal((await getEvents('me')).some((e) => e.id === 'old-1'), false, '超过 90 天记录自动清理');
   assert.ok(store['cursor:me'].prunedAt);
 
-  // 清空数据
+  // 并发修改互不干扰的设置项应串行落盘，不互相覆盖
+  await Promise.all([
+    send({ type: 'setSettings', account: 'me', patch: { showRel: false } }),
+    send({ type: 'setSettings', account: 'me', patch: { showPlace: false } }),
+  ]);
+  const concurrentSettings = await getSettings('me');
+  assert.deepEqual([concurrentSettings.showRel, concurrentSettings.showPlace], [false, false], '并发 setSettings 不丢失任一开关');
+  const badPatch = await send({ type: 'setSettings', account: 'me', patch: null });
+  assert.match(badPatch.error, /无效/);
+  const missingAccount = await send({ type: 'setSettings', patch: { showRel: true } });
+  assert.match(missingAccount.error, /尚未开启/);
+  assert.equal(store['settings:undefined'], undefined, '缺失 account 的账号级 RPC 不应污染存储');
+
+  // 清空数据（含 domWarning）
+  store['domWarning:me'] = { at: Date.now() };
   assert.deepEqual(await send({ type: 'clearData', account: 'me' }), { ok: true });
   assert.equal((await getEvents('me')).length, 0);
   assert.equal((await getEvents('me', OUT)).length, 0);
+  assert.equal(store['domWarning:me'], undefined, '清空数据时同步清理 domWarning');
 });
 
 test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去重保事实、设置还原与扩展标签页放行', async () => {

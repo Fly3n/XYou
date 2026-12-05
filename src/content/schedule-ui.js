@@ -19,6 +19,7 @@
   const INLINE_LIMIT = 7; // 直接排列区最多展示最近 7 个半小时档，放不下的收进「更多档期」下拉
   const DAYS_AHEAD = 2; // 只看今天和明天
 
+  const alive = () => !!globalThis.chrome?.runtime?.id;
   let account = null;
   let enabled = false; // 设置页「发帖排期快捷档期」总开关
   let scheduleConfig = null; // { startHour, endHour, stepMin }
@@ -441,17 +442,15 @@
   }
 
   async function loadLocalCache() {
-    if (!account) return;
+    if (!account || !alive()) return;
     const session = XIRRel.session();
     const keys = [`scheduled:${account}`, `lastPostAt:${account}`];
-    const r = await chrome.storage.local.get(keys);
+    const r = await Promise.resolve().then(() => chrome.storage.local.get(keys)).catch(() => ({}));
     if (XIRRel.session() !== session) return;
     const cached = r[keys[0]];
-    if (cached) {
-      state.items = Array.isArray(cached.items) ? cached.items : [];
-      state.recentSent = Array.isArray(cached.recentSent) ? cached.recentSent : [];
-      state.syncedAt = cached.syncedAt || 0;
-    }
+    state.items = Array.isArray(cached?.items) ? cached.items : [];
+    state.recentSent = Array.isArray(cached?.recentSent) ? cached.recentSent : [];
+    state.syncedAt = cached?.syncedAt || 0;
     state.lastPostAt = r[keys[1]] || 0;
   }
 
@@ -461,9 +460,9 @@
     enabled = false;
     scheduleConfig = null;
     state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
-    if (!account) return;
+    if (!account || !alive()) return;
     const snapKey = `snap:${account}`;
-    const stored = await chrome.storage.local.get(snapKey);
+    const stored = await Promise.resolve().then(() => chrome.storage.local.get(snapKey)).catch(() => ({}));
     if (XIRRel.session() !== session) return;
     enabled = stored[snapKey]?.show?.schedule === true;
     scheduleConfig = stored[snapKey]?.scheduleConfig || null;

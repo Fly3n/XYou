@@ -33,7 +33,13 @@ export async function handleOutboundTap(msg, sender) {
   }
   const settings = await getSettings(account);
   if (!settings.tapOutEnabled) return { skipped: 'tap_disabled' };
-  const added = await putEvents(account, [parsed.event], OUT);
+  let added;
+  try {
+    added = await putEvents(account, [parsed.event], OUT);
+  } catch {
+    await record('save_failed', { account, mode: 'outbound_tap', source: 'create_tweet', postId: parsed.event.id });
+    return { ok: false };
+  }
   await updateCursor(account, (cur) => {
     cur.outLastTapAt = now();
     cur.outLastTapCounts = { read: 1, added, source: 'create_tweet' };

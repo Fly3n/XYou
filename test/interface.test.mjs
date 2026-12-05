@@ -32,6 +32,8 @@ test('弹窗纯旁听精简布局：无主动补读/诊断面板/固定入口，
 
   const content = read('src/content/content.js');
   const css = read('src/content/badge.css');
+  const popupCss = read('src/ui/popup.css');
   assert.doesNotMatch(content, /xir-tip|mouseenter|mouseleave|xir:fetch|XIRFetcher/);
   assert.doesNotMatch(css, /\.xir-tip/);
+  assert.match(popupCss, /\.switch-row\s*\{[^}]*justify-content:\s*space-between;/, '页面显示开关行应统一右对齐，与旁听收集开关对齐');
 });

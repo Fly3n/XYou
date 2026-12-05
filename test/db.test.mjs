@@ -48,6 +48,15 @@ test('重复抓取同一条：主键去重，并保留已知的根帖归属和�
     assert.equal(await putEvents(account, [{ ...outbound, root_user_id: null, root_handle: null, own: undefined, text: '' }], OUT), 0);
     let [out] = await getEvents(account, OUT);
     assert.deepEqual([out.root_user_id, out.root_handle, out.own, out.text], ['9', 'Other', true, '我的回复']);
+
+    // 同批次出现重复 ID：只算新增 1 条，且后项空值不覆盖前项已知事实
+    const dupBatchAdded = await putEvents(account, [
+      { ...inbound, id: 'dup-1', root_mine: true, text: '已知首条正文' },
+      { ...inbound, id: 'dup-1', root_mine: null, text: '' },
+    ]);
+    assert.equal(dupBatchAdded, 1, '同批次重复 ID 只计新增 1 条');
+    const dupRow = (await getEvents(account)).find((r) => r.id === 'dup-1');
+    assert.deepEqual([dupRow.root_mine, dupRow.text], [true, '已知首条正文'], '同批次重复 ID 保留已知事实');
   } finally {
     await clearEvents(account);
   }

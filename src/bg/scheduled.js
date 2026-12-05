@@ -61,7 +61,7 @@ export function reconcileScheduled(prev, nextItems, nowTs, { full = false } = {}
 export async function handleScheduledTap(msg, sender) {
   const { text } = msg;
   const account = await senderAccount(msg, sender);
-  if (!account || typeof text !== 'string') return {};
+  if (!account || typeof text !== 'string' || text.length > 8_000_000) return {};
   if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   let parsed;
   try {

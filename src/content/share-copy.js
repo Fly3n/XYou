@@ -275,9 +275,9 @@
     pendingShare = null;
     account = session?.account || null;
     enabled = false;
-    if (!account) return;
+    if (!account || !alive()) return;
     const snapKey = `snap:${account}`;
-    const stored = await chrome.storage?.local?.get?.(snapKey).catch(() => ({}));
+    const stored = await Promise.resolve().then(() => chrome.storage?.local?.get?.(snapKey)).catch(() => ({}));
     if (XIRRel.session?.() !== session) return;
     enabled = stored?.[snapKey]?.show?.shareCopy !== false;
   }
