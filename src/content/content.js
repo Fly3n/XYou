@@ -17,7 +17,6 @@
   let show = { rank: true, rel: true, place: true, schedule: true }; // 标签与排期总开关（随快照下发）
   let alive = true; // 插件被重载后旧脚本失效，停止一切动作
   let reloadShown = false;
-  let contextWatchTimer = null;
 
   function isContextAlive() {
     try {
@@ -30,10 +29,6 @@
   /** 扩展更新后旧标签页上下文失效：仅对曾开启 XYou 的页面在角落弹一次可关闭轻提示，绝不强行刷新。 */
   function markDead() {
     alive = false;
-    if (contextWatchTimer) {
-      clearInterval(contextWatchTimer);
-      contextWatchTimer = null;
-    }
     if (reloadShown || !currentSession || !document.body) return;
     reloadShown = true;
     const bar = document.createElement('div');
@@ -142,9 +137,6 @@
     if (document.visibilityState === 'visible') onReturnToPage();
   });
   window.addEventListener('focus', onReturnToPage);
-  contextWatchTimer = setInterval(() => {
-    if (!isContextAlive()) markDead();
-  }, 3000);
 
   // ---------- 转发页面旁听到的通知、回复与排期响应（零主动请求） ----------
   XIRRel.onNotificationsTap = ({ url, status, text }) => {
