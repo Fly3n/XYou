@@ -404,13 +404,12 @@ const XIRRel = (() => {
       accounts = stored.accounts || {};
       api.session();
     }).catch(() => {});
-    // cookieStore 不是每个 Chrome 都支持；聚焦/切回前台立刻检，后台用低频兜底覆盖单页切号。
+    // 纯事件驱动感知切号（Chrome 120+ 原生支持 cookieStore，无需 setInterval 轮询）
     window.cookieStore?.addEventListener('change', () => api.session());
     window.addEventListener?.('focus', () => api.session());
     document.addEventListener?.('visibilitychange', () => {
       if (document.visibilityState === 'visible') api.session();
     });
-    setInterval(() => api.session(), window.cookieStore ? 5_000 : 3_000);
   }
 
   return api;

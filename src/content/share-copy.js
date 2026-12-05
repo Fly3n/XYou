@@ -230,11 +230,24 @@
 
   let pendingShare = null;
   let shareCheckScheduled = false;
+  let shareWatchTimer = null;
+
+  // 仅在点击分享按钮后的短窗口内挂载观察器，处理完或超时立刻 disconnect（平时零空转）
+  const shareObserver = new MutationObserver(() => {
+    if (pendingShare && isActive()) scheduleShareMenu();
+  });
+
+  function stopShareWatch() {
+    pendingShare = null;
+    clearTimeout(shareWatchTimer);
+    shareWatchTimer = null;
+    shareObserver.disconnect?.();
+  }
 
   function injectShareCopyItem() {
     if (!pendingShare || !isActive()) return;
     if (Date.now() - pendingShare.at > SHARE_PENDING_TTL_MS) {
-      pendingShare = null;
+      stopShareWatch();
       return;
     }
     for (const dropdown of document.querySelectorAll(SEL.dropdown)) {
@@ -242,7 +255,7 @@
       const anchor = findShareMenuAnchor(dropdown);
       if (!anchor) continue;
       const source = pendingShare;
-      pendingShare = null;
+      stopShareWatch();
       const item = buildCopyMenuItem(anchor, source, dropdown);
       anchor.insertAdjacentElement('afterend', item);
       return;
@@ -265,14 +278,17 @@
     const article = btn?.closest(SEL.tweet);
     if (btn && article && isShareButton(btn, article)) {
       pendingShare = { article, tweetId: tweetIdOf(article), at: Date.now() };
+      shareObserver.observe(document.body, { childList: true, subtree: true });
+      clearTimeout(shareWatchTimer);
+      shareWatchTimer = setTimeout(stopShareWatch, SHARE_PENDING_TTL_MS + 100);
       scheduleShareMenu();
     } else if (!target.closest(SEL.menu)) {
-      pendingShare = null;
+      stopShareWatch();
     }
   }
 
   async function useSession(session) {
-    pendingShare = null;
+    stopShareWatch();
     account = session?.account || null;
     enabled = false;
     if (!account || !alive()) return;
@@ -287,7 +303,7 @@
     const snapKey = `snap:${account}`;
     if (changes[snapKey]) {
       enabled = changes[snapKey].newValue?.show?.shareCopy !== false;
-      if (!enabled) pendingShare = null;
+      if (!enabled) stopShareWatch();
     }
   });
 
@@ -296,11 +312,6 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') trackShareTrigger(e.target);
   }, true);
-
-  // 只在刚点过分享按钮、等菜单出现时才做事；其余页面变化直接忽略
-  new MutationObserver(() => {
-    if (pendingShare && isActive()) scheduleShareMenu();
-  }).observe(document.body, { childList: true, subtree: true });
 
   const session = XIRRel.session?.() || null;
   XIRRel.onSession?.(useSession);

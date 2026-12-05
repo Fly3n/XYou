@@ -29,6 +29,7 @@
   /** 扩展更新后旧标签页上下文失效：仅对曾开启 XYou 的页面在角落弹一次可关闭轻提示，绝不强行刷新。 */
   function markDead() {
     alive = false;
+    domObserver.disconnect();
     if (reloadShown || !currentSession || !document.body) return;
     reloadShown = true;
     const bar = document.createElement('div');
@@ -89,7 +90,11 @@
     clearTimeout(askTimer);
     askTimer = null;
     useSnap(null);
-    if (!next || !alive || !chrome.runtime?.id) return;
+    if (!next || !alive || !chrome.runtime?.id) {
+      domObserver.disconnect();
+      return;
+    }
+    domObserver.observe(document.body, { childList: true, subtree: true });
     const key = `snap:${next.account}`;
     const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
     if (XIRRel.session() !== next) return;
@@ -297,8 +302,22 @@
     chip(nameEl, 'xir-rel', REL[rel], rel, REL_TIP[rel], placeEl);
   }
 
+  // 页面结构自检：仅在首次扫到帖子时一次性校验，确认正常后不再重复查 DOM（零 setInterval）
+  let reported = null;
+  function checkDomStructure() {
+    if (!alive || reported === false || !XIRRel.session()) return;
+    const tweets = document.querySelectorAll(SEL.tweet).length;
+    if (!tweets) return;
+    const broken = document.querySelectorAll(`${SEL.tweet} ${SEL.userName}`).length === 0;
+    if (broken !== reported) {
+      reported = broken;
+      sendForSession({ type: 'xir:dom', broken });
+    }
+  }
+
   function rescan() {
     document.querySelectorAll(SEL.userName).forEach(mark);
+    checkDomStructure();
   }
 
   let scheduled = false;
@@ -314,26 +333,11 @@
   const OURS = '.xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-toast, .xir-reload-toast';
   const isOurs = (n) => n.nodeType === 1 && n.matches(OURS);
   const onlyOurs = (r) => r.target.closest?.(OURS) || ([...r.addedNodes].every(isOurs) && [...r.removedNodes].every(isOurs));
-  new MutationObserver((records) => {
+  const domObserver = new MutationObserver((records) => {
     if (records.every(onlyOurs)) return;
     if (XIRRel.session()) scheduleScan();
-  }).observe(document.body, { childList: true, subtree: true });
+  });
   XIRRel.onChange = scheduleScan; // 页面又加载了一批数据，关系可能有新的
-
-  // ---------- 页面结构自检 ----------
-  // 页面上有帖子却一个用户名节点都找不到，说明 X 改了结构，告诉后台在界面上提示。
-  let reported = null;
-  setInterval(() => {
-    if (!isContextAlive()) return markDead();
-    if (!alive || document.hidden || !XIRRel.session()) return;
-    const tweets = document.querySelectorAll(SEL.tweet).length;
-    if (!tweets) return;
-    const broken = document.querySelectorAll(`${SEL.tweet} ${SEL.userName}`).length === 0;
-    if (broken !== reported) {
-      reported = broken;
-      sendForSession({ type: 'xir:dom', broken });
-    }
-  }, 15000);
 
   const session = XIRRel.session();
   XIRRel.onSession(useSession);

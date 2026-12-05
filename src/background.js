@@ -4,9 +4,14 @@ import { TICK_ALARM, enabledAccounts, enabledAccount, refreshSnapshot } from './
 import { migrateAccounts, syncUpdateBadge } from './bg/accounts.js';
 import { maybePrune, handlers } from './bg/rpc.js';
 
+const TICK_PERIOD_MIN = 720; // 每 12 小时做一次本地 90 天清理与快照校准
+
 async function ensureTick() {
   await migrateAccounts();
-  if (!(await chrome.alarms.get(TICK_ALARM))) await chrome.alarms.create(TICK_ALARM, { periodInMinutes: 30 });
+  const existing = await chrome.alarms.get(TICK_ALARM);
+  if (!existing || existing.periodInMinutes !== TICK_PERIOD_MIN) {
+    await chrome.alarms.create(TICK_ALARM, { periodInMinutes: TICK_PERIOD_MIN });
+  }
   await syncUpdateBadge();
 }
 

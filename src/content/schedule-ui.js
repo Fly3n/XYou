@@ -466,9 +466,15 @@
     if (XIRRel.session() !== session) return;
     enabled = stored[snapKey]?.show?.schedule === true;
     scheduleConfig = stored[snapKey]?.scheduleConfig || null;
+    syncObserver();
     if (!enabled) return;
     await loadLocalCache();
     scanDialogs();
+  }
+
+  function syncObserver() {
+    if (enabled && account) dialogObserver.observe(document.body, { childList: true, subtree: true });
+    else dialogObserver.disconnect();
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -481,6 +487,7 @@
       scheduleConfig = nextCfg;
       if (next !== enabled) {
         enabled = next;
+        syncObserver();
         if (enabled) {
           loadLocalCache().then(() => {
             if (enabled && XIRRel.session()?.account === account) scanDialogs();
@@ -520,10 +527,10 @@
       scanDialogs();
     });
   };
-  new MutationObserver((records) => {
+  const dialogObserver = new MutationObserver((records) => {
     const onlyOurs = records.every((r) => r.target.closest?.('.xir-sched'));
     if (!onlyOurs) scheduleScan();
-  }).observe(document.body, { childList: true, subtree: true });
+  });
 
   const session = XIRRel.session();
   XIRRel.onSession(useSession);
