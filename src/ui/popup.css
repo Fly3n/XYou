@@ -170,7 +170,8 @@ button.danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b
   gap: 8px;
   cursor: pointer;
 }
-.switch-text { flex: 1 1 auto; min-width: 0; }
+.switch-text { flex: 0 1 auto; min-width: 0; }
+.sync-row .read-at { flex: 1 1 auto; text-align: center; }
 input.switch {
   appearance: none;
   -webkit-appearance: none;
@@ -327,7 +328,17 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 #list { list-style: none; margin: 6px 0 0; padding: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; }
 body.is-tab #list { max-height: 420px; }
 #list li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
-#list .rank { width: 24px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; flex-shrink: 0; }
+#list .rank { min-width: 24px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; flex-shrink: 0; }
+#list .rank.unranked {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+}
 #list .rank.top1 { color: #b45309; background: rgba(250, 204, 21, 0.28); border-radius: 6px; font-weight: 700; }
 #list .rank.top2 { color: var(--fg); background: rgba(148, 163, 184, 0.28); border-radius: 6px; font-weight: 700; }
 #list .rank.top3 { color: #9a3412; background: rgba(251, 146, 60, 0.24); border-radius: 6px; font-weight: 700; }

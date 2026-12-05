@@ -76,10 +76,22 @@ export async function exportBackup(account) {
   const acc = accounts[account];
   if (!acc) return { error: '未找到该账号，无法生成备份。' };
   const stripAccount = ({ account: _a, ...rest }) => rest;
+  const exportedAt = now();
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
-    exportedAt: now(),
+    exportedAt,
+    exportedAtISO: new Date(exportedAt).toISOString(),
+    _readme: {
+      description: 'XYou (Reply Rank for X) 账号级全量备份：包含当前账号的规则设置与双向互动原始记录，可直接用于 XYou 恢复或交给 AI 分析。',
+      rankingRule: '双向统计均仅计入直接评论主帖的第一层互动（inbound: root_mine===true 且 target_post_id===conversation_id；out: 非 own 且 reply_to_id===conversation_id）。',
+      fields: {
+        account: '备份所属 X 账号（userId 为 X 数字用户 ID，handle 为 @用户名）',
+        settings: '弹窗榜单规则与页面显示开关配置',
+        inbound: '别人对我的回复列表（id 帖子ID、actor_id/actor_handle/actor_name 回复者、created_at 毫秒时间戳、target_post_id/conversation_id 对话归属、root_mine 是否我的主帖、text 摘要）',
+        out: '我发出的回复列表（id 帖子ID、created_at 毫秒时间戳、reply_to_id/conversation_id、root_user_id/root_handle 根帖作者、own=true 表示在我自己帖子下的自回复旁证、text 摘要）',
+      },
+    },
     account: { userId: acc.userId || '', handle: acc.handle || '' },
     settings: await getSettings(account),
     inbound: (await getEvents(account)).map(stripAccount),
@@ -186,7 +198,6 @@ export const handlers = {
   async getBoard({ account }) {
     return board(account);
   },
-  exportAll: async ({ account }) => ({ inbound: await getEvents(account), out: await getEvents(account, OUT) }),
   exportBackup: ({ account }) => exportBackup(account),
   importBackup: ({ account, backup }) => importBackup(account, backup),
   getReplies: async ({ account, actorId }) => repliesOf(await getEvents(account), actorId, await getSettings(account), now(), 50, await getEvents(account, OUT)),

@@ -72,8 +72,6 @@ window.chrome = {
           return ranking(state.inbound, settings, NOW, state.outbound, true);
         case 'getReplies':
           return repliesOf(state.inbound, msg.actorId, settings, NOW, 50, state.outbound);
-        case 'exportAll':
-          return { inbound: state.inbound, out: state.outbound };
         case 'exportBackup':
           return {
             format: 'xyou-backup',

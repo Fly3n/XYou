@@ -33,8 +33,6 @@ test('快照补齐、双向明细、全量导出、清空数据与 90 天自动�
 
   const st = await send({ type: 'getAccountState', account: 'me' });
   assert.deepEqual([st.db.in.count, st.db.out.count], [3, 1]);
-  const all = await send({ type: 'exportAll', account: 'me' });
-  assert.deepEqual([all.inbound.length, all.out.length], [3, 1]);
 
   // 90 天过期数据滚动清理（通过 tick 闹钟触发）
   await putEvents('me', [
@@ -65,6 +63,7 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   const backup = await send({ type: 'exportBackup', account: 'me' });
   assert.equal(backup.format, 'xyou-backup');
   assert.equal(backup.version, 1);
+  assert.ok(backup.exportedAtISO && backup._readme?.description && backup._readme?.fields?.inbound, 'JSON 备份自带清晰文字说明，方便 AI 读取');
   assert.equal(backup.account.userId, '1');
   assert.equal(backup.account.handle, 'Me');
   assert.equal(backup.settings.minCount, 3);

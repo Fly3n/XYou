@@ -6,9 +6,8 @@ import {
 import {
   COLOR_NAMES, SHOW_KEYS, STORAGE_WATCH,
   pad, fmtDay, fmtShortDay, fmtTime, fullTime, windowLabel,
-  readSummary, stepRuleValue, fmtCompactTime,
+  readSummary, stepRuleValue, fmtTapInline,
   profileUrl, displayHandle,
-  buildCsv, buildBoardExportRows, buildAllExportRows,
 } from './popup-helpers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,6 +23,7 @@ const view = {
   account: null,
   tab: ['board', 'settings'].includes(params.get('tab')) ? params.get('tab') : null,
   rows: [],
+  allRows: [],
   rules: null,
   eventCount: 0,
   people: 0,
@@ -123,29 +123,31 @@ function renderBoardSummary(q, matchedCount) {
   }
   const label = windowLabel(view.rules.windowDays);
   const base = `最近${label} · ${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
-  $('boardHint').textContent = q ? `${base} · 匹配 ${matchedCount} 人` : base;
-  bar.hidden = !view.eventCount;
+  $('boardHint').textContent = q ? `${base} · 周期内匹配 ${matchedCount} 人` : base;
+  bar.hidden = !view.eventCount && !view.allRows.length;
 }
 
 function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
-  const rows = q ? view.rows.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : view.rows;
+  const source = q ? view.allRows : view.rows;
+  const rows = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
   renderBoardSummary(q, rows.length);
-  const empty = !eventCount
+  const empty = !eventCount && !view.allRows.length
     ? '还没有数据，去刷一下 X 通知页即可零请求自动收集'
     : q
-      ? '榜上没有匹配的人'
+      ? '当前周期内没有匹配的人'
       : `这个范围内还没有人回复我 ${view.rules.minCount} 次及以上`;
   $('list').replaceChildren(
     ...(rows.length
       ? rows.flatMap((r) => {
           const isOpen = view.open === r.actor_id;
-          const rankClass = r.rank <= 3 ? `rank top${r.rank}` : 'rank';
+          const isRanked = r.rank != null;
+          const rankClass = !isRanked ? 'rank unranked' : r.rank <= 3 ? `rank top${r.rank}` : 'rank';
           const subId = displayHandle(r.actor_id, r.handle);
           return [
             el('li', { className: 'person', title: '点开看双方的回复记录', dataset: { actor: r.actor_id } }, [
-              el('span', { className: rankClass, textContent: r.rank }),
+              el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: '未进入当前榜单（回复次数不足或超出前 N 名）' }) }),
               // 只有头像是去他主页的链接，这一行其他地方点了都是展开回复列表
               el('a', {
                 className: 'avatar',
@@ -376,19 +378,19 @@ function renderTabs(s) {
 
 /** 榜单页：引导卡、汇总条、保存期限提示与名单。 */
 async function renderBoardPage(s, rules, { handle }) {
-  const { rows, people, replies } = await call('getBoard', { account: view.account });
+  const { rows, allRows, people, replies } = await call('getBoard', { account: view.account });
   const out = s.cursor.out;
   const outHasData = s.db.out.count > 0 || !!out?.lastAt;
-  Object.assign(view, { rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData, handle });
+  Object.assign(view, { rows, allRows: allRows || rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData, handle });
 
   $('onboardCard').hidden = view.onboardDismissed || s.db.in.count > 0;
 
-  // 保存期限：最早的数据存满 80 天时挂红字提示先导出或备份
+  // 保存期限：最早的数据存满 80 天时挂红字提示先备份
   const oldest = Math.min(s.db.in.from ?? Infinity, s.db.out.from ?? Infinity);
   const age = Number.isFinite(oldest) ? (Date.now() - oldest) / DAY_MS : 0;
   const warn = !s.cursor.prunedAt && age >= WARN_DAYS;
   $('keepWarn').hidden = !warn;
-  if (warn) $('keepWarnText').textContent = `本机最早数据为 ${fmtDay(oldest)}，约 ${Math.max(0, Math.ceil(KEEP_DAYS - age))} 天后自动清理（保留最近 3 个月），需要留底请先导出或备份。`;
+  if (warn) $('keepWarnText').textContent = `本机最早数据为 ${fmtDay(oldest)}，约 ${Math.max(0, Math.ceil(KEEP_DAYS - age))} 天后自动清理（保留最近 3 个月），需要留底请先备份。`;
 
   const metaParts = [];
   const inOldest = s.db.in.from;
@@ -400,8 +402,6 @@ async function renderBoardPage(s, rules, { handle }) {
   $('boardMeta').hidden = !metaParts.length;
 
   $('window').value = String(rules.windowDays);
-  $('exportBoard').disabled = !rows.length;
-  $('exportAll').disabled = !s.db.in.count && !s.db.out.count;
 
   await loadDetail();
   renderList();
@@ -411,16 +411,8 @@ async function renderBoardPage(s, rules, { handle }) {
 function renderDataSettings(s, rules, { handle }) {
   const inboundTapAt = s.cursor.inLastTapAt || null;
   const outboundTapAt = s.cursor.outLastTapAt || null;
-  const inTapTag = { All: '全部', Mentions: '提及', Verified: '已认证' }[s.cursor.inLastTapCounts?.timeline] || '';
-  const outTapTag = s.cursor.outLastTapCounts?.source === 'replies_timeline' ? '回复栏' : s.cursor.outLastTapCounts?.source === 'create_tweet' ? '发帖' : '';
-  $('inLastAt').textContent = fmtCompactTime(inboundTapAt);
-  $('outLastAt').textContent = fmtCompactTime(outboundTapAt);
-  $('inReadSummary').textContent = inboundTapAt
-    ? `${inTapTag ? `${inTapTag} · ` : ''}${readSummary(inboundTapAt, s.cursor.inLastTapCounts, true)}`
-    : '暂无记录';
-  $('outReadSummary').textContent = outboundTapAt
-    ? `${outTapTag ? `${outTapTag} · ` : ''}${readSummary(outboundTapAt, s.cursor.outLastTapCounts, true)}`
-    : '暂无记录';
+  $('inLastAt').textContent = fmtTapInline(inboundTapAt, s.cursor.inLastTapCounts);
+  $('outLastAt').textContent = fmtTapInline(outboundTapAt, s.cursor.outLastTapCounts);
 
   const repliesLink = $('myRepliesLink');
   repliesLink.href = /^[A-Za-z0-9_]{1,15}$/.test(handle || '') ? `https://x.com/${handle}/with_replies` : 'https://x.com/home';
@@ -570,28 +562,6 @@ function dateStamp() {
   const d = new Date();
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
 }
-
-function downloadCsv(name, lines) {
-  const csv = buildCsv(lines);
-  triggerDownload(
-    new Blob([csv], { type: 'text/csv;charset=utf-8' }),
-    `${name}_${view.handle || 'X'}_${dateStamp()}.csv`,
-  );
-}
-
-$('exportBoard').addEventListener('click', () => {
-  downloadCsv(`回复榜_${view.rules.windowDays}天`, buildBoardExportRows(view.rows, view.outCountable));
-  $('backupStatus').textContent = `已导出当前榜单（${view.rows.length} 人）。`;
-});
-
-$('exportAll').addEventListener('click', async () => {
-  const { account } = view;
-  const { inbound, out: outAll } = await call('exportAll', { account });
-  if (view.account !== account || !Array.isArray(inbound) || !Array.isArray(outAll)) return;
-  const rows = buildAllExportRows(inbound, outAll);
-  downloadCsv('全量数据', rows);
-  $('backupStatus').textContent = `已导出全量 CSV（共 ${rows.length - 1} 条）。`;
-});
 
 $('backupExport').addEventListener('click', async () => {
   const { account } = view;

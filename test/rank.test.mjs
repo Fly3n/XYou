@@ -127,3 +127,22 @@ test('通知列表 M 与榜单解耦：仍覆盖我帖子下的全层级（含�
   const places = replyPlaces(events, [], ['1', '2', '3', '4', '999'], { 999: 'mine' });
   assert.deepEqual(places, { 1: 'me', 2: 'me', 3: null, 4: null, 999: 'me' });
 });
+
+test('周期全库搜索池（allRows）：包含上榜者、未达门槛者及仅我回过对方的成员，未上榜项 rank 为 null', () => {
+  const events = [
+    ev(1, 'a', 1), ev(2, 'a', 2), // a 回复 2 次 -> 上榜第 1
+    ev(3, 'b', 1), // b 只回复 1 次 -> 未上榜但进入 allRows
+    ev(4, 'c', 20), // c 在 7 天窗口外 -> 不进入 7 天 allRows
+  ];
+  const out = [
+    { id: 'o1', created_at: NOW - DAY_MS, reply_to_id: 'p1', conversation_id: 'p1', root_user_id: 'd', root_handle: 'david' },
+    { id: 'o2', created_at: NOW - 2 * DAY_MS, reply_to_id: 'p2', conversation_id: 'p2', root_user_id: 'd', root_handle: 'david' },
+  ];
+  const r = ranking(events, rules({ windowDays: 7, minCount: 2, topN: 10 }), NOW, out, true);
+  assert.deepEqual(r.rows.map((x) => [x.actor_id, x.rank]), [['a', 1]]);
+  assert.deepEqual(
+    r.allRows.map((x) => [x.actor_id, x.rank, x.count, x.replied]),
+    [['a', 1, 2, 0], ['b', null, 1, 0], ['d', null, 0, 2]],
+    'allRows 包含 7 天窗口内所有互动成员，未上榜项 rank 为 null，窗口外不混入',
+  );
+});

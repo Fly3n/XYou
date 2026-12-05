@@ -179,23 +179,72 @@ export function aggregate(events, windowDays, now = Date.now(), out = []) {
 }
 
 /**
- * 回复榜 + 窗口内的总量。
- * rows：窗口内回复至少 minCount 次的人，最多前 topN 名；次数相同按最近回复时间排，再按 handle。每行带名次、标签颜色，
- *       以及 replied——同一窗口内我直接评论他的帖子几次（out 是我发出的回复，没有就都是 0）。
+ * 回复榜 + 窗口内的全量周期库（供搜索用）。
+ * rows：窗口内回复至少 minCount 次的人，最多前 topN 名；次数相同按最近回复时间排，再按 handle。
+ * allRows：窗口内全部互动成员（含未达门槛、超出 topN 及仅我回过对方的成员），未上榜项 rank 为 null。
  * people / replies：窗口内在我帖子下回复过我的总人数和总次数（不受 minCount、topN 影响）。
  */
 export function ranking(events, rules, now = Date.now(), out = [], showOut = true) {
+  const since = now - rules.windowDays * DAY_MS;
   const mine = showOut ? outboundCounts(out, rules.windowDays, now) : null;
-  const all = [...aggregate(events, rules.windowDays, now, out).values()];
-  const rows = all.filter((r) => r.count >= rules.minCount);
-  rows.sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
-  return {
-    rows: rows.slice(0, rules.topN).map((r, i) => ({
-      rank: i + 1, ...r, color: colorOf(r.count, rules),
+  const byActor = aggregate(events, rules.windowDays, now, out);
+  const inboundAll = [...byActor.values()];
+  const rankedPool = inboundAll.filter((r) => r.count >= rules.minCount);
+  rankedPool.sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
+  const rows = rankedPool.slice(0, rules.topN).map((r, i) => ({
+    rank: i + 1, ...r, color: colorOf(r.count, rules),
+    replied: showOut ? mine.get(r.actor_id) || 0 : null,
+  }));
+  const rankOf = new Map(rows.map((r) => [r.actor_id, r.rank]));
+
+  // 合并周期内「仅我回过他、他未回我」的成员进全库搜索池
+  const pool = new Map(byActor);
+  if (showOut) {
+    const knownProfile = new Map();
+    for (const e of events) {
+      if (!e.actor_id) continue;
+      const prev = knownProfile.get(e.actor_id);
+      if (!prev || e.created_at >= prev.last) {
+        const handle = String(e.actor_handle || e.actor_id || '');
+        knownProfile.set(e.actor_id, { handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', last: e.created_at });
+      }
+    }
+    for (const e of out) {
+      if (!inOutboundWindow(e, since, now) || !e.root_user_id || byActor.has(e.root_user_id)) continue;
+      let row = pool.get(e.root_user_id);
+      if (!row) {
+        const prof = knownProfile.get(e.root_user_id);
+        const handle = prof?.handle || String(e.root_handle || e.root_user_id);
+        row = {
+          actor_id: e.root_user_id,
+          handle,
+          name: prof?.name || handle,
+          avatar: prof?.avatar || '',
+          count: 0,
+          last: e.created_at,
+        };
+        pool.set(e.root_user_id, row);
+      } else {
+        if (e.created_at > row.last) row.last = e.created_at;
+        if (!row.handle && e.root_handle) row.handle = e.root_handle;
+      }
+    }
+  }
+
+  const allRows = [...pool.values()]
+    .map((r) => ({
+      rank: rankOf.get(r.actor_id) ?? null,
+      ...r,
+      color: r.count > 0 ? colorOf(r.count, rules) : 'gray',
       replied: showOut ? mine.get(r.actor_id) || 0 : null,
-    })),
-    people: all.length,
-    replies: all.reduce((n, r) => n + r.count, 0),
+    }))
+    .sort((a, b) => b.count - a.count || (b.replied || 0) - (a.replied || 0) || b.last - a.last || a.handle.localeCompare(b.handle));
+
+  return {
+    rows,
+    allRows,
+    people: inboundAll.length,
+    replies: inboundAll.reduce((n, r) => n + r.count, 0),
   };
 }
 

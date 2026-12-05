@@ -15,16 +15,14 @@ test('弹窗纯旁听精简布局：无主动补读/诊断面板/固定入口，
   assert.match(html, /id="advanced"/);
   assert.match(html, /id="repoLink"/);
   assert.ok(html.indexOf('id="repoLink"') < html.indexOf('id="tapInEnabled"'), 'GitHub 仓库反馈入口应在设置页最上方');
-  assert.match(html, /id="inReadSummary"/);
-  assert.match(html, /id="outReadSummary"/);
   assert.match(html, /id="inLastAt"/);
   assert.match(html, /id="outLastAt"/);
+  assert.doesNotMatch(html, /id="inReadSummary"|id="outReadSummary"/, '最近旁听信息已直接放进行内中间，不再重复堆在问号里');
   assert.match(html, /id="tapInEnabled"/);
   assert.match(html, /id="tapOutEnabled"/);
   assert.match(html, /id="myRepliesLink"/);
   assert.match(html, /id="exportBackupCard"/);
-  assert.match(html, /id="exportBoard"/);
-  assert.match(html, /id="exportAll"/);
+  assert.doesNotMatch(html, /id="exportBoard"|id="exportAll"/, '不再提供单独 CSV 导出按钮，统一收口为 JSON 备份与恢复');
   assert.match(html, /id="backupExport"/);
   assert.match(html, /id="backupImport"/);
   assert.match(html, /id="backupFile"/);

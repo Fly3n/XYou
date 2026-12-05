@@ -51,8 +51,9 @@
       <div class="tip" id="tip-board" hidden>
         <ul>
           <li><b>时间范围</b>：切换左上角仅重算本机已有数据，不发任何请求。</li>
+          <li><b>全库搜索</b>：输入名字或 @ID 可搜当前周期内全部互动成员，未上榜成员会标注「未上榜」并照常展示。</li>
           <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
-          <li><b>导出与备份</b>：CSV 表格导出与 JSON 迁移备份在「设置 → 导出与备份」。</li>
+          <li><b>数据备份</b>：JSON 备份与恢复在「设置 → 数据备份」。</li>
         </ul>
       </div>
 
@@ -73,7 +74,7 @@
 
       <div class="banner err" id="keepWarn" hidden>
         <span id="keepWarnText"></span>
-        <button id="keepExport">去导出 / 备份</button>
+        <button id="keepExport">去备份数据</button>
       </div>
       <p class="hint meta-line" id="boardMeta" hidden></p>
       <ol id="list"></ol>
@@ -109,10 +110,6 @@
             <li><b>触发场景</b>：电脑端浏览 X「通知 / 提及」页时自动收集（零主动请求）。</li>
             <li><b>统计范围</b>：仅计入对方直接回复你主帖的第一层互动。</li>
           </ul>
-          <dl class="tip-kv">
-            <dt>最近旁听</dt>
-            <dd id="inReadSummary"></dd>
-          </dl>
         </div>
 
         <div class="switch-row sync-row">
@@ -128,10 +125,6 @@
             <li><b>触发场景</b>：电脑端发送评论，或浏览本人主页「回复」栏时自动收集（零主动请求）。</li>
             <li><b>统计范围</b>：仅计入你直接评论对方主帖的第一层互动。</li>
           </ul>
-          <dl class="tip-kv">
-            <dt>最近旁听</dt>
-            <dd id="outReadSummary"></dd>
-          </dl>
         </div>
 
         <div class="sub-divider"></div>
@@ -213,29 +206,17 @@
       </section>
 
       <section class="card" id="exportBackupCard">
-        <h2>导出与备份 <button type="button" class="q" data-tip="tip-export-backup" aria-label="导出与备份说明">?</button></h2>
+        <h2>数据备份 <button type="button" class="q" data-tip="tip-export-backup" aria-label="数据备份说明">?</button></h2>
         <div class="tip" id="tip-export-backup" hidden>
           <ul>
-            <li><b>表格导出（CSV）</b>：生成带 BOM 的表格文件，适合在 Excel / Numbers 查看与筛选，不能导回插件。</li>
-            <li><b>迁移备份（JSON）</b>：打包当前账号的双向回复记录与规则设置，用于换电脑、重装或切换 Chrome 商店版。</li>
-            <li><b>安全恢复</b>：恢复前自动校验账号归属，按帖子 ID 合并去重、空值不覆盖已知事实，不会清空现有记录。</li>
+            <li><b>备份数据（JSON）</b>：一键打包当前账号的双向回复记录、规则设置与字段说明，既可用于换电脑或切换 Chrome 商店版恢复，也可直接交给 AI 分析。</li>
+            <li><b>恢复备份</b>：恢复前自动校验账号归属，按帖子 ID 合并去重、空值不覆盖已知事实，不会清空现有记录。</li>
           </ul>
         </div>
-        <div class="action-group">
-          <div class="action-group-label">表格导出（CSV）</div>
-          <div class="row action-row">
-            <button id="exportBoard">导出当前榜单</button>
-            <button id="exportAll">导出全量记录</button>
-          </div>
-        </div>
-        <div class="sub-divider"></div>
-        <div class="action-group">
-          <div class="action-group-label">迁移备份（JSON）</div>
-          <div class="row action-row">
-            <button id="backupExport">备份数据</button>
-            <button id="backupImport">恢复备份</button>
-            <input type="file" id="backupFile" accept=".json,application/json" hidden>
-          </div>
+        <div class="row action-row">
+          <button id="backupExport">备份数据</button>
+          <button id="backupImport">恢复备份</button>
+          <input type="file" id="backupFile" accept=".json,application/json" hidden>
         </div>
         <p class="hint" id="backupStatus" role="status"></p>
       </section>
