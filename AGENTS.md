@@ -27,12 +27,13 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 - `src/rank.js`、`src/db.js`、`src/diagnostics.js`：纯统计口径与规则合法化、存储封装、48 小时精简诊断日志。
 - `src/ui/`：`popup.html` / `popup.js` / `popup-helpers.js` / `popup.css`。
 - `test/`：按被测模块命名（`rank` / `parser` / `rel` / `schedule` / `fetcher` / `bg-*` / `popup-*` / `share-copy` 等），共用样本在 `test/helpers/fixtures.mjs`，后台测试环境在 `test/helpers/bg-env.mjs`；改哪个模块就在同名测试文件补用例。
-- `scripts/`：`check-contracts.mjs`、`release-check.mjs`、`pack.mjs`、`popup-preview.mjs`。
+- `scripts/`：`check-contracts.mjs`、`release-check.mjs`、`pack.mjs`、`demo-data.mjs`、`popup-preview.mjs`、`render-store-assets.mjs`。
 
 ## 工程命令
 
 - **提交前唯一门禁**：`npm run check`（运行 `scripts/check-contracts.mjs` 静态契约校验 + `npm test` 全部测试）。
-- **弹窗本地预览**：`npm run popup:preview`（在 `127.0.0.1:17322` 提供注入 mock 的真实弹窗）。
+- **弹窗与演示场景本地预览**：`npm run popup:preview`（在 `127.0.0.1:17322` 提供基于 `scripts/demo-data.mjs` 纯虚构数据的弹窗、`/demo/feed` 与 `/demo/schedule`，供开发调试与录屏演示）。
+- **一键渲染商店与 README 展示图**：`npm run assets:render`（基于真实 UI 与纯虚构数据自动渲染 4 张 1280×800 无马赛克展示图，同步输出到 `docs/assets/` 与 `dist/store-assets/`）。
 - **生成纯净发行包**：`npm run pack`（输出 `dist/XYou-vX.Y.Z.zip`）。
 - **正式分发前自检**：`npm run release:check`（校验无 `http://127.0.0.1/*` 权限、无 `.local` 跟踪文件且工作区干净）。
 

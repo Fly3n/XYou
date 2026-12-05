@@ -17,12 +17,12 @@ test('弹窗本地预览服务：提供注入 mock 的 HTML、静态资源并拒
     assert.match(html, /window\.chrome =/);
     assert.match(html, /<script type="module" src="popup\.js"><\/script>/);
 
-    for (const asset of ['/src/ui/popup.js', '/src/ui/popup-helpers.js', '/src/content/badge.css']) {
+    for (const asset of ['/src/ui/popup.js', '/src/ui/popup-helpers.js', '/src/content/badge.css', '/icons/icon128.png', '/demo/feed', '/demo/schedule']) {
       const res = await fetch(`${base}${asset}`);
       assert.equal(res.status, 200, `${asset} 应正常返回 200`);
     }
 
-    for (const bad of ['/src/../package.json', '/src/%2e%2e/package.json']) {
+    for (const bad of ['/src/../package.json', '/src/%2e%2e/package.json', '/icons/../package.json']) {
       const traversal = await fetch(`${base}${bad}`);
       assert.equal(traversal.status, 403, `${bad} 应拒绝访问`);
     }

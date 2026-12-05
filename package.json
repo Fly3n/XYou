@@ -10,7 +10,8 @@
     "check": "node scripts/check-contracts.mjs && npm test",
     "pack": "node scripts/pack.mjs",
     "release:check": "node scripts/release-check.mjs",
-    "popup:preview": "node scripts/popup-preview.mjs"
+    "popup:preview": "node scripts/popup-preview.mjs",
+    "assets:render": "node scripts/render-store-assets.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.0.0"
