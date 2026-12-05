@@ -7,6 +7,7 @@ export const KEEP_DAYS = 90; // 本机数据保存多久，和最长的榜单范
 export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上方提示「快到期了，先导出」
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'gray']; // 色值在 content/badge.css
 export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4 }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色
+export const SCHEDULE_STEPS = [15, 30, 60, 90, 120]; // 排期档位可选间隔（分钟）
 // 「我回别人」表的数据版本。2：每条多存 reply_to_id（回的是哪条帖子），用来判断是不是直接评论他的帖子。
 // 本机数据低于这个版本时，「我回 N」先不显示，后台自动重新读一遍补上。
 export const OUT_SCHEMA = 2;
@@ -51,6 +52,9 @@ export const DEFAULT_RULES = {
   showPlace: true, // 通知列表里回复在我的帖子下的标 M
   showShareCopy: true, // 推文分享菜单里显示「复制原文」
   showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
+  scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
+  scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
+  scheduleStepMin: 30, // 排期每档间隔（分钟，默认 30）
 };
 
 const clampInt = (v, [lo, hi], fallback) => {
@@ -90,7 +94,16 @@ export function cleanRules(raw = {}) {
     showPlace: raw.showPlace !== false,
     showShareCopy: raw.showShareCopy !== false,
     showSchedule: raw.showSchedule === true,
+    ...cleanScheduleConfig(raw),
   };
+}
+
+function cleanScheduleConfig(raw = {}) {
+  const start = clampInt(raw.scheduleStartHour, [0, 23], DEFAULT_RULES.scheduleStartHour);
+  const endRaw = clampInt(raw.scheduleEndHour, [1, 24], DEFAULT_RULES.scheduleEndHour);
+  const end = endRaw > start ? endRaw : Math.min(24, start + 1);
+  const step = SCHEDULE_STEPS.includes(Number(raw.scheduleStepMin)) ? Number(raw.scheduleStepMin) : DEFAULT_RULES.scheduleStepMin;
+  return { scheduleStartHour: start, scheduleEndHour: end, scheduleStepMin: step };
 }
 
 export const colorOf = (count, rules) => (rules.tiers.find((t) => count >= t.min) || { color: rules.baseColor }).color;

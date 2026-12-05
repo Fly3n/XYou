@@ -432,6 +432,10 @@ function renderDataSettings(s, rules, { handle }) {
     const box = $(k);
     if (box) box.checked = rules[k];
   }
+  $('scheduleOpts').hidden = !rules.showSchedule;
+  $('scheduleStartHour').value = String(rules.scheduleStartHour);
+  $('scheduleEndHour').value = String(rules.scheduleEndHour);
+  $('scheduleStepMin').value = String(rules.scheduleStepMin);
 }
 
 function renderRuleSettings(rules) {
@@ -632,6 +636,26 @@ $('keepExport').addEventListener('click', async () => {
   await render();
   $('exportBackupCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
+
+// 初始化排期起止小时下拉选项（00:00–23:00 与 01:00–24:00）
+$('scheduleStartHour').replaceChildren(
+  ...Array.from({ length: 24 }, (_, h) => el('option', { value: String(h), textContent: `${pad(h)}:00` })),
+);
+$('scheduleEndHour').replaceChildren(
+  ...Array.from({ length: 24 }, (_, i) => el('option', { value: String(i + 1), textContent: `${pad(i + 1)}:00` })),
+);
+$('scheduleStartHour').addEventListener('change', (e) => {
+  const start = Number(e.target.value);
+  const end = Number($('scheduleEndHour').value);
+  saveRules({ scheduleStartHour: start, ...(end <= start ? { scheduleEndHour: Math.min(24, start + 1) } : {}) });
+});
+$('scheduleEndHour').addEventListener('change', (e) => {
+  const end = Number(e.target.value);
+  const start = Number($('scheduleStartHour').value);
+  saveRules({ scheduleEndHour: end, ...(start >= end ? { scheduleStartHour: Math.max(0, end - 1) } : {}) });
+});
+$('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepMin: Number(e.target.value) }));
+
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules(
     k === 'showRank' ? { showRank: e.target.checked, showOut: e.target.checked } : { [k]: e.target.checked },

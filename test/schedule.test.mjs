@@ -156,3 +156,33 @@ test('排期冲突与安全间距：硬性 25 分钟防撞、优先贴合 30–4
   assert.equal(staleInList.prev.kind, 'sent');
   assert.equal(formatGap(staleInList.prev.gapMs), '35 分钟');
 });
+
+test('排期可配置窗口与档位间隔：自定义起止小时与 15/60 分钟档防撞联动', () => {
+  const { buildDaySlots, pickJitteredTime } = globalThis.XIRSchedule;
+  const at = (h, m, dayOffset = 0) => new Date(2026, 10, 20 + dayOffset, h, m, 0, 0).getTime();
+  // 1) 自定义窗口 09:00–22:00，每 60 分钟一档 -> 共 14 档
+  const day60 = buildDaySlots({ nowTs: at(6, 0), dayOffset: 0, config: { startHour: 9, endHour: 22, stepMin: 60 } });
+  assert.equal(day60.slots[0].label, '09:00');
+  assert.equal(day60.slots.at(-1).label, '22:00');
+  assert.equal(day60.slots.length, 14);
+
+  // 2) 15 分钟档位：10:00 已有排期时，相邻 10:15 档因防撞间距缩小到 12 分钟，不会整片误判为不可用
+  const day15 = buildDaySlots({
+    nowTs: at(9, 0),
+    dayOffset: 0,
+    scheduled: [{ id: 'a', executeAt: at(10, 0) }],
+    config: { startHour: 9, endHour: 12, stepMin: 15 },
+  });
+  const s1000 = day15.slots.find((s) => s.label === '10:00');
+  const s1015 = day15.slots.find((s) => s.label === '10:15');
+  assert.equal(s1000.occupied, true);
+  assert.equal(s1015.occupied, false, '15 分钟档防撞间距自适应为 12 分钟，相邻 10:15 仍可选');
+  const picked15 = pickJitteredTime(s1015.ts, {
+    nowTs: at(9, 0),
+    scheduled: [{ id: 'a', executeAt: at(10, 0) }],
+    random: () => 0.5,
+    mode: 'slot',
+    config: { startHour: 9, endHour: 12, stepMin: 15 },
+  });
+  assert.ok(picked15 - at(10, 0) >= 12 * 60_000, '15 分钟档选出的时间满足 12 分钟防撞间距');
+});

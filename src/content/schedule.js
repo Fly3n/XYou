@@ -2,22 +2,58 @@
 // 经典脚本，供内容脚本（schedule-ui.js）和单元测试共用，不依赖 DOM 或 chrome API。
 const XIRSchedule = (() => {
   const MIN_MS = 60_000;
-  const STEP_MIN = 30; // 半小时一档
-  const START_MIN = 7 * 60; // 07:00
-  const END_MIN = 24 * 60; // 24:00（次日 00:00）
-  const CONFLICT_MS = 15 * MIN_MS; // 档位前后 15 分钟内已有排期即归属该档并视为已占
-  const MIN_GAP_MS = 25 * MIN_MS; // 任意两条排期之间硬性最小安全间距 25 分钟
-  const IDEAL_MIN_MS = 30 * MIN_MS; // 优先贴合最近前/后排期 30–40 分钟区间
+  const STEP_MIN = 30; // 默认半小时一档
+  const START_MIN = 7 * 60; // 默认 07:00
+  const END_MIN = 24 * 60; // 默认 24:00（次日 00:00）
+  const ALLOWED_STEPS = [15, 30, 60, 90, 120];
+  const CONFLICT_MS = 15 * MIN_MS; // 默认档位前后 15 分钟内已有排期即归属该档并视为已占
+  const MIN_GAP_MS = 25 * MIN_MS; // 默认任意两条排期之间硬性最小安全间距 25 分钟
+  const IDEAL_MIN_MS = 30 * MIN_MS; // 默认优先贴合最近前/后排期 30–40 分钟区间
   const IDEAL_MAX_MS = 40 * MIN_MS;
   const LEAD_MS = 10 * MIN_MS; // 首个可选档距当前时间至少 10 分钟（给浮动和 X 原生最小提前量留余地）
-  const POST_BUFFER_MS = 30 * MIN_MS; // 刚发过主帖后 30 分钟内的档自动跳过
+  const POST_BUFFER_MS = 30 * MIN_MS; // 默认刚发过主帖后 30 分钟内的档自动跳过
   const MIN_FUTURE_MS = 5 * MIN_MS; // 浮动后填入的时间至少在未来 5 分钟
   const JITTER_MIN = 5; // 下一空档且无紧邻排期时的自然随机浮动下限（避开整点/半点）
   const JITTER_MAX = 12; // 下一空档且无紧邻排期时的自然随机浮动上限
   const SLOT_JITTER_MIN = 1; // 点击具体档位时的小幅浮动下限（±1–3 分钟，贴近所点时间）
   const SLOT_JITTER_MAX = 3;
-  const CENTER_MAX_GAP_MS = 80 * MIN_MS; // 前后排期间距在 50–80 分钟内时取中点均匀居中
-  const SEARCH_MAX = 15; // 围绕点击档位搜索安全分钟的最大半径（±15 分钟）
+  const CENTER_MAX_GAP_MS = 80 * MIN_MS; // 默认前后排期间距在 50–80 分钟内时取中点均匀居中
+  const SEARCH_MAX = 15; // 默认围绕点击档位搜索安全分钟的最大半径（±15 分钟）
+
+  /** 将用户配置的窗口与档位间隔换算为全套自洽的防撞与浮动参数（默认 7–24 / 30m 与原有常量完全一致）。 */
+  function resolveConfig(raw = {}) {
+    const startH = Number.isFinite(Number(raw?.startHour)) ? Math.min(23, Math.max(0, Math.round(Number(raw.startHour)))) : 7;
+    const endRaw = Number.isFinite(Number(raw?.endHour)) ? Math.min(24, Math.max(1, Math.round(Number(raw.endHour)))) : 24;
+    const endH = endRaw > startH ? endRaw : Math.min(24, startH + 1);
+    const stepMin = ALLOWED_STEPS.includes(Number(raw?.stepMin)) ? Number(raw.stepMin) : STEP_MIN;
+    const conflictMs = (stepMin / 2) * MIN_MS;
+    const minGapMin = stepMin === 30 ? 25 : Math.max(10, Math.round(stepMin * 0.8));
+    const minGapMs = minGapMin * MIN_MS;
+    const idealMinMs = stepMin * MIN_MS;
+    const idealMaxMs = (stepMin + Math.min(15, Math.max(5, Math.round(stepMin / 3)))) * MIN_MS;
+    const postBufferMs = Math.min(60, stepMin) * MIN_MS;
+    const searchMax = Math.min(15, Math.floor(stepMin / 2));
+    const centerMaxGapMs = Math.round(stepMin * (80 / 30)) * MIN_MS;
+    const jitterMax = Math.min(JITTER_MAX, Math.max(SLOT_JITTER_MAX, searchMax));
+    const jitterMin = Math.min(JITTER_MIN, Math.max(1, jitterMax - 3));
+    return {
+      startHour: startH,
+      endHour: endH,
+      startMin: startH * 60,
+      endMin: endH * 60,
+      stepMin,
+      conflictMs,
+      minGapMin,
+      minGapMs,
+      idealMinMs,
+      idealMaxMs,
+      postBufferMs,
+      searchMax,
+      centerMaxGapMs,
+      jitterMin,
+      jitterMax,
+    };
+  }
 
   const pad2 = (n) => String(n).padStart(2, '0');
   const startOfDay = (ts) => {
@@ -52,15 +88,14 @@ const XIRSchedule = (() => {
 
   /**
    * 某档位 slotTs 是否被已有排期占用。
-   * 判定窗口为半开区间 [slotTs - 15m, slotTs + 15m)，确保任意排期时间精确归属且仅归属一个半小时档，
-   * 不会在 15 分边界把相邻两个档都误判为已占。
+   * 判定窗口为半开区间 [slotTs - step/2, slotTs + step/2)，确保任意排期精确归属且仅归属一个档位。
    */
-  function conflictsFor(slotTs, scheduled = []) {
+  function conflictsFor(slotTs, scheduled = [], conflictMs = CONFLICT_MS) {
     const hits = [];
     for (const item of scheduled) {
       if (!item || !Number.isFinite(item.executeAt)) continue;
       const diff = item.executeAt - slotTs;
-      if (diff >= -CONFLICT_MS && diff < CONFLICT_MS) hits.push(item);
+      if (diff >= -conflictMs && diff < conflictMs) hits.push(item);
     }
     hits.sort((a, b) => a.executeAt - b.executeAt);
     return hits;
@@ -76,14 +111,14 @@ const XIRSchedule = (() => {
     return best;
   }
 
-  function isSafeCandidate(ts, { minTs, dayMin, dayMax, scheduled }) {
+  function isSafeCandidate(ts, { minTs, dayMin, dayMax, scheduled, minGapMs = MIN_GAP_MS }) {
     if (ts < minTs || ts < dayMin || ts > dayMax) return false;
-    return nearestGapMs(ts, scheduled) >= MIN_GAP_MS;
+    return nearestGapMs(ts, scheduled) >= minGapMs;
   }
 
-  function hasSafeMinuteInSlot(slotTs, { minTs, dayMin, dayMax, scheduled }) {
-    for (let d = -SEARCH_MAX; d <= SEARCH_MAX; d++) {
-      if (isSafeCandidate(slotTs + d * MIN_MS, { minTs, dayMin, dayMax, scheduled })) return true;
+  function hasSafeMinuteInSlot(slotTs, { minTs, dayMin, dayMax, scheduled, minGapMs = MIN_GAP_MS, searchMax = SEARCH_MAX }) {
+    for (let d = -searchMax; d <= searchMax; d++) {
+      if (isSafeCandidate(slotTs + d * MIN_MS, { minTs, dayMin, dayMax, scheduled, minGapMs })) return true;
     }
     return false;
   }
@@ -105,7 +140,7 @@ const XIRSchedule = (() => {
    * - 若刚发过主帖（lastPostAt）或刚有排期到点发出（recentSent / scheduled 中 executeAt <= nowTs）在近 30 分钟内，
    *   再顺延到最近一条已发时间 + 30 分钟之后。
    */
-  function earliestAllowedTs(nowTs, lastPostAt = 0, recentSent = [], scheduled = []) {
+  function earliestAllowedTs(nowTs, lastPostAt = 0, recentSent = [], scheduled = [], postBufferMs = POST_BUFFER_MS) {
     const fromNow = nowTs + LEAD_MS;
     let latestSent = lastPostAt && lastPostAt <= nowTs ? lastPostAt : 0;
     for (const list of [recentSent, scheduled]) {
@@ -115,35 +150,36 @@ const XIRSchedule = (() => {
         }
       }
     }
-    const fromPost = latestSent && nowTs - latestSent < POST_BUFFER_MS ? latestSent + POST_BUFFER_MS : 0;
+    const fromPost = latestSent && nowTs - latestSent < postBufferMs ? latestSent + postBufferMs : 0;
     return Math.max(fromNow, fromPost);
   }
 
   /**
    * 生成某一天（从 dayOffset = 0 今天起）的档位列表。
-   * 今天自动过滤掉早于 earliestAllowedTs 的档位；未来日期展示完整 07:00–24:00。
+   * 今天自动过滤掉早于 earliestAllowedTs 的档位；未来日期展示完整 [startHour, endHour]。
    */
-  function buildDaySlots({ nowTs = Date.now(), dayOffset = 0, scheduled = [], recentSent = [], lastPostAt = 0 } = {}) {
+  function buildDaySlots({ nowTs = Date.now(), dayOffset = 0, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
+    const cfg = resolveConfig(config);
     const combined = mergeAllItems(scheduled, recentSent);
     const base = new Date(startOfDay(nowTs));
     base.setDate(base.getDate() + dayOffset);
     const dayStart = base.getTime();
-    const dayMin = dayStart + START_MIN * MIN_MS;
-    const dayMax = dayStart + END_MIN * MIN_MS;
-    const minTs = dayOffset === 0 ? earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled) : 0;
+    const dayMin = dayStart + cfg.startMin * MIN_MS;
+    const dayMax = dayStart + cfg.endMin * MIN_MS;
+    const minTs = dayOffset === 0 ? earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs) : 0;
     const slots = [];
-    for (let m = START_MIN; m <= END_MIN; m += STEP_MIN) {
+    for (let m = cfg.startMin; m <= cfg.endMin; m += cfg.stepMin) {
       const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(m / 60), m % 60, 0, 0);
       const ts = d.getTime();
       if (dayOffset === 0 && ts < minTs) continue;
-      const items = conflictsFor(ts, combined);
+      const items = conflictsFor(ts, combined, cfg.conflictMs);
       let tooClose = false;
       let occupied = items.length > 0;
-      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs: Math.max(nowTs + MIN_FUTURE_MS, minTs), dayMin, dayMax, scheduled: combined })) {
+      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs: Math.max(nowTs + MIN_FUTURE_MS, minTs), dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs, searchMax: cfg.searchMax })) {
         occupied = true;
         tooClose = true;
         for (const item of combined) {
-          if (item && Number.isFinite(item.executeAt) && Math.abs(item.executeAt - ts) < MIN_GAP_MS + SEARCH_MAX * MIN_MS) {
+          if (item && Number.isFinite(item.executeAt) && Math.abs(item.executeAt - ts) < cfg.minGapMs + cfg.searchMax * MIN_MS) {
             items.push(item);
           }
         }
@@ -168,13 +204,13 @@ const XIRSchedule = (() => {
    * - primary：首个有档位的日期（今天或明天）
    * - groups：按天分组的所有档位（去掉空天，供「更多档期」下拉列表使用）
    */
-  function buildSchedulePlan({ nowTs = Date.now(), days = 7, scheduled = [], recentSent = [], lastPostAt = 0 } = {}) {
+  function buildSchedulePlan({ nowTs = Date.now(), days = 7, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
     const groups = [];
     for (let i = 0; i < days; i++) {
-      const g = buildDaySlots({ nowTs, dayOffset: i, scheduled, recentSent, lastPostAt });
+      const g = buildDaySlots({ nowTs, dayOffset: i, scheduled, recentSent, lastPostAt, config });
       if (g.slots.length) groups.push(g);
     }
-    const primary = groups[0] || buildDaySlots({ nowTs, dayOffset: 1, scheduled, recentSent, lastPostAt });
+    const primary = groups[0] || buildDaySlots({ nowTs, dayOffset: 1, scheduled, recentSent, lastPostAt, config });
     return { primary, groups };
   }
 
@@ -197,63 +233,59 @@ const XIRSchedule = (() => {
    * - mode === 'slot'（点具体档位，如 22:00）：
    *   · 优先在 ±1–3 分钟内小幅浮动（避开整点/半点）；若不足 25 分钟安全间距，则就近微调到最贴近的安全分钟。
    */
-  function pickJitteredTime(slotTs, { nowTs = Date.now(), scheduled = [], recentSent = [], random = Math.random, dayStart = null, lastPostAt = 0, mode = 'slot' } = {}) {
+  function pickJitteredTime(slotTs, { nowTs = Date.now(), scheduled = [], recentSent = [], random = Math.random, dayStart = null, lastPostAt = 0, mode = 'slot', config = null } = {}) {
+    const cfg = resolveConfig(config);
     const combined = mergeAllItems(scheduled, recentSent);
-    const minTs = Math.max(nowTs + MIN_FUTURE_MS, earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled));
+    const minTs = Math.max(nowTs + MIN_FUTURE_MS, earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs));
     let slotDay = dayStart;
     if (!Number.isFinite(slotDay)) {
       const d = new Date(slotTs);
       const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
       slotDay = d.getHours() === 0 && d.getMinutes() === 0 ? midnight - 86_400_000 : midnight;
     }
-    const dayMin = slotDay + START_MIN * MIN_MS;
-    const dayMax = slotDay + END_MIN * MIN_MS;
-    const ctx = { minTs, dayMin, dayMax, scheduled: combined };
+    const dayMin = slotDay + cfg.startMin * MIN_MS;
+    const dayMax = slotDay + cfg.endMin * MIN_MS;
+    const ctx = { minTs, dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs };
     const pickRandom = (list) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
-    const isRoundHalfHour = (ts) => new Date(ts).getMinutes() % 30 === 0;
+    const isRoundStep = (ts) => new Date(ts).getMinutes() % Math.min(30, cfg.stepMin) === 0;
 
     const safeAll = [];
-    for (let d = -SEARCH_MAX; d <= SEARCH_MAX; d++) {
+    for (let d = -cfg.searchMax; d <= cfg.searchMax; d++) {
       const ts = slotTs + d * MIN_MS;
       if (isSafeCandidate(ts, ctx)) safeAll.push({ d, ts });
     }
 
     if (mode === 'next') {
       const { prev, next } = neighborSummary(slotTs, { scheduled, recentSent, lastPostAt, nowTs });
-      // 1) 前后夹着排期且空隙 50–80 分钟：取中点 ±1–3 分钟均匀居中
       if (prev && next) {
         const span = next.ts - prev.ts;
-        if (span >= 2 * MIN_GAP_MS && span <= CENTER_MAX_GAP_MS) {
+        if (span >= 2 * cfg.minGapMs && span <= cfg.centerMaxGapMs) {
           const mid = Math.round(((prev.ts + next.ts) / 2) / MIN_MS) * MIN_MS;
           const centered = [];
           for (let off = -SLOT_JITTER_MAX; off <= SLOT_JITTER_MAX; off++) {
             const ts = mid + off * MIN_MS;
             if (isSafeCandidate(ts, ctx)) centered.push(ts);
           }
-          const nonRound = centered.filter((ts) => !isRoundHalfHour(ts));
+          const nonRound = centered.filter((ts) => !isRoundStep(ts));
           if (nonRound.length) return pickRandom(nonRound);
           if (centered.length) return pickRandom(centered);
         }
       }
-      // 2) 前方有紧邻参考且后面宽裕：落在前一条之后 30–40 分钟
-      if (prev && slotTs - prev.ts <= 60 * MIN_MS) {
+      if (prev && slotTs - prev.ts <= cfg.stepMin * 2 * MIN_MS) {
         const ideal = [];
-        for (let m = IDEAL_MIN_MS / MIN_MS; m <= IDEAL_MAX_MS / MIN_MS; m++) {
+        for (let m = cfg.idealMinMs / MIN_MS; m <= cfg.idealMaxMs / MIN_MS; m++) {
           const ts = prev.ts + m * MIN_MS;
-          if (Math.abs(ts - slotTs) <= SEARCH_MAX * MIN_MS && isSafeCandidate(ts, ctx)) ideal.push(ts);
+          if (Math.abs(ts - slotTs) <= cfg.searchMax * MIN_MS && isSafeCandidate(ts, ctx)) ideal.push(ts);
         }
-        const nonRound = ideal.filter((ts) => !isRoundHalfHour(ts));
+        const nonRound = ideal.filter((ts) => !isRoundStep(ts));
         if (nonRound.length) return pickRandom(nonRound);
         if (ideal.length) return pickRandom(ideal);
       }
-      // 3) 周围无紧邻排期：自然 ±5–12 分钟浮动
-      const natural = safeAll.filter((c) => Math.abs(c.d) >= JITTER_MIN && Math.abs(c.d) <= JITTER_MAX);
+      const natural = safeAll.filter((c) => Math.abs(c.d) >= cfg.jitterMin && Math.abs(c.d) <= cfg.jitterMax);
       if (natural.length) return pickRandom(natural).ts;
     } else {
-      // 点具体档位：优先 ±1–3 分钟小幅浮动（避开整点/半点）
       const tight = safeAll.filter((c) => Math.abs(c.d) >= SLOT_JITTER_MIN && Math.abs(c.d) <= SLOT_JITTER_MAX);
       if (tight.length) return pickRandom(tight).ts;
-      // 若 ±1–3 分钟不满足 25 分钟安全间距，就近选最贴近点击档位的安全分钟
       if (safeAll.length) {
         const minDist = Math.min(...safeAll.map((c) => Math.abs(c.d)));
         const nearest = safeAll.filter((c) => Math.abs(c.d) <= minDist + 2 && c.d !== 0);
@@ -265,7 +297,6 @@ const XIRSchedule = (() => {
     const nonZero = safeAll.filter((c) => c.d !== 0);
     if (nonZero.length) return pickRandom(nonZero).ts;
     if (safeAll.length) return pickRandom(safeAll).ts;
-    // 兜底：向后微调到合法分钟
     const fallback = Math.ceil(minTs / MIN_MS) * MIN_MS;
     return Math.max(slotTs, fallback);
   }
@@ -336,6 +367,7 @@ const XIRSchedule = (() => {
     IDEAL_MAX_MS,
     LEAD_MS,
     POST_BUFFER_MS,
+    resolveConfig,
     formatSlotLabel,
     formatTime,
     formatGap,

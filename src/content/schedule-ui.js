@@ -21,6 +21,7 @@
 
   let account = null;
   let enabled = false; // 设置页「发帖排期快捷档期」总开关
+  let scheduleConfig = null; // { startHour, endHour, stepMin }
   let state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
   let activeDialog = null;
   let panel = null;
@@ -190,10 +191,11 @@
   }
 
   function slotTooltip(slot) {
-    if (!slot.occupied) return `点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ 25 分钟）`;
+    const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
+    if (!slot.occupied) return `点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
     if (slot.tooClose) {
       return slot.items
-        .map((it) => `与 ${XIRSchedule.formatTime(it.executeAt)} 排期间隔不足 25 分钟${it.text ? `：${it.text}` : ''}`)
+        .map((it) => `与 ${XIRSchedule.formatTime(it.executeAt)} 排期间隔不足 ${gapMin} 分钟${it.text ? `：${it.text}` : ''}`)
         .join('\n');
     }
     return slot.items
@@ -204,7 +206,7 @@
   async function pickSlot(slot, form, closeDrop, mode = 'slot') {
     if (!slot || slot.occupied || XIRRel.session()?.account !== account || !enabled) return;
     const filledTs = XIRSchedule.pickJitteredTime(slot.ts, {
-      nowTs: Date.now(), scheduled: state.items, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode,
+      nowTs: Date.now(), scheduled: state.items, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode, config: scheduleConfig,
     });
     const ok = await fillNativeForm(form, filledTs);
     if (ok === null || XIRRel.session()?.account !== account || !enabled) return;
@@ -253,6 +255,7 @@
       scheduled: state.items,
       recentSent: state.recentSent,
       lastPostAt: state.lastPostAt,
+      config: scheduleConfig,
     });
     const primary = plan.primary;
     const inlineSlots = primary.slots.slice(0, INLINE_LIMIT);
@@ -456,12 +459,14 @@
     unmount();
     account = session?.account || null;
     enabled = false;
+    scheduleConfig = null;
     state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
     if (!account) return;
     const snapKey = `snap:${account}`;
     const stored = await chrome.storage.local.get(snapKey);
     if (XIRRel.session() !== session) return;
     enabled = stored[snapKey]?.show?.schedule === true;
+    scheduleConfig = stored[snapKey]?.scheduleConfig || null;
     if (!enabled) return;
     await loadLocalCache();
     scanDialogs();
@@ -470,7 +475,11 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || XIRRel.session()?.account !== account) return;
     if (account && changes[`snap:${account}`]) {
-      const next = changes[`snap:${account}`].newValue?.show?.schedule === true;
+      const snapVal = changes[`snap:${account}`].newValue;
+      const next = snapVal?.show?.schedule === true;
+      const nextCfg = snapVal?.scheduleConfig || null;
+      const cfgChanged = JSON.stringify(nextCfg) !== JSON.stringify(scheduleConfig);
+      scheduleConfig = nextCfg;
       if (next !== enabled) {
         enabled = next;
         if (enabled) {
@@ -480,6 +489,9 @@
         } else {
           unmount();
         }
+      } else if (enabled && cfgChanged && activeDialog && document.contains(activeDialog)) {
+        const form = findScheduleForm(activeDialog);
+        if (form) renderPanel(form);
       }
     }
     if (!enabled) return;

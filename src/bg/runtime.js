@@ -61,9 +61,10 @@ export async function refreshSnapshot(account) {
   const snap = {
     windowDays: rules.windowDays,
     show: { rank: rules.showRank, out: rules.showRank, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },
+    scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData),
   };
   const prev = await kvGet(keys.snap(account));
-  if (prev && JSON.stringify({ windowDays: prev.windowDays, show: prev.show, users: prev.users }) === JSON.stringify(snap)) return;
+  if (prev && JSON.stringify({ windowDays: prev.windowDays, show: prev.show, scheduleConfig: prev.scheduleConfig, users: prev.users }) === JSON.stringify(snap)) return;
   await kvSet(keys.snap(account), { at: now(), ...snap });
 }
