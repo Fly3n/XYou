@@ -117,15 +117,15 @@ export async function importBackup(account, backup) {
     const who = backup.account?.handle ? `@${backup.account.handle}` : `ID ${srcUid}`;
     return { error: `这份备份属于账号 ${who}，请先切换到对应账号再恢复。` };
   }
-  const cleanIn = backup.inbound.map(sanitizeInboundEvent).filter(Boolean);
-  const cleanOut = backup.out.map(sanitizeOutboundEvent).filter(Boolean);
-  if ((backup.inbound.length > 0 && !cleanIn.length) || (backup.out.length > 0 && !cleanOut.length)) {
-    return { error: '备份文件中的记录结构损坏，已取消恢复。' };
-  }
+  const cleanIn = (Array.isArray(backup.inbound) ? backup.inbound : []).map(sanitizeInboundEvent).filter(Boolean);
+  const cleanOut = (Array.isArray(backup.out) ? backup.out : []).map(sanitizeOutboundEvent).filter(Boolean);
+  const cleanOutPublic = cleanOut.filter((e) => !e.own);
+  const cleanOutOwn = cleanOut.filter((e) => e.own);
   if (!tryAcquireBusy()) return { error: '正在处理本机数据，请稍后再恢复备份。' };
   try {
     const inAdded = await putEvents(account, cleanIn);
-    const outAdded = await putEvents(account, cleanOut, OUT);
+    const outAdded = await putEvents(account, cleanOutPublic, OUT);
+    await putEvents(account, cleanOutOwn, OUT);
     let settingsRestored = false;
     if (backup.settings && typeof backup.settings === 'object' && !Array.isArray(backup.settings)) {
       const next = cleanRules({ ...DEFAULT_SETTINGS, ...backup.settings });
@@ -133,7 +133,7 @@ export async function importBackup(account, backup) {
       settingsRestored = true;
     }
     await refreshSnapshot(account);
-    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOut.length, outAdded, settingsRestored };
+    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOutPublic.length, outAdded, settingsRestored };
   } finally {
     releaseBusy();
   }

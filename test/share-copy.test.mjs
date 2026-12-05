@@ -503,7 +503,7 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
       onSession: (fn) => sessionListeners.add(fn),
       rel: new Map(),
       tweets: new Map(),
-      tpls: [],
+      notificationsTaps: [],
       notificationsTaps: [],
       repliesTaps: [],
       tweetText: (id) => relMem.get(String(id)) || null,

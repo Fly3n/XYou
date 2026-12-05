@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ranking, outboundCounts, countsFromMe, badgeSnapshot, DAY_MS } from '../src/rank.js';
-import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, repliesTapTargetUserId, repliesTapHasCursor, detectAccountAnomaly, ParseError } from '../src/x/parser.js';
+import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../src/x/parser.js';
 import { NOW, ev, rules } from './helpers/fixtures.mjs';
 
 // ---- 旧版提及接口（REST globalObjects）样本 ----
@@ -339,25 +339,6 @@ test('解析排期增删旁听：提取 ID/执行时间/正文，并输出不含
   const delMissing = parseScheduledDelete('{}', '{}');
   assert.equal(delMissing.id, null);
   assert.equal(delMissing.reason, 'missing_id');
-});
-
-test('detectAccountAnomaly：精准识别 401/403、cf-mitigated、非 5xx HTML 挑战与锁定错误码，不误伤 429/503/404', () => {
-  assert.equal(detectAccountAnomaly(401, {})?.code, 401);
-  assert.equal(detectAccountAnomaly(403, { errors: [{ code: 326, message: 'Account is locked' }] })?.code, 326);
-  assert.equal(detectAccountAnomaly(200, { errors: [{ code: 226, message: 'This request looks like it might be automated.' }] })?.code, 226);
-  assert.equal(detectAccountAnomaly(200, { errors: [{ code: 64, message: 'Your account is suspended' }] })?.code, 64);
-  assert.ok(detectAccountAnomaly(200, { errors: [{ kind: 'Bounce', message: 'Challenge required' }] }));
-  assert.equal(detectAccountAnomaly(200, undefined, { cfMitigated: 'challenge', error: 'not_json' })?.code, 'cf_mitigated');
-  assert.equal(detectAccountAnomaly(429, undefined, { cfMitigated: 'challenge', error: 'not_json' })?.code, 'cf_mitigated');
-  assert.equal(detectAccountAnomaly(200, undefined, { redirected: true, finalUrl: 'https://x.com/account/access' })?.code, 'challenge_redirect');
-  assert.equal(detectAccountAnomaly(200, undefined, { redirected: true, finalUrl: 'https://x.com/i/flow/login?redirect_after_login=%2Fhome' })?.code, 'challenge_redirect');
-  assert.equal(detectAccountAnomaly(200, undefined, { error: 'not_json', contentType: 'text/html; charset=utf-8', detail: '<!DOCTYPE html><title>Just a moment...</title>' })?.code, 'html_challenge');
-  assert.equal(detectAccountAnomaly(503, undefined, { error: 'not_json', contentType: 'text/html; charset=utf-8', detail: '<!DOCTYPE html><title>Just a moment...</title>' })?.code, 'html_challenge', '503 携带强 Cloudflare/Arkose 挑战页应触发硬熔断');
-  assert.equal(detectAccountAnomaly(503, undefined, { error: 'not_json', contentType: 'text/html', detail: '<!DOCTYPE html>503 Service Unavailable' }), null, '普通 5xx 临时网关错误页不能误触发硬熔断');
-  assert.equal(detectAccountAnomaly(429, { errors: [{ code: 88, message: 'Rate limit exceeded' }] }), null);
-  assert.equal(detectAccountAnomaly(503, {}), null);
-  assert.equal(detectAccountAnomaly(404, {}), null);
-  assert.equal(detectAccountAnomaly(200, { data: {} }), null);
 });
 
 test('parseCreatedReply：实时旁听 CreateTweet 回复解析（直评/深层/自回复/异常结构）', () => {

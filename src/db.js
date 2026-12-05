@@ -181,7 +181,5 @@ export const keys = {
 
 /** 读出来的设置总是合法的：缺的补默认，越界的夹回范围。 */
 export async function getSettings(a) {
-  // initDays 不从默认值补：0.11.0 之前存的设置没有它，cleanRules 会沿用当时的统计范围
-  const raw = { ...DEFAULT_SETTINGS, initDays: undefined, ...(await kvGet(keys.settings(a), {})) };
-  return cleanRules(raw);
+  return cleanRules({ ...DEFAULT_SETTINGS, ...(await kvGet(keys.settings(a), {})) });
 }

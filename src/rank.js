@@ -2,29 +2,11 @@
 
 export const DAY_MS = 86400000;
 export const WINDOWS = [7, 15, 30, 60, 90]; // 榜单范围（天）：榜单、「我回 N」、时间线标签都按它
-export const INIT_WINDOWS = [7, 15]; // 补历史范围（天）：手动补读往回翻多远，和榜单范围分开
 export const KEEP_DAYS = 90; // 本机数据保存多久，和最长的榜单范围一致；更早的每天自动清掉
-export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上方提示「快到期了，先导出」
+export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上方提示「快到期了，先备份」
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'gray']; // 色值在 content/badge.css
 export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4 }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色
 export const SCHEDULE_STEPS = [15, 30, 60, 90, 120]; // 排期档位可选间隔（分钟）
-// 「我回别人」表的数据版本。2：每条多存 reply_to_id（回的是哪条帖子），用来判断是不是直接评论他的帖子。
-// 本机数据低于这个版本时，「我回 N」先不显示，后台自动重新读一遍补上。
-export const OUT_SCHEMA = 2;
-
-/** 入站补历史是否覆盖所选范围；X 列表可信地到底且一条都没有，也算覆盖。 */
-export function inboundInitCovered(lastBackfill, syncedId, initDays, now = Date.now()) {
-  if (!lastBackfill || !syncedId) return false;
-  if (lastBackfill.oldestTs) return lastBackfill.oldestTs <= now - initDays * DAY_MS;
-  return !!lastBackfill.reachedEnd;
-}
-
-/** 出站补历史是否覆盖所选范围；提前到底不算覆盖所选范围，空列表到底才算。 */
-export function outboundInitCovered(out, initDays, now = Date.now()) {
-  if (!out || (out.schema || 1) < OUT_SCHEMA) return false;
-  if (out.coverTs) return out.coverTs <= now - initDays * DAY_MS;
-  return !!out.reachedEnd;
-}
 
 /**
  * 榜单口径和标签颜色的默认值，用户可在弹窗「设置」里改，「恢复默认」回到这里（不含 windowDays）。
@@ -34,7 +16,6 @@ export function outboundInitCovered(out, initDays, now = Date.now()) {
  */
 export const DEFAULT_RULES = {
   windowDays: 7, // 榜单范围
-  initDays: 7, // 补历史范围
   tapInEnabled: true, // 旁听收集 [别人回我]（默认开启，零主动请求）
   tapOutEnabled: true, // 旁听收集 [我回别人]（默认开启，零主动请求）
   topN: 100,
@@ -45,9 +26,8 @@ export const DEFAULT_RULES = {
     { min: 5, color: 'blue' },
   ],
   baseColor: 'gray',
-  // 时间线上几种标签各自显不显示
-  showRank: true, // 名次 + 回复次数
-  showOut: true, // 名次标签里再带上「我回他几次」
+  // 时间线上几种标签与辅助功能的独立开关
+  showRank: true, // 小药丸（名次 · 他回我 · 我回他）
   showRel: true, // 关系：互 / 粉
   showPlace: true, // 通知列表里回复在我的帖子下的标 M
   showShareCopy: true, // 推文分享菜单里显示「复制原文」
@@ -74,14 +54,6 @@ export function cleanRules(raw = {}) {
     .slice(0, LIMITS.maxTiers);
   return {
     windowDays: WINDOWS.includes(raw.windowDays) ? raw.windowDays : d.windowDays,
-    // 旧设置选了 30 天时平滑降级到 15 天；0.11.0 之前无 initDays 的沿用当时统计范围
-    initDays: INIT_WINDOWS.includes(raw.initDays)
-      ? raw.initDays
-      : raw.initDays === 30
-        ? 15
-        : INIT_WINDOWS.includes(raw.windowDays)
-          ? raw.windowDays
-          : d.initDays,
     tapInEnabled: raw.tapInEnabled !== false,
     tapOutEnabled: raw.tapOutEnabled !== false,
     topN: clampInt(raw.topN, LIMITS.topN, d.topN),
@@ -89,7 +61,6 @@ export function cleanRules(raw = {}) {
     tiers,
     baseColor: color(raw.baseColor, d.baseColor),
     showRank: raw.showRank !== false,
-    showOut: raw.showOut !== false,
     showRel: raw.showRel !== false,
     showPlace: raw.showPlace !== false,
     showShareCopy: raw.showShareCopy !== false,

@@ -21,7 +21,7 @@ const MIME = {
 
 function buildMockShim(version) {
   return `<script type="module">
-import { cleanRules, DEFAULT_RULES, ranking, repliesOf, DAY_MS, WINDOWS, INIT_WINDOWS } from '../rank.js';
+import { cleanRules, DEFAULT_RULES, ranking, repliesOf, DAY_MS, WINDOWS } from '../rank.js';
 
 const NOW = Date.now();
 const accountKey = 'uid-10001';
@@ -91,7 +91,6 @@ window.chrome = {
         }
         case 'setSettings': {
           if ('windowDays' in msg.patch && !WINDOWS.includes(msg.patch.windowDays)) return { error: '无效的榜单范围' };
-          if ('initDays' in msg.patch && !INIT_WINDOWS.includes(msg.patch.initDays)) return { error: '无效的初始化范围' };
           const merged = { ...settings, ...msg.patch };
           state.settings[account] = cleanRules(merged);
           for (const fn of listeners) fn({ [\`settings:\${account}\`]: { newValue: state.settings[account] } }, 'local');

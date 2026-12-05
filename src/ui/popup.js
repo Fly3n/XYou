@@ -684,9 +684,7 @@ $('scheduleEndHour').addEventListener('change', (e) => {
 $('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepMin: Number(e.target.value) }));
 
 for (const k of SHOW_KEYS) {
-  $(k)?.addEventListener('change', (e) => saveRules(
-    k === 'showRank' ? { showRank: e.target.checked, showOut: e.target.checked } : { [k]: e.target.checked },
-  ));
+  $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
 }
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));

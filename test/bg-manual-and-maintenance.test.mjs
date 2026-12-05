@@ -97,9 +97,29 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   const restored = await send({ type: 'importBackup', account: 'me', backup });
   assert.equal(restored.ok, true);
   assert.equal(restored.inAdded, 1);
-  assert.equal(restored.outAdded, 2);
+  assert.equal(restored.outAdded, 1, '恢复提示条数与导出/数据详情口径一致，不含 own 旁证');
+  assert.equal(restored.outTotal, 1);
+  assert.equal((await getEvents('me', OUT)).length, 2, 'own 旁证仍 100% 完整恢复进底层 OUT 表');
   assert.equal(restored.settingsRestored, true);
   assert.equal((await getSettings('me')).minCount, 3);
+
+  // 缺 userId 且混入坏条目时静默跳过坏条、恢复能恢复的
+  const partial = await send({
+    type: 'importBackup',
+    account: 'me',
+    backup: {
+      format: 'xyou-backup',
+      version: 1,
+      inbound: [
+        { bad: true },
+        { id: 'in-partial', actor_id: '5', actor_handle: 'carol', actor_name: 'Carol', created_at: base - 100, target_post_id: '12', conversation_id: '12', root_mine: true, text: '可恢复' },
+      ],
+      out: [{ broken: 1 }],
+    },
+  });
+  assert.equal(partial.ok, true);
+  assert.equal(partial.inAdded, 1, '坏条静默跳过，合法条目正常恢复');
+  assert.equal(partial.outAdded, 0);
 
   const merged = await send({
     type: 'importBackup',

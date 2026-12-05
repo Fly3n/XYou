@@ -129,7 +129,7 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
     await pending;
     await flush();
     assert.equal(cloned, 1);
-    assert.equal(isolated.XIRRel.tpls.length, 0);
+    assert.equal(isolated.XIRRel.notificationsTaps.length, 0);
 
     doc.cookie = 'twid=u%3D1';
     isolated.XIRRel.session();

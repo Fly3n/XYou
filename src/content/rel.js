@@ -204,12 +204,12 @@ const XIRRel = (() => {
   const tweetTexts = new Map(); // 帖子 ID -> { text, isNote }
   const tweetText = (id) => (id ? tweetTexts.get(String(id))?.text || null : null);
   const ops = new Set(); // 这个页面发过的接口请求的名字，只留最近 40 个（诊断用）
-  // tpls / notificationsTaps / repliesTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
+  // notificationsTaps / repliesTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
   const api = {
     extract, formatTweetText, relOf, placeOf, rel, tweets, convOwners, tweetTexts, tweetText, ops,
-    tpls: [], notificationsTaps: [], repliesTaps: [],
+    notificationsTaps: [], repliesTaps: [],
     onNotificationsTap: null, onRepliesTap: null,
-    onChange: null, onTpl: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
+    onChange: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
   };
 
   // 页面开久了会越攒越多，超了就把最早的一批丢掉

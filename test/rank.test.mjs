@@ -2,7 +2,7 @@
 // 运行：npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ranking, outboundCounts, repliesOf, replyPlaces, badgeSnapshot, underMyPosts, cleanRules, colorOf, DEFAULT_RULES, DAY_MS, inboundInitCovered, outboundInitCovered } from '../src/rank.js';
+import { ranking, outboundCounts, repliesOf, replyPlaces, badgeSnapshot, underMyPosts, cleanRules, colorOf, DEFAULT_RULES, DAY_MS } from '../src/rank.js';
 import { NOW, ev, rules, board } from './helpers/fixtures.mjs';
 
 test('回复榜：时间窗、同分按最近回复、次数不够的不上榜', () => {
@@ -31,8 +31,8 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapInEnabled, true);
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
-  // 布尔开关：showRank/Out/Rel/Place/ShareCopy 默认开；showSchedule 对新账号默认关，仅显式 true 开启
-  assert.deepEqual(r, { windowDays: 7, initDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showOut: true, showRel: false, showPlace: true, showShareCopy: true, showSchedule: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  // 布尔开关：showRank/Rel/Place/ShareCopy 默认开；showSchedule 对新账号默认关，仅显式 true 开启
+  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showSchedule: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
   assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 30], '非法起止小时与间隔自动修正');
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);
@@ -42,28 +42,10 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.deepEqual(cleanRules({ tiers: [] }).tiers, []);
 });
 
-test('两个范围：榜单范围可到 3 个月，补历史范围只有 7/15；旧 30 天降级到 15，老设置沿用当时统计范围', () => {
+test('榜单范围支持到 3 个月（90 天）', () => {
   assert.deepEqual([60, 90].map((d) => cleanRules({ windowDays: d }).windowDays), [60, 90]);
-  assert.equal(cleanRules({ initDays: 60 }).initDays, 7);
-  assert.equal(cleanRules({ initDays: 30 }).initDays, 15, '旧版 30 天设置平滑降级为 15 天');
-  assert.equal(cleanRules({ windowDays: 15 }).initDays, 15, '0.10 存的设置：统计范围 15 天，补历史也按 15 天');
-  assert.equal(cleanRules({ windowDays: 90 }).initDays, 7);
-  // 榜单范围比补历史长：照常按榜单范围算
   const evs = [ev(1, 'a', 50), ev(2, 'a', 80), ev(3, 'a', 95)];
   assert.equal(board(evs, rules({ windowDays: 90, minCount: 1 }), NOW)[0].count, 2);
-});
-
-test('覆盖判定：提前到底不冒充覆盖，完整到底才算数', () => {
-  const out = (patch) => ({ lastAt: NOW, schema: 2, ...patch });
-
-  assert.equal(inboundInitCovered({ oldestTs: NOW - 8 * DAY_MS }, '100', 7, NOW), true);
-  assert.equal(inboundInitCovered({ oldestTs: NOW - 3 * DAY_MS, reachedEnd: true }, '100', 7, NOW), false);
-  assert.equal(inboundInitCovered({ oldestTs: null, reachedEnd: true }, '100', 7, NOW), true, '空列表到底也覆盖');
-  assert.equal(inboundInitCovered({ oldestTs: NOW - 8 * DAY_MS }, null, 7, NOW), false);
-
-  assert.equal(outboundInitCovered(out({ coverTs: NOW - 8 * DAY_MS, reachedEnd: false }), 7, NOW), true);
-  assert.equal(outboundInitCovered(out({ coverTs: NOW - 3 * DAY_MS, reachedEnd: true }), 7, NOW), false);
-  assert.equal(outboundInitCovered(out({ coverTs: null, reachedEnd: true }), 7, NOW), true);
 });
 
 test('标签颜色：按次数分档，不按名次', () => {
