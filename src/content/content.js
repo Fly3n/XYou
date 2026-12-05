@@ -17,10 +17,23 @@
   let show = { rank: true, rel: true, place: true, schedule: true }; // 标签与排期总开关（随快照下发）
   let alive = true; // 插件被重载后旧脚本失效，停止一切动作
   let reloadShown = false;
+  let contextWatchTimer = null;
+
+  function isContextAlive() {
+    try {
+      return Boolean(chrome.runtime?.id && chrome.runtime.getManifest?.());
+    } catch {
+      return false;
+    }
+  }
 
   /** 扩展更新后旧标签页上下文失效：仅对曾开启 XYou 的页面在角落弹一次可关闭轻提示，绝不强行刷新。 */
   function markDead() {
     alive = false;
+    if (contextWatchTimer) {
+      clearInterval(contextWatchTimer);
+      contextWatchTimer = null;
+    }
     if (reloadShown || !currentSession || !document.body) return;
     reloadShown = true;
     const bar = document.createElement('div');
@@ -44,17 +57,17 @@
   }
 
   const send = (msg) => {
-    if (!alive || !chrome.runtime?.id) {
+    if (!alive || !isContextAlive()) {
       markDead();
       return Promise.resolve(null);
     }
     try {
       return Promise.resolve(chrome.runtime.sendMessage(msg)).catch((err) => {
-        if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) markDead();
+        if (!isContextAlive() || /context invalidated/i.test(String(err?.message || err))) markDead();
         return null;
       });
     } catch (err) {
-      if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) markDead();
+      if (!isContextAlive() || /context invalidated/i.test(String(err?.message || err))) markDead();
       return Promise.resolve(null);
     }
   };
@@ -120,12 +133,18 @@
     return false;
   });
 
-  // 切回 X 页面时同步账号状态与快照（若扩展刚在后台更新，切回瞬间即感知并提示）
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
-    if (!chrome.runtime?.id) return markDead();
+  // 切回 X 标签页或独立应用窗口（PWA）时立即同步状态或感知扩展更新
+  const onReturnToPage = () => {
+    if (!isContextAlive()) return markDead();
     if (alive && XIRRel.session()) sendForSession({ type: 'xir:hello', handle: detectHandle() });
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') onReturnToPage();
   });
+  window.addEventListener('focus', onReturnToPage);
+  contextWatchTimer = setInterval(() => {
+    if (!isContextAlive()) markDead();
+  }, 3000);
 
   // ---------- 转发页面旁听到的通知、回复与排期响应（零主动请求） ----------
   XIRRel.onNotificationsTap = ({ url, status, text }) => {
@@ -313,7 +332,7 @@
   // 页面上有帖子却一个用户名节点都找不到，说明 X 改了结构，告诉后台在界面上提示。
   let reported = null;
   setInterval(() => {
-    if (!chrome.runtime?.id) return markDead();
+    if (!isContextAlive()) return markDead();
     if (!alive || document.hidden || !XIRRel.session()) return;
     const tweets = document.querySelectorAll(SEL.tweet).length;
     if (!tweets) return;
