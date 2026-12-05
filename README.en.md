@@ -1,0 +1,79 @@
+# XYou — Reply Rank for X
+
+<p align="center">
+  <a href="README.md">简体中文</a> · <strong>English</strong>
+</p>
+
+An open-source, local-first Chrome extension (Manifest V3, vanilla JS, zero build step, zero runtime dependencies) with **100% zero active network requests**. XYou helps you see who replies to your X (Twitter) posts most often, renders inline rank and relationship badges right beside usernames, and includes one-click "Copy Original Text" plus an optional posting schedule helper.
+
+> **Privacy & Safety Promise**: All data stays strictly in your local browser (`IndexedDB` / `chrome.storage.local`). **Zero active requests to X APIs, zero server uploads, zero telemetry, zero ads, and never performs write actions (likes, follows, posts, or schedule confirmations) on your behalf.** See [PRIVACY.md](PRIVACY.md).
+
+---
+
+## Screenshots
+
+| Bidirectional Leaderboard & Period Search | Inline Badges (Pill · Mutual/Fan · M) |
+| :---: | :---: |
+| ![Leaderboard](docs/assets/01-leaderboard.jpg) | ![Inline Badges](docs/assets/02-inline-badges.jpg) |
+| **100% Passive Observation & Granular Toggles** | **Configurable Posting Schedule Helper** |
+| ![Settings](docs/assets/03-settings-privacy.jpg) | ![Schedule Helper](docs/assets/04-schedule.jpg) |
+
+---
+
+## Core Features
+
+### 1. Bidirectional Reply Leaderboard (Symmetric & Exact)
+- **Inbound replies (determines rank)**: Direct level-1 replies to your root posts only.
+- **Outbound replies (displayed as "You replied N")**: Your direct level-1 replies to others' root posts.
+- **Flexible windows**: Switch between **7 / 15 / 30 / 60 / 90 days** locally with zero network calls; data rolls over after 90 days with an 80-day backup reminder.
+- **Period-wide search**: Default view shows ranked users meeting your threshold & Top N; typing a query searches **everyone who interacted with you in the selected period** (unranked users are clearly marked and still support clicking to view up to 50 recent two-way replies).
+- **JSON Backup & Restore**: One-click export of all records, settings, and a self-describing `_readme` schema (ready for cross-device migration or AI analysis). Restore merges safely by post ID without overwriting existing known fields.
+
+### 2. 100% Zero Active Requests (Pure Passive Tap)
+```text
+Zero Active Fetch:
+  X's own page responses ─▶ tap.js (MAIN) ─private random channel─▶ rel.js ─▶ content.js ─▶ Service Worker ─▶ IndexedDB
+```
+- Never calls `fetch` or `XMLHttpRequest` on its own, never touches `x-csrf-token` or Bearer tokens, and runs **zero `setInterval` polling loops** across `src/`.
+- Passively records replies as you naturally browse your X **Notifications / Mentions** page, post replies, or scroll your own **Replies** tab.
+
+### 3. Inline Badges & Lightweight Helpers (Zero Extra Requests)
+- **Rank Pill (`Rank · Inbound · Outbound`)**: 8 customizable count-based color tiers adapting to X's light / dim / dark themes.
+- **Relationship Chips**: Mutual follow (`互`) and follower (`粉`) indicators from in-page memory.
+- **`M` Context Badge**: Marks notifications belonging to threads under your own posts (all nesting levels).
+- **Share Menu "Copy Original Text"**: Copies full post text (including collapsed long `note_tweet` posts), expands `t.co` links, and attaches direct image / highest-bitrate mp4 URLs.
+- **Optional Schedule Helper** (off by default for new accounts): Adds quick time slots inside X's native schedule modal with configurable daily window (`00:00–24:00`) and slot step (`15m / 30m / 1h / 1.5h / 2h`), automatic collision avoidance, and never clicks Confirm for you.
+
+### 4. Strict Multi-Account Isolation
+- Isolated by numeric X `userId` (`uid-<userId>`), so changing `@handle` never loses history. Accounts where XYou is not enabled have zero observation and zero DOM injection.
+
+---
+
+## Installation
+
+### Option 1: Release Package (Recommended)
+1. Download the latest `XYou-vX.Y.Z.zip` from [GitHub Releases](https://github.com/Fly3n/XYou/releases) and extract it to a **fixed folder**.
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Click **Load unpacked** and select the extracted folder.
+
+### Option 2: Build & Verify from Source
+```bash
+npm install
+npm run check          # Static contract checks (incl. zero-active-fetch guard) + unit tests
+npm run release:check  # Pre-release permission & cleanliness verification
+npm run pack           # Build clean zip into dist/
+npm run popup:preview  # Local mock preview at 127.0.0.1:17322
+```
+
+---
+
+## Minimal Permissions
+- `storage`: Local reply records, preferences, and compact 48h local diagnostics.
+- `alarms`: Single 12-hour local maintenance alarm (prunes records older than 90 days and refreshes local snapshots; zero network requests).
+- `https://x.com/*`, `https://twitter.com/*`: Renders inline badges/helpers and passively observes responses already loaded by X.
+
+Does **not** request `cookies`, `tabs`, `scripting`, `history`, or localhost permissions.
+
+## License
+
+[MIT](LICENSE)
