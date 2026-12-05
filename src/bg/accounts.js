@@ -53,6 +53,33 @@ export async function hasStaleActiveXTab() {
   return !page || page.version !== chrome.runtime.getManifest().version;
 }
 
+/** 同步扩展工具栏图标角标：存在未刷新的旧 X 标签页时显示 ↻，全部连上新版或无 X 页时清除。 */
+export async function syncUpdateBadge() {
+  if (!chrome.action?.setBadgeText) return false;
+  const tabs = await chrome.tabs.query(X_TABS).catch(() => []);
+  let hasStale = false;
+  for (const tab of tabs) {
+    if (!tab?.id || tab.discarded || tab.status === 'loading') continue;
+    const page = await probeTab(tab);
+    if (!page || page.version !== chrome.runtime.getManifest().version) {
+      hasStale = true;
+      break;
+    }
+  }
+  await chrome.action.setBadgeText({ text: hasStale ? '↻' : '' }).catch(() => {});
+  if (hasStale) await chrome.action.setBadgeBackgroundColor?.({ color: '#1d9bf0' }).catch(() => {});
+  return hasStale;
+}
+
+/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新当前前台 X 标签页。 */
+export async function reloadActiveXTab() {
+  const [tab] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
+  if (!tab?.id) return { error: '当前标签页不是 X 页面，请切到 X 页面后手动刷新。' };
+  await chrome.tabs.reload(tab.id);
+  await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
+  return { ok: true };
+}
+
 export async function senderAccount(msg, sender) {
   if (!Number.isInteger(sender?.tab?.id) || (sender.frameId ?? 0) !== 0 ||
       !/^https:\/\/(?:x|twitter)\.com\//.test(sender.url || sender.tab.url || '')) return null;

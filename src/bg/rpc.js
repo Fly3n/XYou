@@ -6,7 +6,7 @@ import {
   now, accountForUser, tryAcquireBusy, releaseBusy,
   serial, updateCursor, board, refreshSnapshot,
 } from './runtime.js';
-import { senderAccount, activePage, pingPages, hasStaleActiveXTab, setAccountEnabled } from './accounts.js';
+import { senderAccount, activePage, pingPages, hasStaleActiveXTab, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
 import { handleInboundTap } from './incremental.js';
 import { handleOutboundTap, handleRepliesTap } from './outbound.js';
 import { handleScheduledTap, handlePostEvent } from './scheduled.js';
@@ -154,6 +154,7 @@ export const handlers = {
       });
     }
     await refreshSnapshot(account);
+    await syncUpdateBadge();
     return { account };
   },
   'xir:inbound:tap': handleInboundTap,
@@ -178,6 +179,7 @@ export const handlers = {
 
   // 弹窗 RPC
   setAccountEnabled,
+  reloadActiveXTab,
   async getState() {
     const registry = await kvGet(keys.accounts, {});
     const accounts = Object.fromEntries(Object.entries(registry).filter(([, a]) => a.enabled));

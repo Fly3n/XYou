@@ -43,6 +43,7 @@ export async function createBgEnv({
   const hiddenTabs = new Set();
   const idleTabs = new Set();
   const reloadCalls = [];
+  const badgeState = { text: '', color: '' };
   let activeTab = initialActiveTab;
   const listeners = {};
   const hook = (name) => ({ addListener: (fn) => (listeners[name] = fn) });
@@ -183,6 +184,10 @@ export async function createBgEnv({
       onStartup: hook('startup'),
       onMessage: hook('message'),
     },
+    action: {
+      setBadgeText: async ({ text }) => { badgeState.text = text; },
+      setBadgeBackgroundColor: async ({ color }) => { badgeState.color = color; },
+    },
     windows: {
       WINDOW_ID_NONE: -1,
       onFocusChanged: hook('windowFocus'),
@@ -250,6 +255,7 @@ export async function createBgEnv({
     hiddenTabs,
     idleTabs,
     reloadCalls,
+    badgeState,
     listeners,
     feed,
     outFeed,

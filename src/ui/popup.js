@@ -46,8 +46,13 @@ function el(tag, props = {}, children = []) {
 }
 
 function banners(items) {
-  $('banners').replaceChildren(...items.map(({ kind, text, onClose }) => {
+  $('banners').replaceChildren(...items.map(({ kind, text, action, onClose }) => {
     const children = [el('span', { textContent: text })];
+    if (action) {
+      const btn = el('button', { type: 'button', className: 'banner-action', textContent: action.label });
+      btn.addEventListener('click', action.onClick);
+      children.push(btn);
+    }
     if (onClose) {
       const btn = el('button', { type: 'button', className: 'icon-close', title: '关闭提示', textContent: '×' });
       btn.addEventListener('click', onClose);
@@ -55,6 +60,16 @@ function banners(items) {
     }
     return el('div', { className: `banner ${kind}` }, children);
   }));
+}
+
+async function reloadCurrentX() {
+  const res = await call('reloadActiveXTab').catch(() => ({ error: '无法刷新当前 X 页面，请手动刷新。' }));
+  if (res?.error) {
+    view.inlineError = res.error;
+    await render();
+    return;
+  }
+  setTimeout(render, 800);
 }
 
 /** 用户正在输入的框不去覆盖它的值。 */
@@ -288,7 +303,13 @@ async function draw() {
   renderAccountPicker(g);
   if (!view.account) {
     const items = [];
-    if (g.stalePage) items.push({ kind: 'info', text: '插件已更新，请刷新当前 X 页面后生效。' });
+    if (g.stalePage) {
+      items.push({
+        kind: 'info',
+        text: '插件已更新，请刷新当前 X 页面后生效。',
+        action: { label: '立即刷新', onClick: reloadCurrentX },
+      });
+    }
     if (view.inlineError) items.push({ kind: 'err', text: view.inlineError, onClose: () => { view.inlineError = ''; render(); } });
     return banners(items);
   }
@@ -357,7 +378,13 @@ function renderAccountPicker(g) {
 
 function renderBanners(s, { isSession, stalePage }) {
   const items = [];
-  if (stalePage) items.push({ kind: 'info', text: '插件已更新，请刷新当前 X 页面后生效。' });
+  if (stalePage) {
+    items.push({
+      kind: 'info',
+      text: '插件已更新，请刷新当前 X 页面后生效。',
+      action: { label: '立即刷新', onClick: reloadCurrentX },
+    });
+  }
   if (!isSession) items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可零请求旁听收集。' });
   if (s.domWarning) items.push({ kind: 'warn', text: 'X 页面结构可能变了，暂时无法显示时间线标签。' });
   if (s.alert) {

@@ -245,7 +245,17 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 .banner > span { flex: 1 1 auto; min-width: 0; }
 .banner.warn { background: var(--warn-bg); color: var(--warn-fg); }
 .banner.err { background: var(--err-bg); color: var(--err-fg); }
-.banner.info { background: var(--accent-soft); color: var(--fg); }
+.banner.info { background: var(--accent-soft); color: var(--fg); align-items: center; }
+.banner-action {
+  flex: 0 0 auto;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.banner-action:hover:not(:disabled) { opacity: 0.9; background: var(--accent); border-color: var(--accent); }
 .icon-close {
   flex: 0 0 auto;
   border: 0;

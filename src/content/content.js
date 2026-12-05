@@ -16,19 +16,45 @@
   let users = {}; // 快照：handle -> { rank, count, color, last }
   let show = { rank: true, rel: true, place: true, schedule: true }; // 标签与排期总开关（随快照下发）
   let alive = true; // 插件被重载后旧脚本失效，停止一切动作
+  let reloadShown = false;
+
+  /** 扩展更新后旧标签页上下文失效：仅对曾开启 XYou 的页面在角落弹一次可关闭轻提示，绝不强行刷新。 */
+  function markDead() {
+    alive = false;
+    if (reloadShown || !currentSession || !document.body) return;
+    reloadShown = true;
+    const bar = document.createElement('div');
+    bar.className = 'xir-reload-toast';
+    bar.setAttribute('role', 'status');
+    const text = document.createElement('span');
+    text.textContent = 'XYou 已更新，刷新页面后生效';
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'xir-reload-btn';
+    refresh.textContent = '立即刷新';
+    refresh.addEventListener('click', () => location.reload());
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'xir-reload-close';
+    close.title = '关闭提示';
+    close.textContent = '×';
+    close.addEventListener('click', () => bar.remove());
+    bar.append(text, refresh, close);
+    document.body.appendChild(bar);
+  }
 
   const send = (msg) => {
     if (!alive || !chrome.runtime?.id) {
-      alive = false;
+      markDead();
       return Promise.resolve(null);
     }
     try {
       return Promise.resolve(chrome.runtime.sendMessage(msg)).catch((err) => {
-        if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) alive = false;
+        if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) markDead();
         return null;
       });
     } catch (err) {
-      if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) alive = false;
+      if (!chrome.runtime?.id || /context invalidated/i.test(String(err?.message || err))) markDead();
       return Promise.resolve(null);
     }
   };
@@ -94,11 +120,11 @@
     return false;
   });
 
-  // 切回 X 页面时同步账号状态与快照
+  // 切回 X 页面时同步账号状态与快照（若扩展刚在后台更新，切回瞬间即感知并提示）
   document.addEventListener('visibilitychange', () => {
-    if (alive && document.visibilityState === 'visible' && XIRRel.session()) {
-      sendForSession({ type: 'xir:hello', handle: detectHandle() });
-    }
+    if (document.visibilityState !== 'visible') return;
+    if (!chrome.runtime?.id) return markDead();
+    if (alive && XIRRel.session()) sendForSession({ type: 'xir:hello', handle: detectHandle() });
   });
 
   // ---------- 转发页面旁听到的通知、回复与排期响应（零主动请求） ----------
@@ -274,7 +300,7 @@
     });
   }
   // 我们自己插、改标签也会触发这个监听；只动了自家节点的变化不用再扫一遍（含 share-copy.js 的菜单项与提示）
-  const OURS = '.xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-toast';
+  const OURS = '.xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-toast, .xir-reload-toast';
   const isOurs = (n) => n.nodeType === 1 && n.matches(OURS);
   const onlyOurs = (r) => r.target.closest?.(OURS) || ([...r.addedNodes].every(isOurs) && [...r.removedNodes].every(isOurs));
   new MutationObserver((records) => {
@@ -287,6 +313,7 @@
   // 页面上有帖子却一个用户名节点都找不到，说明 X 改了结构，告诉后台在界面上提示。
   let reported = null;
   setInterval(() => {
+    if (!chrome.runtime?.id) return markDead();
     if (!alive || document.hidden || !XIRRel.session()) return;
     const tweets = document.querySelectorAll(SEL.tweet).length;
     if (!tweets) return;
