@@ -21,7 +21,8 @@ export async function handleOutboundTap(msg, sender) {
   if (!me?.enabled) return {};
   const parsed = parseCreatedReply(body, me);
   if (!parsed.ok) {
-    await record('outbound_tap_unmatched', { account, reason: parsed.reason });
+    const dataKeys = body?.data && typeof body.data === 'object' ? Object.keys(body.data).slice(0, 8) : [];
+    await record('outbound_tap_unmatched', { account, reason: parsed.reason, ...(dataKeys.length ? { dataKeys } : {}) });
     return {};
   }
   if (!parsed.event) {

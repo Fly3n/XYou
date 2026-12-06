@@ -327,13 +327,14 @@ function buildOutboundEvent({ id, createdAt, replyToId, toUserId, rootUser, root
   };
 }
 
-/** 解析网页端 CreateTweet 回复响应；仅在我本人发出的回复时返回可入库记录，结构不符则返回错误原因。 */
+/** 解析网页端 CreateTweet / CreateNoteTweet 响应；仅在我本人发出的回复时返回可入库记录，主帖返回 not_reply，结构不符则返回错误原因。 */
 export function parseCreatedReply(body, me = {}) {
   if (!body || typeof body !== 'object') return { ok: false, reason: 'invalid_body' };
-  if (Array.isArray(body.errors) && body.errors.length && !body?.data?.create_tweet) {
+  const created = body?.data?.create_tweet || body?.data?.notetweet_create || body?.data?.create_note_tweet;
+  if (Array.isArray(body.errors) && body.errors.length && !created) {
     return { ok: true, event: null, reason: 'api_error' };
   }
-  let raw = body?.data?.create_tweet?.tweet_results?.result;
+  let raw = created?.tweet_results?.result;
   if (raw?.__typename === 'TweetWithVisibilityResults') raw = raw.tweet;
   const l = raw?.legacy;
   const id = l?.id_str || raw?.rest_id;
@@ -352,6 +353,7 @@ export function parseCreatedReply(body, me = {}) {
     : /^\d{15,24}$/.test(id) ? Number((BigInt(id) >> 22n) + SNOWFLAKE_EPOCH) : NaN;
   if (!Number.isFinite(createdAt)) return { ok: false, reason: 'missing_created_at' };
   const direct = conv === l.in_reply_to_status_id_str;
+  const noteText = raw?.note_tweet?.note_tweet_results?.result?.text;
   return {
     ok: true,
     event: buildOutboundEvent({
@@ -362,7 +364,7 @@ export function parseCreatedReply(body, me = {}) {
       rootUser: direct ? l.in_reply_to_user_id_str : null,
       rootScreen: direct ? l.in_reply_to_screen_name : null,
       conversationId: conv,
-      rawText: l.full_text ?? l.text,
+      rawText: (typeof noteText === 'string' && noteText) ? noteText : (l.full_text ?? l.text),
     }, me),
   };
 }

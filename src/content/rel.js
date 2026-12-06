@@ -376,7 +376,7 @@ const XIRRel = (() => {
           // 忽略
         }
       }
-      if (data.top === 'CreateTweet') {
+      if (data.top === 'CreateTweet' || data.top === 'CreateNoteTweet') {
         try {
           api.onCreateTweetTap?.(data.tap);
         } catch {

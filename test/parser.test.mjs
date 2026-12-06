@@ -389,7 +389,21 @@ test('parseCreatedReply：实时旁听 CreateTweet 回复解析（直评/深层/
   assert.deepEqual(parseCreatedReply(makeCreate({ uid: '9', handle: 'Else', replyTo: '100', toUid: '2', toHandle: 'Fan', conv: '100' }), meRef), { ok: true, event: null, reason: 'not_me' });
   assert.deepEqual(parseCreatedReply({ errors: [{ message: 'rate limit' }] }, meRef), { ok: true, event: null, reason: 'api_error' });
 
-  // 5. 结构缺失：明确返回 ok: false 以便写入日志
+  // 5. 长文 CreateNoteTweet（notetweet_create / create_note_tweet）：主帖归 not_reply，长文回复优先取 note_tweet 正文
+  const makeNoteCreate = (rootKey, { replyTo, toUid, toHandle, conv, noteText } = {}) => {
+    const base = makeCreate({ id: '9105', replyTo, toUid, toHandle, conv, text: '@u2 截断正文…' });
+    const result = base.data.create_tweet.tweet_results.result;
+    if (noteText) result.note_tweet = { note_tweet_results: { result: { text: noteText } } };
+    return { data: { [rootKey]: { tweet_results: { result } } } };
+  };
+  assert.deepEqual(parseCreatedReply(makeNoteCreate('notetweet_create', { noteText: '很长的原创长文内容' }), meRef), { ok: true, event: null, reason: 'not_reply' });
+  assert.deepEqual(parseCreatedReply(makeNoteCreate('create_note_tweet', { noteText: '很长的原创长文内容' }), meRef), { ok: true, event: null, reason: 'not_reply' });
+  const noteReply = parseCreatedReply(makeNoteCreate('notetweet_create', { replyTo: '100', toUid: '2', toHandle: 'Fan', conv: '100', noteText: '@Fan 这是一条完整的长文回复' }), meRef);
+  assert.equal(noteReply.ok, true);
+  assert.equal(noteReply.event.root_user_id, '2');
+  assert.equal(noteReply.event.text, '这是一条完整的长文回复');
+
+  // 6. 结构缺失：明确返回 ok: false 以便写入日志
   assert.deepEqual(parseCreatedReply({ data: {} }, meRef), { ok: false, reason: 'missing_tweet_result' });
   assert.deepEqual(parseCreatedReply(makeCreate({ replyTo: '100', toUid: '2', toHandle: 'Fan', conv: null }), meRef), { ok: false, reason: 'missing_conversation_id' });
   assert.deepEqual(parseCreatedReply(makeCreate({ replyTo: '100', toUid: '2', toHandle: 'Fan', conv: '100', createdAt: 'bad-date' }), meRef), { ok: false, reason: 'missing_created_at' });

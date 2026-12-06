@@ -92,6 +92,65 @@ test('浏览器发评论旁听（CreateTweet）：受 tapOutEnabled 控制、去
   assert.equal(r2.added, 0);
 });
 
+test('长文发帖旁听（CreateNoteTweet）：主帖刷新 lastPostAt，不受 tapOutEnabled 限制，且长文回复正常入库', async () => {
+  const now = Date.now();
+  const notePostBody = {
+    data: {
+      notetweet_create: {
+        tweet_results: {
+          result: {
+            rest_id: '8010',
+            core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+            legacy: {
+              id_str: '8010',
+              user_id_str: '1',
+              created_at: new Date(now - 5_000).toUTCString(),
+              full_text: '长文截断…',
+              conversation_id_str: '8010',
+            },
+            note_tweet: { note_tweet_results: { result: { text: '完整长文正文' } } },
+          },
+        },
+      },
+    },
+  };
+
+  delete store['lastPostAt:me'];
+  await send({ type: 'setSettings', account: 'me', patch: { showSchedule: true, tapOutEnabled: false } });
+  await pageSend({ type: 'xir:outbound:tap', text: JSON.stringify(notePostBody) });
+  assert.ok(Number.isFinite(store['lastPostAt:me']) && store['lastPostAt:me'] > 0, '长文主帖应写入 lastPostAt');
+
+  const noteReplyBody = {
+    data: {
+      notetweet_create: {
+        tweet_results: {
+          result: {
+            rest_id: '8011',
+            core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+            legacy: {
+              id_str: '8011',
+              user_id_str: '1',
+              created_at: new Date(now - 3_000).toUTCString(),
+              full_text: '@u2 截断…',
+              in_reply_to_status_id_str: '505',
+              in_reply_to_user_id_str: '2',
+              in_reply_to_screen_name: 'u2',
+              conversation_id_str: '505',
+            },
+            note_tweet: { note_tweet_results: { result: { text: '@u2 这是完整的长文评论' } } },
+          },
+        },
+      },
+    },
+  };
+  await send({ type: 'setSettings', account: 'me', patch: { tapOutEnabled: true } });
+  const r = await pageSend({ type: 'xir:outbound:tap', text: JSON.stringify(noteReplyBody) });
+  assert.equal(r.ok, true);
+  assert.equal(r.added, 1);
+  const saved = (await getEvents('me', OUT)).find((e) => e.id === '8011');
+  assert.equal(saved?.text, '这是完整的长文评论');
+});
+
 test('本人主页「回复」栏旁听收集：只收本人主页、静默跳过他人主页并记录诊断日志', async () => {
   const now = Date.now();
   const myUrl = 'https://x.com/i/api/graphql/Q2/UserRepliesTimeline?variables=%7B%22userId%22%3A%221%22%7D';
