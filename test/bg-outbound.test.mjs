@@ -171,3 +171,73 @@ test('本人主页「回复」栏旁听收集：只收本人主页、静默跳�
   const logs = await readDiagnostics();
   assert.ok(logs.some((e) => e.event === 'outbound_replies_tap' && e.added === 2));
 });
+
+test('本人主页「帖子」栏旁听（UserTweets）：只收本人主页、受 showSchedule 控制且 lastPostAt 只进不退', async () => {
+  const now = Date.now();
+  const tOld = now - 4 * 3_600_000;
+  const tNew = now - 30 * 60_000;
+  const myUrl = 'https://x.com/i/api/graphql/Q3/UserTweets?variables=%7B%22userId%22%3A%221%22%7D';
+  const otherUrl = 'https://x.com/i/api/graphql/Q3/UserTweets?variables=%7B%22userId%22%3A%22999%22%7D';
+  const postsBody = (tsList) => ({
+    data: {
+      user: {
+        result: {
+          timeline_v2: {
+            timeline: {
+              instructions: [{
+                type: 'TimelineAddEntries',
+                entries: tsList.map((at, idx) => ({
+                  entryId: `tweet-${9000 + idx}`,
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: String(9000 + idx),
+                          core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                          legacy: {
+                            id_str: String(9000 + idx),
+                            user_id_str: '1',
+                            created_at: new Date(at).toUTCString(),
+                            full_text: '主帖',
+                          },
+                        },
+                      },
+                    },
+                  },
+                })),
+              }],
+            },
+          },
+        },
+      },
+    },
+  });
+
+  // 关闭排期开关时跳过
+  await send({ type: 'setSettings', account: 'me', patch: { showSchedule: false } });
+  assert.deepEqual(
+    await pageSend({ type: 'xir:posts:tap', url: myUrl, status: 200, text: JSON.stringify(postsBody([tNew])) }),
+    { skipped: 'schedule_disabled' },
+  );
+
+  // 开启排期开关，浏览他人主页跳过
+  await send({ type: 'setSettings', account: 'me', patch: { showSchedule: true } });
+  assert.deepEqual(
+    await pageSend({ type: 'xir:posts:tap', url: otherUrl, status: 200, text: JSON.stringify(postsBody([tNew])) }),
+    { skipped: 'other_user' },
+  );
+
+  // 本人主页发现更新的主帖时推进 lastPostAt
+  store['lastPostAt:me'] = tOld;
+  const r1 = await pageSend({ type: 'xir:posts:tap', url: myUrl, status: 200, text: JSON.stringify(postsBody([tOld, tNew])) });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.updated, true);
+  assert.equal(store['lastPostAt:me'], Math.floor(tNew / 1000) * 1000);
+
+  // 向下翻到更旧的一页时，只进不退，绝不回滚 lastPostAt
+  const r2 = await pageSend({ type: 'xir:posts:tap', url: myUrl, status: 200, text: JSON.stringify(postsBody([tOld])) });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.updated, false);
+  assert.equal(store['lastPostAt:me'], Math.floor(tNew / 1000) * 1000);
+});

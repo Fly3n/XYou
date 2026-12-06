@@ -204,11 +204,11 @@ const XIRRel = (() => {
   const tweetTexts = new Map(); // 帖子 ID -> { text, isNote }
   const tweetText = (id) => (id ? tweetTexts.get(String(id))?.text || null : null);
   const ops = new Set(); // 这个页面发过的接口请求的名字，只留最近 40 个（诊断用）
-  // notificationsTaps / repliesTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
+  // notificationsTaps / repliesTaps / postsTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
   const api = {
     extract, formatTweetText, relOf, placeOf, rel, tweets, convOwners, tweetTexts, tweetText, ops,
-    notificationsTaps: [], repliesTaps: [],
-    onNotificationsTap: null, onRepliesTap: null,
+    notificationsTaps: [], repliesTaps: [], postsTaps: [],
+    onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
     onChange: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
   };
 
@@ -316,6 +316,7 @@ const XIRRel = (() => {
     ops.clear();
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;
+    api.postsTaps.length = 0;
     pushSession(session && { userId, activation: session.activation });
     for (const fn of listeners) fn(session);
     return session;
@@ -367,6 +368,14 @@ const XIRRel = (() => {
         else {
           api.repliesTaps.push(item);
           if (api.repliesTaps.length > 4) api.repliesTaps.shift();
+        }
+      }
+      if (data.pv && data.tap.length < 8_000_000) {
+        const item = { ...data.pv, text: data.tap };
+        if (api.onPostsTap) api.onPostsTap(item);
+        else {
+          api.postsTaps.push(item);
+          if (api.postsTaps.length > 4) api.postsTaps.shift();
         }
       }
       if (data.top === 'FetchScheduledTweets') {

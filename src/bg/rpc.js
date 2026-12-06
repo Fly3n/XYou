@@ -9,7 +9,7 @@ import {
 import { senderAccount, activePage, pingPages, hasStaleActiveXTab, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
 import { handleInboundTap } from './incremental.js';
 import { handleOutboundTap, handleRepliesTap } from './outbound.js';
-import { handleScheduledTap, handlePostEvent } from './scheduled.js';
+import { handleScheduledTap, handlePostEvent, handlePostsTap } from './scheduled.js';
 
 export async function maybePrune(account) {
   const cur = await kvGet(keys.cursor(account), {});
@@ -162,6 +162,7 @@ export const handlers = {
   'xir:outbound:tap': handleOutboundTap,
   'xir:scheduled:tap': handleScheduledTap,
   'xir:postEvent': handlePostEvent,
+  'xir:posts:tap': handlePostsTap,
   async 'xir:where'(msg, sender) {
     const { ids, convs } = msg;
     const account = await senderAccount(msg, sender);

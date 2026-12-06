@@ -102,6 +102,7 @@
     sendForSession({ type: 'xir:hello', handle: detectHandle() });
     for (const item of XIRRel.notificationsTaps.splice(0)) XIRRel.onNotificationsTap(item);
     for (const item of XIRRel.repliesTaps.splice(0)) XIRRel.onRepliesTap(item);
+    for (const item of XIRRel.postsTaps.splice(0)) XIRRel.onPostsTap(item);
   }
 
   function useSnap(snap) {
@@ -149,6 +150,9 @@
   };
   XIRRel.onRepliesTap = ({ url, status, text }) => {
     if (alive) sendForSession({ type: 'xir:replies:tap', url, status, text });
+  };
+  XIRRel.onPostsTap = ({ url, status, text }) => {
+    if (alive && show.schedule !== false) sendForSession({ type: 'xir:posts:tap', url, status, text });
   };
   XIRRel.onCreateTweetTap = (text) => { if (alive) sendForSession({ type: 'xir:outbound:tap', text }); };
   XIRRel.onScheduledTap = (text) => { if (alive && show.schedule !== false) sendForSession({ type: 'xir:scheduled:tap', text }); };

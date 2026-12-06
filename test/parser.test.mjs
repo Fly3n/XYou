@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ranking, outboundCounts, countsFromMe, badgeSnapshot, DAY_MS } from '../src/rank.js';
-import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../src/x/parser.js';
+import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseMyLatestPost, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../src/x/parser.js';
 import { NOW, ev, rules } from './helpers/fixtures.mjs';
 
 // ---- 旧版提及接口（REST globalObjects）样本 ----
@@ -407,6 +407,57 @@ test('parseCreatedReply：实时旁听 CreateTweet 回复解析（直评/深层/
   assert.deepEqual(parseCreatedReply({ data: {} }, meRef), { ok: false, reason: 'missing_tweet_result' });
   assert.deepEqual(parseCreatedReply(makeCreate({ replyTo: '100', toUid: '2', toHandle: 'Fan', conv: null }), meRef), { ok: false, reason: 'missing_conversation_id' });
   assert.deepEqual(parseCreatedReply(makeCreate({ replyTo: '100', toUid: '2', toHandle: 'Fan', conv: '100', createdAt: 'bad-date' }), meRef), { ok: false, reason: 'missing_created_at' });
+});
+
+test('parseMyLatestPost：提取本人主页最新主帖时间（跳过置顶/转推/回复/他人）', () => {
+  const meRef = { userId: '1', handle: 'Me' };
+  const mkTweet = ({ id, uid = '1', handle = 'Me', at, extra = {} }) => ({
+    entryId: `tweet-${id}`,
+    content: {
+      itemContent: {
+        tweet_results: {
+          result: {
+            __typename: 'Tweet',
+            rest_id: id,
+            core: { user_results: { result: { rest_id: uid, core: { screen_name: handle } } } },
+            legacy: { id_str: id, user_id_str: uid, created_at: new Date(at).toUTCString(), full_text: 'post', ...extra },
+          },
+        },
+      },
+    },
+  });
+  const tOld = Date.parse('2026-12-06T08:00:00Z');
+  const tNew = Date.parse('2026-12-06T12:30:00Z');
+  const tReply = Date.parse('2026-12-06T12:50:00Z');
+  const tRt = Date.parse('2026-12-06T12:55:00Z');
+  const tPinned = Date.parse('2026-12-06T12:59:00Z');
+  const payload = {
+    data: {
+      user: {
+        result: {
+          timeline_v2: {
+            timeline: {
+              instructions: [
+                { type: 'TimelinePinEntry', entries: [mkTweet({ id: '1', at: tPinned })] },
+                {
+                  type: 'TimelineAddEntries',
+                  entries: [
+                    mkTweet({ id: '2', at: tOld }),
+                    mkTweet({ id: '3', at: tNew }),
+                    mkTweet({ id: '4', at: tReply, extra: { in_reply_to_status_id_str: '99' } }),
+                    mkTweet({ id: '5', at: tRt, extra: { retweeted_status_result: { result: { rest_id: '88' } } } }),
+                    mkTweet({ id: '6', uid: '2', handle: 'Other', at: tRt }),
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+  assert.deepEqual(parseMyLatestPost(payload, meRef), { newestTs: tNew, count: 2 });
+  assert.throws(() => parseMyLatestPost({ data: {} }, meRef), ParseError);
 });
 
 test('parseNotificationsTap 与回复栏 URL 解析：All 跳过非帖子通知并留去敏类型，Mentions 维持严格校验', () => {

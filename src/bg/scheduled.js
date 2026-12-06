@@ -2,7 +2,7 @@
 // CreateScheduledTweet / DeleteScheduledTweet 增量维护，并保留最近 24 小时已到点发出的排期作为上一条参考。
 import { kvGet, kvSet, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
-import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, ParseError } from '../x/parser.js';
+import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, parseMyLatestPost, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../x/parser.js';
 import { now, serial } from './runtime.js';
 import { senderAccount } from './accounts.js';
 
@@ -174,4 +174,56 @@ export async function handlePostEvent(msg, sender) {
     resKeys: parsed.diag.resKeys,
   });
   return { ok: true, removed: result.removed, count: result.value.items.length };
+}
+
+/** 旁听本人个人主页「帖子」栏（UserTweets），只进不退校准 lastPostAt（补漏手机端等外部发帖）。 */
+export async function handlePostsTap(msg, sender) {
+  const { url, status, text } = msg;
+  const account = await senderAccount(msg, sender);
+  if (!account || typeof text !== 'string' || text.length > 8_000_000) return {};
+  const me = (await kvGet(keys.accounts, {}))[account];
+  if (!me?.enabled) return {};
+  if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
+  const targetUserId = repliesTapTargetUserId(url);
+  if (targetUserId && me.userId && targetUserId !== me.userId) return { skipped: 'other_user' };
+  if (!targetUserId) return { ok: false, skipped: true };
+  const validStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
+  if (validStatus && (validStatus < 200 || validStatus >= 300)) return { ok: false, skipped: true };
+  let body;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    await record('scheduled_posts_tap_failed', { account, source: 'posts_tap', category: 'invalid_json' });
+    return { ok: false };
+  }
+  let parsed;
+  try {
+    parsed = parseMyLatestPost(body, me);
+  } catch (e) {
+    await record('scheduled_posts_tap_failed', {
+      account,
+      source: 'posts_tap',
+      category: e instanceof ParseError ? 'unexpected_payload' : 'parser_exception',
+      reason: String(e?.message || e).slice(0, 200),
+    });
+    return { ok: false };
+  }
+  const ts = now();
+  const hasCursor = repliesTapHasCursor(url);
+  const updated = await serial(async () => {
+    if (!parsed.newestTs || parsed.newestTs > ts + 60_000) return false;
+    const prev = await kvGet(keys.lastPostAt(account), 0);
+    if (parsed.newestTs <= prev) return false;
+    await kvSet(keys.lastPostAt(account), parsed.newestTs);
+    return true;
+  });
+  await record('scheduled_posts_tap', {
+    account,
+    source: 'posts_tap',
+    hasCursor,
+    count: parsed.count,
+    newestAt: parsed.newestTs,
+    updated,
+  });
+  return { ok: true, count: parsed.count, newestAt: parsed.newestTs, updated };
 }

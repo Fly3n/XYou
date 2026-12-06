@@ -475,6 +475,44 @@ export function parseMyReplies(body, me) {
   return { events, newestId, newestTs, oldestId, oldestTs, bottomCursor };
 }
 
+/**
+ * 解析本人个人主页「帖子」栏（UserTweets）响应，提取最新一条本人原创/引用主帖时间（毫秒）。
+ * 自动跳过置顶（TimelinePinEntry）、纯转推、回复评论与他人帖子，供排期补漏校准 lastPostAt。
+ * @returns {{ newestTs: number|null, count: number }}
+ */
+export function parseMyLatestPost(body, me) {
+  let instructions = null;
+  walk(body?.data, (n) => {
+    if (!instructions && Array.isArray(n.instructions)) instructions = n.instructions;
+  });
+  if (!instructions) {
+    const err = body?.errors?.[0]?.message;
+    throw new ParseError(err ? `X 返回错误：${String(err).slice(0, 200)}` : '返回里找不到主页帖子时间线（instructions）');
+  }
+  let newestTs = null;
+  let count = 0;
+  for (const ins of instructions) {
+    if (ins?.type === 'TimelinePinEntry') continue;
+    for (const entry of ins?.entries || []) {
+      let cursorEntry = false;
+      walk(entry, (n) => { if (n?.cursorType) cursorEntry = true; });
+      if (/^cursor-/.test(entry?.entryId || '') || cursorEntry) continue;
+      const found = [];
+      collectTweets(entry, found, { unavailable: 0 });
+      for (const t of found) {
+        if (!isAuthorOf(me, t.user_id_str, t.screen)) continue;
+        if (t.retweeted_status_result || t.retweeted_status_id_str) continue;
+        if (t.in_reply_to_status_id_str) continue;
+        const ts = tweetTime(t);
+        if (!Number.isFinite(ts) || ts <= 0) continue;
+        count++;
+        if (newestTs === null || ts > newestTs) newestTs = ts;
+      }
+    }
+  }
+  return { newestTs, count };
+}
+
 // ---------- 已排期帖子列表（GraphQL：FetchScheduledTweets） ----------
 // 【待实测】按 X 网页版 FetchScheduledTweets 常见结构解析：data.viewer.scheduled_tweet_list（或 data 下任意 scheduled_tweet_list 数组），
 // 每项含 rest_id / id、scheduling_info.execute_at（秒或毫秒时间戳）、tweet_create_request.status。结构对不上就抛 ParseError。

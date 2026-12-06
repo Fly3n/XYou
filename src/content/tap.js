@@ -4,7 +4,7 @@
 (() => {
   const API = /\/i\/api\/(graphql|2)\//;
   const OP = /\/i\/api\/graphql\/[\w-]+\/(\w+)/;
-  const TAP_URL_OP = /^User\w*Replies|^NotificationsTimeline$/;
+  const TAP_URL_OP = /^User\w*Replies|^UserTweets$|^NotificationsTimeline$/;
   const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet)$/;
   const BOOT_INIT = 'ui:ch:i';
   const BOOT_READY = 'ui:ch:r';
@@ -82,7 +82,8 @@
       emit(msg);
       const notifUrl = op === 'NotificationsTimeline' && upper === 'GET' ? sameOriginUrl : null;
       const repliesUrl = /^User\w*Replies/.test(op) && upper === 'GET' ? sameOriginUrl : null;
-      return { op, upper, notifUrl, repliesUrl, session };
+      const postsUrl = op === 'UserTweets' && upper === 'GET' ? sameOriginUrl : null;
+      return { op, upper, notifUrl, repliesUrl, postsUrl, session };
     } catch {
       return { session };
     }
@@ -97,7 +98,8 @@
       if (typeof text === 'string' && text.length < MAX && text[0] === '{') {
         const ev = meta?.notifUrl ? { url: meta.notifUrl, status } : undefined;
         const rv = meta?.repliesUrl ? { url: meta.repliesUrl, status } : undefined;
-        emit({ s: current, tap: text, ...(meta?.op ? { top: meta.op } : {}), ...(ev ? { ev } : {}), ...(rv ? { rv } : {}) });
+        const pv = meta?.postsUrl ? { url: meta.postsUrl, status } : undefined;
+        emit({ s: current, tap: text, ...(meta?.op ? { top: meta.op } : {}), ...(ev ? { ev } : {}), ...(rv ? { rv } : {}), ...(pv ? { pv } : {}) });
       }
       if (meta.upper === 'POST' && POST_OP.test(meta.op) && status >= 200 && status < 300) {
         emit({
