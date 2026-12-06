@@ -1,7 +1,7 @@
 # XYou — Reply Rank for X
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://chromewebstore.google.com/detail/xyou/gkkigajbfmojjahbldfjihhikdcockba">Chrome Web Store</a>
 </p>
 
 An open-source, local-first Chrome extension (Manifest V3, vanilla JS, zero build step, zero runtime dependencies) with **100% zero active network requests**. XYou helps you see who replies to your X (Twitter) posts most often, renders inline rank and relationship badges right beside usernames, and includes one-click "Copy Original Text" plus an optional posting schedule helper.
@@ -51,12 +51,15 @@ Zero Active Fetch:
 
 ## Installation
 
-### Option 1: Release Package (Recommended)
+### Option 1: Chrome Web Store (Recommended)
+Install directly from **[Chrome Web Store — XYou](https://chromewebstore.google.com/detail/xyou/gkkigajbfmojjahbldfjihhikdcockba)** for automatic updates.
+
+### Option 2: Manual Install from GitHub Releases
 1. Download the latest `XYou-vX.Y.Z.zip` from [GitHub Releases](https://github.com/Fly3n/XYou/releases) and extract it to a **fixed folder**.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Click **Load unpacked** and select the extracted folder.
 
-### Option 2: Build & Verify from Source
+### Option 3: Build & Verify from Source
 ```bash
 npm install
 npm run check          # Static contract checks (incl. zero-active-fetch guard) + unit tests

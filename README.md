@@ -1,7 +1,7 @@
 # XYou — Reply Rank for X
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README.en.md">English</a>
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="https://chromewebstore.google.com/detail/xyou/gkkigajbfmojjahbldfjihhikdcockba">Chrome 应用商店安装</a>
 </p>
 
 开源、纯本地、**100% 零主动网络请求**的 Chrome 浏览器扩展（Manifest V3，原生 JS，零构建、零运行时依赖），帮你直观识别 **「谁最常在你的 X 帖子下回复你」**，在时间线与评论区用户名旁直接标出小药丸与互关关系，并附带推文「复制原文」与可配置发帖排期快捷档期。
@@ -60,12 +60,15 @@
 
 ## 二、安装与打包
 
-### 方式一：直接安装发行包（推荐）
+### 方式一：Chrome 应用商店一键安装（推荐）
+直接前往 **[Chrome 应用商店 — XYou](https://chromewebstore.google.com/detail/xyou/gkkigajbfmojjahbldfjihhikdcockba)** 点击「添加至 Chrome」，后续新版本将自动静默更新。
+
+### 方式二：手动安装 GitHub 发行包
 1. 在 [GitHub Releases](https://github.com/Fly3n/XYou/releases) 下载最新 `XYou-vX.Y.Z.zip` 并解压到**固定目录**（切勿随意移动，否则开发者模式扩展 ID 会变化）。
 2. 打开 `chrome://extensions`，开启右上角 **「开发者模式」**。
 3. 点击 **「加载已解压的扩展程序」**，选择解压目录。
 
-### 方式二：从源码检查与打包
+### 方式三：从源码检查与打包
 ```bash
 npm install
 npm run check          # 静态契约校验（含零主动请求守卫）+ 全部单元测试
