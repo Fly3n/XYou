@@ -1,4 +1,4 @@
-// 解析层：把接口的原始 JSON 变成与 X 无关的结构。X 改返回结构时只改这个文件和 fetcher.js。
+// 解析层：把旁听到的 X 接口原始 JSON 变成与 X 无关的结构。X 改返回结构时只改这个文件。
 // parseMentions：别人对我的回复（提及列表）；parseMyReplies：我在别人帖子下的回复（文件后半）。
 //
 // 提及有两种来源，parseMentions 自己认：

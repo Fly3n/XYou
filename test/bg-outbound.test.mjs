@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getEvents, OUT } from '../src/db.js';
+import { getEvents, putEvents, OUT } from '../src/db.js';
 import { readDiagnostics } from '../src/diagnostics.js';
 import { createBgEnv } from './helpers/bg-env.mjs';
 
@@ -119,6 +119,12 @@ test('长文发帖旁听（CreateNoteTweet）：主帖刷新 lastPostAt，不受
   await send({ type: 'setSettings', account: 'me', patch: { showSchedule: true, tapOutEnabled: false } });
   await pageSend({ type: 'xir:outbound:tap', text: JSON.stringify(notePostBody) });
   assert.ok(Number.isFinite(store['lastPostAt:me']) && store['lastPostAt:me'] > 0, '长文主帖应写入 lastPostAt');
+
+  // 已有更新的 lastPostAt 时，主帖旁听保持只进不退
+  const newerTs = Date.now() + 60_000;
+  store['lastPostAt:me'] = newerTs;
+  await pageSend({ type: 'xir:outbound:tap', text: JSON.stringify(notePostBody) });
+  assert.equal(store['lastPostAt:me'], newerTs, '已有更新的 lastPostAt 时不应倒退');
 
   const noteReplyBody = {
     data: {
@@ -241,4 +247,30 @@ test('本人主页「帖子」栏旁听（UserTweets）：只收本人主页、�
   assert.equal(r2.ok, true);
   assert.equal(r2.updated, false);
   assert.equal(store['lastPostAt:me'], Math.floor(tNew / 1000) * 1000);
+});
+
+test('首次旁听本人回复栏即便 0 条外回，也应将榜单与快照中的「我回」从 — 转为 0', async () => {
+  await send({ type: 'clearData', account: 'me' });
+  const now = Date.now();
+  await putEvents('me', [
+    { id: '9101', actor_id: '20', actor_handle: 'alice', actor_name: 'Alice', actor_avatar: '', created_at: now - 20_000, target_post_id: '700', conversation_id: '700', root_mine: true, text: 'hi 1' },
+    { id: '9102', actor_id: '20', actor_handle: 'alice', actor_name: 'Alice', actor_avatar: '', created_at: now - 10_000, target_post_id: '701', conversation_id: '701', root_mine: true, text: 'hi 2' },
+  ]);
+  await send({ type: 'setSettings', account: 'me', patch: { tapOutEnabled: true } });
+
+  // 未旁听过出站前：榜单 replied 为 null，快照不写 replied
+  const before = await send({ type: 'getBoard', account: 'me' });
+  assert.equal(before.rows[0].replied, null);
+  assert.equal(store['snap:me'].users.alice.replied, undefined);
+
+  // 旁听本人回复栏（0 条回复）：记录 outLastTapAt 并立即刷新快照，replied 变为 0
+  const myUrl = 'https://x.com/i/api/graphql/Q2/UserRepliesTimeline?variables=%7B%22userId%22%3A%221%22%7D';
+  const emptyBody = repliesTimelineBody([]);
+  const tapRes = await pageSend({ type: 'xir:replies:tap', url: myUrl, status: 200, text: JSON.stringify(emptyBody) });
+  assert.equal(tapRes.ok, true);
+  assert.equal(tapRes.added, 0);
+
+  const after = await send({ type: 'getBoard', account: 'me' });
+  assert.equal(after.rows[0].replied, 0);
+  assert.equal(store['snap:me'].users.alice.replied, 0);
 });

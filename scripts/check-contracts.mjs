@@ -3,7 +3,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
 import { keys as dbKeys } from '../src/db.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -325,6 +324,7 @@ function checkZeroActiveFetch() {
   for (const file of jsFiles) {
     const code = readText(file);
     assert.equal(/x-csrf-token|Bearer\s+AAAA|xir:fetch/i.test(code), false, `${file} 禁止携带认证头、Bearer Token 或主动抓取消息`);
+    assert.equal(/\bsetInterval\s*\(/.test(code), false, `${file} 禁止使用 setInterval 轮询`);
     if (file !== 'src/content/tap.js') {
       assert.equal(/\bfetch\s*\(/.test(code), false, `${file} 禁止主动发起 fetch 网络请求`);
     }
@@ -398,5 +398,5 @@ export async function runContracts() {
 
 if (resolve(process.argv[1] || '') === resolve(fileURLToPath(import.meta.url))) {
   const { checkedFiles } = await runContracts();
-  console.log(`契约检查通过（语法校验 ${checkedFiles} 个文件，版本/权限/隔离/消息/键名/零主动请求全对齐）`);
+  console.log(`契约检查通过（语法校验 ${checkedFiles} 个文件，版本/权限/隔离/消息/键名/零主动请求/零轮询全对齐）`);
 }

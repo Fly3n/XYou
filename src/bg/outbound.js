@@ -2,7 +2,7 @@
 import { putEvents, kvGet, kvSet, keys, getSettings, OUT } from '../db.js';
 import { record } from '../diagnostics.js';
 import { parseCreatedReply, parseMyReplies, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../x/parser.js';
-import { now, updateCursor, refreshSnapshot } from './runtime.js';
+import { now, serial, updateCursor, refreshSnapshot } from './runtime.js';
 import { senderAccount } from './accounts.js';
 
 /** 旁听浏览器发回复响应，实时写入 OUT。 */
@@ -31,9 +31,14 @@ export async function handleOutboundTap(msg, sender) {
     let updatedLastPostAt = false;
     let lastPostAt = null;
     if (parsed.reason === 'not_reply' && showSchedule) {
-      lastPostAt = now();
-      await kvSet(keys.lastPostAt(account), lastPostAt);
-      updatedLastPostAt = true;
+      const ts = now();
+      updatedLastPostAt = await serial(async () => {
+        const prev = await kvGet(keys.lastPostAt(account), 0);
+        if (ts < prev) return false;
+        await kvSet(keys.lastPostAt(account), ts);
+        return true;
+      });
+      if (updatedLastPostAt) lastPostAt = ts;
     }
     await record('outbound_post_tap', {
       account,
@@ -56,9 +61,11 @@ export async function handleOutboundTap(msg, sender) {
     await record('save_failed', { account, mode: 'outbound_tap', source: 'create_tweet', postId: parsed.event.id });
     return { ok: false };
   }
-  await updateCursor(account, (cur) => {
+  const firstOutTap = await updateCursor(account, (cur) => {
+    const first = !cur.outLastTapAt;
     cur.outLastTapAt = now();
     cur.outLastTapCounts = { read: 1, added, source: 'create_tweet' };
+    return first;
   });
   await record('outbound_tap', {
     account,
@@ -67,7 +74,7 @@ export async function handleOutboundTap(msg, sender) {
     direct: parsed.event.reply_to_id === parsed.event.conversation_id,
     added,
   });
-  if (added > 0) await refreshSnapshot(account).catch(() => {});
+  if (added > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
   return { ok: true, added };
 }
 
@@ -130,9 +137,11 @@ export async function handleRepliesTap(msg, sender) {
   }
   const ownCount = parsed.events.filter((e) => e.own).length;
   const directCount = parsed.events.filter((e) => !e.own && e.reply_to_id === e.conversation_id).length;
-  await updateCursor(account, (cur) => {
+  const firstOutTap = await updateCursor(account, (cur) => {
+    const first = !cur.outLastTapAt;
     cur.outLastTapAt = now();
     cur.outLastTapCounts = { read: parsed.events.length, added, source: 'replies_timeline' };
+    return first;
   });
   await record('outbound_replies_tap', {
     account, source: 'replies_tap', tabId, hasCursor,
@@ -145,6 +154,6 @@ export async function handleRepliesTap(msg, sender) {
     oldestAt: parsed.oldestTs,
     more: !!parsed.bottomCursor,
   });
-  if (added > 0) await refreshSnapshot(account).catch(() => {});
+  if (added > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
   return { ok: true, added, parsed: parsed.events.length };
 }

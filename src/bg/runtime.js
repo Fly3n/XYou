@@ -49,15 +49,15 @@ export const board = async (account) => {
   const settings = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
   const out = await getEvents(account, OUT);
-  const hasOutData = out.some((o) => !o.own) || !!cur.out?.lastAt;
+  const hasOutData = out.some((o) => !o.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
   return ranking(await getEvents(account), settings, now(), out, hasOutData);
 };
 
 export async function refreshSnapshot(account) {
   const rules = await getSettings(account);
-  const o = (await kvGet(keys.cursor(account), {})).out;
+  const cur = await kvGet(keys.cursor(account), {});
   const out = await getEvents(account, OUT);
-  const hasOutData = out.some((item) => !item.own) || !!o?.lastAt;
+  const hasOutData = out.some((item) => !item.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
   const snap = {
     windowDays: rules.windowDays,
     show: { rank: rules.showRank, out: rules.showRank, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },

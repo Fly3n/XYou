@@ -460,6 +460,7 @@
     enabled = false;
     scheduleConfig = null;
     state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
+    syncObserver();
     if (!account || !alive()) return;
     const snapKey = `snap:${account}`;
     const stored = await Promise.resolve().then(() => chrome.storage.local.get(snapKey)).catch(() => ({}));

@@ -2,6 +2,8 @@
 // 运行：npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import '../src/content/schedule.js';
 
 test('排期档位：07:00–24:00 半小时一档，过去与过近的档跳过，刚发帖后自动顺延', () => {
@@ -185,4 +187,71 @@ test('排期可配置窗口与档位间隔：自定义起止小时与 15/60 分�
     config: { startHour: 9, endHour: 12, stepMin: 15 },
   });
   assert.ok(picked15 - at(10, 0) >= 12 * 60_000, '15 分钟档选出的时间满足 12 分钟防撞间距');
+});
+
+test('排期界面观察器生命周期：关闭或切出账号时必须 disconnect，零空转 MutationObserver', async () => {
+  const code = readFileSync(new URL('../src/content/schedule-ui.js', import.meta.url), 'utf8');
+  let observing = false;
+  let disconnectCount = 0;
+  let onSessionCb = null;
+  let currentSession = { account: 'uid-1', userId: '1', activation: 1 };
+
+  class FakeMutationObserver {
+    observe() { observing = true; }
+    disconnect() {
+      observing = false;
+      disconnectCount++;
+    }
+  }
+
+  const ctx = {
+    XIRSchedule: globalThis.XIRSchedule,
+    XIRRel: {
+      session: () => currentSession,
+      onSession: (fn) => { onSessionCb = fn; },
+    },
+    MutationObserver: FakeMutationObserver,
+    HTMLSelectElement: { prototype: {} },
+    document: {
+      body: {},
+      visibilityState: 'visible',
+      querySelectorAll: () => [],
+      contains: () => false,
+    },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: {
+          get: async (keys) => {
+            if (keys === 'snap:uid-1') return { 'snap:uid-1': { show: { schedule: true }, scheduleConfig: null } };
+            return {};
+          },
+        },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    requestAnimationFrame: (fn) => fn(),
+    performance: { now: () => Date.now() },
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    JSON,
+    Promise,
+    setTimeout,
+    clearTimeout,
+  };
+  ctx.globalThis = ctx;
+  runInNewContext(code, ctx);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(observing, true, '启用账号且开启排期时应挂载 dialogObserver');
+
+  // 切出/停用账号后必须立即 disconnect
+  const beforeDisconnect = disconnectCount;
+  currentSession = null;
+  await onSessionCb(null);
+  assert.equal(observing, false, '停用或切出账号后 dialogObserver 必须停止观察');
+  assert.ok(disconnectCount > beforeDisconnect, '应显式调用 dialogObserver.disconnect()');
 });

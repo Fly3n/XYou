@@ -418,7 +418,7 @@ async function renderBoardPage(s, rules, { handle }) {
   }
   const { rows, allRows, people, replies } = b;
   const out = s.cursor.out;
-  const outHasData = s.db.out.count > 0 || !!out?.lastAt;
+  const outHasData = s.db.out.count > 0 || !!s.cursor.outLastTapAt || !!out?.lastAt;
   Object.assign(view, { rows, allRows: allRows || rows, people, replies, rules, eventCount: s.db.in.count, outCountable: outHasData, handle });
 
   $('onboardCard').hidden = view.onboardDismissed || s.db.in.count > 0;

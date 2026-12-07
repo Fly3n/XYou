@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 生成干净的开源/商店发行 zip 包：自动排除测试/文档/开发工具，并剥离维护期 127.0.0.1 权限与本机数据桥实现。
+// 生成干净的开源/商店发行 zip 包：仅收录运行时必需文件，排除测试/文档/开发工具，并校验零 127.0.0.1 残留。
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -58,7 +58,7 @@ try {
   const zipPath = path.join(DIST, `XYou-v${version}.zip`);
   rmSync(zipPath, { force: true });
   execFileSync('zip', ['-r', '-X', '-q', zipPath, '.'], { cwd: stage, stdio: 'inherit' });
-  console.log(`发行包已生成（已剥离 127.0.0.1 与本机桥）: ${path.relative(ROOT, zipPath)}`);
+  console.log(`发行包已生成: ${path.relative(ROOT, zipPath)}`);
 } finally {
   rmSync(stage, { recursive: true, force: true });
 }
