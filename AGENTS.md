@@ -13,7 +13,7 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 |---|---|---|
 | [`docs/product.md`](docs/product.md) | 需求层、规则层、细节层与待实测表（唯一产品事实源） | 改产品行为或核对口径 |
 | [`docs/architecture.md`](docs/architecture.md) | 数据流、全量文件职责、隔离红线、插件共存与页面/弹窗实现约定 | 定位文件或改架构/DOM |
-| [`docs/storage-and-state.md`](docs/storage-and-state.md) | IndexedDB / `chrome.storage.local` 键表、`cursor.out` 与回填状态机、`PACE` 风控节奏 | 改存储、状态机或节奏 |
+| [`docs/storage-and-state.md`](docs/storage-and-state.md) | IndexedDB / `chrome.storage.local` 键表、纯旁听写入与 90 天清理机制 | 改存储、旁听写入或清理 |
 | [`docs/x-endpoints.md`](docs/x-endpoints.md) | X 内部接口实测状态、额度、延迟实测与待实测清单 | 排查接口/解析变更 |
 | [`docs/dev-tools.md`](docs/dev-tools.md) | 本机数据桥、Chrome 数据目录、快照页、弹窗本地预览、排查与测试清单 | 调试、看本机数据或跑工具 |
 | [`README.md`](README.md) | 安装与面向用户的完整使用说明 | 改用户可见用法 |
@@ -24,9 +24,9 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 - `src/background.js` + `src/bg/`：Service Worker 入口与 6 个无环 ESM 领域模块（`runtime` / `accounts` / `incremental` / `outbound` / `scheduled` / `rpc`）；Chrome 事件监听仅在 `src/background.js` 注册。
 - `src/x/`：`parser.js`（解析旁听到的 X 响应结构，零主动请求）。
 - `src/content/`：`tap.js`、`rel.js`（仅作旁听路由与内存解析的例外，不发请求不落候选数据）、`content.js`、`schedule.js`、`schedule-ui.js`、`share-copy.js`、`badge.css`（X 页面 DOM 选择器只允许在 `content.js`、`schedule-ui.js`、`share-copy.js`）。新的页面增强功能优先做成独立内容脚本，不往 `content.js` 里堆。
-- `src/rank.js`、`src/db.js`、`src/diagnostics.js`：纯统计口径与规则合法化、存储封装、48 小时精简诊断日志。
+- `src/rank.js`、`src/db.js`、`src/diagnostics.js`：纯统计口径与规则合法化、存储封装、72 小时按需调试日志（默认关闭、零写入）。
 - `src/ui/`：`popup.html` / `popup.js` / `popup-helpers.js` / `popup.css`。
-- `test/`：按被测模块命名（`rank` / `parser` / `rel` / `schedule` / `fetcher` / `bg-*` / `popup-*` / `share-copy` 等），共用样本在 `test/helpers/fixtures.mjs`，后台测试环境在 `test/helpers/bg-env.mjs`；改哪个模块就在同名测试文件补用例。
+- `test/`：按被测模块命名（`rank` / `parser` / `rel` / `schedule` / `bg-*` / `popup-*` / `share-copy` 等），共用样本在 `test/helpers/fixtures.mjs`，后台测试环境在 `test/helpers/bg-env.mjs`；改哪个模块就在同名测试文件补用例。
 - `scripts/`：`check-contracts.mjs`、`release-check.mjs`、`pack.mjs`、`demo-data.mjs`、`popup-preview.mjs`、`render-store-assets.mjs`。
 
 ## 工程命令
@@ -40,7 +40,7 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 ## 变更纪律
 
 - **先改 [`docs/product.md`](docs/product.md)，再改代码**；调度、界面或补漏策略的改动，不能顺手重写已经验证过的抓取、解析、入库接口和去重逻辑。确实要动核心接口时，先说明证据、影响和回退方式。
-- 每次改动都要保住同一帖子 ID 只算一次、空值不覆盖已知事实、任务中断可续读这三条底线，并保持模块隔离边界与后台 ESM 无环依赖。
+- 每次改动都要保住同一帖子 ID 只算一次、空值不覆盖已知事实、100% 零主动网络请求这三条底线，并保持模块隔离边界与后台 ESM 无环依赖。
 - **克制发版、按波次发 Release**：日常小修、开发/调试向改动或对普通用户无明显体验影响的变化，直接提交推送即可，不升版本、不打标签、不发 Release；攒够一波对用户有实质体验提升的改动，或准备同步上架 Chrome 商店时，再统一升版本、写 [`CHANGELOG.md`](CHANGELOG.md)、打标签并发布一次 GitHub Release。纯文档、测试和重构不升版本。
 - 可独立验收、可独立回退的功能分开提交。已经推送的历史不改写，不用 `force-push`。
 
@@ -48,9 +48,9 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 
 - 版本号按 `主.次.修`：加功能或改用户看得到的行为升「次」，只修问题升「修」；`1.0` 之前不升「主」。
 - 版本号写在两处，必须一致：`manifest.json` 的 `version`（弹窗标题旁显示）与 `package.json` 的 `version`，且与 [`CHANGELOG.md`](CHANGELOG.md) 顶部最新版本标题一致。
-- **发版时机由 AI 自主把控**（负责人 2026-12-07 调整）：不要每个小点都发 Release。仅在攒够一波用户能明显感知的改进、修复严重 bug 或准备同步提交 Chrome Web Store 时，才升版本号、在 [`CHANGELOG.md`](CHANGELOG.md) 顶部汇总新增一节（日期 + 用户看得懂的改动），提交后打标签 `vX.Y.Z` 并推送，随后执行 `npm run release:check && npm run pack` 并通过 `gh release create vX.Y.Z dist/XYou-vX.Y.Z.zip` 发布 GitHub Release。
-- **双语文档与展示图同步**：涉及用户可见功能或界面明显变更时，同步更新 [`README.md`](README.md) 与 [`README.en.md`](README.en.md)；界面布局有较大变化时同步刷新脱敏展示图（`docs/assets/` 与 `dist/store-assets/`）。
-- **Git 由接手的 AI 自己管**（负责人 2026-11-19 定）：改完、通过 `npm run check` 就直接提交到 `main`，该打标签的打标签、该发 Release 的发 Release，然后推送，不用先问负责人。提交信息用中文写清楚改了什么；代码改动和纯文档改动分开提交。检查不通过的不提交，先修好或向负责人说明。
+- **发版与资源刷新由 AI 自主把控**（负责人 2026-12-07 调整）：版本号定夺、展示图/README 截图刷新和 Release 节奏均由 AI 自主决策，不要每个小点都问或都发。仅在攒够一波用户能明显感知的改进、修复严重 bug 或准备同步提交 Chrome Web Store 时，才升版本号、更新 [`CHANGELOG.md`](CHANGELOG.md)、打标签并发布 GitHub Release；展示图只在界面有较大变化时刷新。
+- **双语文档同步**：涉及用户可见功能或界面明显变更时，同步更新 [`README.md`](README.md) 与 [`README.en.md`](README.en.md)。
+- **分支封存与 Git 流程**（负责人 2026-12-07 调整）：**`main` 分支封存为稳定发布分支，后续开发不在 `main` 上直接提交**；新需求与修复均在其他分支（如 `dev` / `feat/*` / `fix/*`）开发，通过 `npm run check` 并在本机验证通过后，再合入 `main` 并按需走 Release / 上架流程。代码改动和纯文档改动分开提交；检查不通过的不提交。
 - **每个可独立验收、可独立回退的功能必须单独提交**（负责人 2026-11-21 纠正）：不要把互不依赖的变化混进同一个提交；提交前检查暂存区只含这一件事。后续否定某个功能时优先 `git revert` 对应提交，不擅自 `force-push` 改写历史。
 - 仓库是公开的：提交和文档里不出现账号、令牌、真实数据截图。许可证 MIT。GitHub 仓库名与对外名称统一为 `XYou`（内部 IndexedDB 库名 `xir` 保持不变以兼容已有数据）。图标在 `icons/`（16 / 32 / 48 / 128）。
 

@@ -35,7 +35,7 @@ Zero Active Fetch:
   X's own page responses ─▶ tap.js (MAIN) ─private random channel─▶ rel.js ─▶ content.js ─▶ Service Worker ─▶ IndexedDB
 ```
 - Never calls `fetch` or `XMLHttpRequest` on its own, never touches `x-csrf-token` or Bearer tokens, and runs **zero `setInterval` polling loops** across `src/`.
-- Passively records replies as you naturally browse your X **Notifications / Mentions** page, post replies, or scroll your own **Replies** tab.
+- Passively records replies as you naturally browse your X **Notifications / Mentions** page, post replies (both standard `CreateTweet` and long `CreateNoteTweet`), or scroll your own **Replies** tab; when Schedule Helper is enabled, also calibrates your latest main post time from `UserTweets` on your own profile.
 
 ### 3. Inline Badges & Lightweight Helpers (Zero Extra Requests)
 - **Rank Pill (`Rank · Inbound · Outbound`)**: 8 customizable count-based color tiers adapting to X's light / dim / dark themes.
@@ -71,7 +71,7 @@ npm run popup:preview  # Local mock preview at 127.0.0.1:17322
 ---
 
 ## Minimal Permissions
-- `storage`: Local reply records, preferences, and compact 48h local diagnostics.
+- `storage`: Local reply records, preferences, and optional 72-hour local debug logs (off by default, zero writes unless enabled in Settings).
 - `alarms`: Single 12-hour local maintenance alarm (prunes records older than 90 days and refreshes local snapshots; zero network requests).
 - `https://x.com/*`, `https://twitter.com/*`: Renders inline badges/helpers and passively observes responses already loaded by X.
 
