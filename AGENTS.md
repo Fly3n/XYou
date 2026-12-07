@@ -41,14 +41,14 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 
 - **先改 [`docs/product.md`](docs/product.md)，再改代码**；调度、界面或补漏策略的改动，不能顺手重写已经验证过的抓取、解析、入库接口和去重逻辑。确实要动核心接口时，先说明证据、影响和回退方式。
 - 每次改动都要保住同一帖子 ID 只算一次、空值不覆盖已知事实、任务中断可续读这三条底线，并保持模块隔离边界与后台 ESM 无环依赖。
-- 用户能感知的行为变化必须升版本、写 [`CHANGELOG.md`](CHANGELOG.md)、打标签并推送；纯文档、测试和重构不升版本。
+- **克制发版、按波次发 Release**：日常小修、开发/调试向改动或对普通用户无明显体验影响的变化，直接提交推送即可，不升版本、不打标签、不发 Release；攒够一波对用户有实质体验提升的改动，或准备同步上架 Chrome 商店时，再统一升版本、写 [`CHANGELOG.md`](CHANGELOG.md)、打标签并发布一次 GitHub Release。纯文档、测试和重构不升版本。
 - 可独立验收、可独立回退的功能分开提交。已经推送的历史不改写，不用 `force-push`。
 
 ## 版本与发布
 
 - 版本号按 `主.次.修`：加功能或改用户看得到的行为升「次」，只修问题升「修」；`1.0` 之前不升「主」。
 - 版本号写在两处，必须一致：`manifest.json` 的 `version`（弹窗标题旁显示）与 `package.json` 的 `version`，且与 [`CHANGELOG.md`](CHANGELOG.md) 顶部最新版本标题一致。
-- 每次改了用户能感知的东西：升版本号，在 [`CHANGELOG.md`](CHANGELOG.md) 顶部加一节（日期 + 用户看得懂的改动，不写实现细节），提交后打标签 `vX.Y.Z` 并推送；随后执行 `npm run release:check && npm run pack` 并通过 `gh release create vX.Y.Z dist/XYou-vX.Y.Z.zip` 同步发布 GitHub Release。
+- **发版时机由 AI 自主把控**（负责人 2026-12-07 调整）：不要每个小点都发 Release。仅在攒够一波用户能明显感知的改进、修复严重 bug 或准备同步提交 Chrome Web Store 时，才升版本号、在 [`CHANGELOG.md`](CHANGELOG.md) 顶部汇总新增一节（日期 + 用户看得懂的改动），提交后打标签 `vX.Y.Z` 并推送，随后执行 `npm run release:check && npm run pack` 并通过 `gh release create vX.Y.Z dist/XYou-vX.Y.Z.zip` 发布 GitHub Release。
 - **双语文档与展示图同步**：涉及用户可见功能或界面明显变更时，同步更新 [`README.md`](README.md) 与 [`README.en.md`](README.en.md)；界面布局有较大变化时同步刷新脱敏展示图（`docs/assets/` 与 `dist/store-assets/`）。
 - **Git 由接手的 AI 自己管**（负责人 2026-11-19 定）：改完、通过 `npm run check` 就直接提交到 `main`，该打标签的打标签、该发 Release 的发 Release，然后推送，不用先问负责人。提交信息用中文写清楚改了什么；代码改动和纯文档改动分开提交。检查不通过的不提交，先修好或向负责人说明。
 - **每个可独立验收、可独立回退的功能必须单独提交**（负责人 2026-11-21 纠正）：不要把互不依赖的变化混进同一个提交；提交前检查暂存区只含这一件事。后续否定某个功能时优先 `git revert` 对应提交，不擅自 `force-push` 改写历史。
