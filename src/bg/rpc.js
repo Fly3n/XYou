@@ -1,7 +1,7 @@
 // 后台数据清理、备份恢复与消息路由表（内容脚本 xir:* 与弹窗 RPC，零主动网络请求）。
 import { getEvents, putEvents, clearEvents, pruneEvents, kvGet, kvSet, kvRemove, keys, getSettings, DEFAULT_SETTINGS, OUT } from '../db.js';
 import { replyPlaces, repliesOf, cleanRules, DAY_MS, WINDOWS, KEEP_DAYS } from '../rank.js';
-import { clearDiagnostics } from '../diagnostics.js';
+import { readDiagnostics, clearDiagnostics, DEBUG_LOG_HOURS } from '../diagnostics.js';
 import {
   now, accountForUser, tryAcquireBusy, releaseBusy,
   serial, updateCursor, board, refreshSnapshot,
@@ -139,6 +139,43 @@ export async function importBackup(account, backup) {
   }
 }
 
+export async function exportDebugLogs(account) {
+  const accounts = await kvGet(keys.accounts, {});
+  const acc = accounts[account];
+  if (!acc) return { error: '未找到该账号，无法导出日志。' };
+  const [settings, cursor, lastPostAt, scheduled, logs] = await Promise.all([
+    getSettings(account),
+    kvGet(keys.cursor(account), {}),
+    kvGet(keys.lastPostAt(account), null),
+    kvGet(keys.scheduled(account), null),
+    readDiagnostics(account),
+  ]);
+  const exportedAt = now();
+  return {
+    format: 'xyou-debug-logs',
+    version: 1,
+    exportedAt,
+    exportedAtISO: new Date(exportedAt).toISOString(),
+    extensionVersion: chrome.runtime.getManifest?.().version ?? null,
+    retentionHours: DEBUG_LOG_HOURS,
+    account: { id: account, userId: acc.userId || '', handle: acc.handle || '' },
+    settings,
+    cursor,
+    lastPostAt,
+    scheduledSummary: scheduled
+      ? {
+        syncedAt: scheduled.syncedAt ?? null,
+        itemsCount: Array.isArray(scheduled.items) ? scheduled.items.length : 0,
+        recentSentCount: Array.isArray(scheduled.recentSent) ? scheduled.recentSent.length : 0,
+        itemTimes: Array.isArray(scheduled.items) ? scheduled.items.map((x) => x.executeAt) : [],
+        recentSentTimes: Array.isArray(scheduled.recentSent) ? scheduled.recentSent.map((x) => x.executeAt) : [],
+      }
+      : null,
+    count: logs.length,
+    logs,
+  };
+}
+
 export const handlers = {
   // 内容脚本
   async 'xir:hello'(msg, sender) {
@@ -206,6 +243,11 @@ export const handlers = {
   },
   exportBackup: ({ account }) => exportBackup(account),
   importBackup: ({ account, backup }) => importBackup(account, backup),
+  exportDebugLogs: ({ account }) => exportDebugLogs(account),
+  async clearDebugLogs({ account }) {
+    await clearDiagnostics(account);
+    return { ok: true };
+  },
   getReplies: async ({ account, actorId }) => repliesOf(await getEvents(account), actorId, await getSettings(account), now(), 50, await getEvents(account, OUT)),
   async setSettings({ account, patch }) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: '无效的设置参数。' };

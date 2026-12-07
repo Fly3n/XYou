@@ -101,6 +101,23 @@ window.chrome = {
           }
           return { ok: true, inTotal: b.inbound.length, inAdded: 0, outTotal: b.out.length, outAdded: 0, settingsRestored: !!b.settings };
         }
+        case 'exportDebugLogs':
+          return {
+            format: 'xyou-debug-logs',
+            version: 1,
+            exportedAt: Date.now(),
+            exportedAtISO: new Date().toISOString(),
+            retentionHours: 72,
+            account: { id: account, userId: DEMO.userId, handle: DEMO.handle },
+            settings,
+            cursor: cur,
+            lastPostAt: null,
+            scheduledSummary: null,
+            count: 0,
+            logs: [],
+          };
+        case 'clearDebugLogs':
+          return { ok: true };
         case 'setSettings': {
           if ('windowDays' in msg.patch && !WINDOWS.includes(msg.patch.windowDays)) return { error: '无效的榜单范围' };
           const merged = { ...settings, ...msg.patch };

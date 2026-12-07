@@ -255,6 +255,20 @@
         </div>
 
         <div class="adv-block">
+          <h3>调试日志</h3>
+          <label class="switch-row">
+            <span class="switch-text">记录调试日志（保留 72 小时）</span>
+            <input type="checkbox" class="switch" id="debugLog">
+          </label>
+          <p class="hint">默认关闭，不影响正常功能。开启后记录 72 小时内的旁听、解析、主帖时间与排期事件，供排查问题。</p>
+          <div class="row action-row">
+            <button id="debugLogExport">导出日志</button>
+            <button id="debugLogClear">清空日志</button>
+          </div>
+          <p class="hint" id="debugLogStatus" role="status"></p>
+        </div>
+
+        <div class="adv-block">
           <h3>本机存储与清空数据</h3>
           <p class="hint" id="storage"></p>
           <p class="hint">清空会删掉该账号在本机的两份回复数据、读取进度和诊断日志，不可恢复；账号绑定和设置保留。</p>

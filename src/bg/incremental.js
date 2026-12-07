@@ -11,7 +11,10 @@ export async function handleInboundTap(msg, sender) {
   const { url, status, text } = msg;
   if (!account || typeof text !== 'string' || text.length > 8_000_000) return {};
   const settings = await getSettings(account);
-  if (!settings.tapInEnabled) return { skipped: 'tap_disabled' };
+  if (!settings.tapInEnabled) {
+    await record('inbound_tap_skipped', { account, source: 'notifications_tap', tabId: sender?.tab?.id ?? null, reason: 'tap_disabled' });
+    return { skipped: 'tap_disabled' };
+  }
   const tabId = sender?.tab?.id ?? null;
   const validStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
   const { timeline, hasCursor } = notificationsTapMeta(url);

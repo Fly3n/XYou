@@ -1,14 +1,16 @@
 const PREFIX = 'diagnostics:';
 const HOUR = 3_600_000;
-const KEEP = 48 * HOUR; // 保留最近 48 小时，防止撑爆 chrome.storage.local 10 MB 配额
-const MAX_PER_HOUR = 80;
-const MAX_TOTAL = 400;
-const MAX_ARRAY_LEN = 32;
+export const DEBUG_LOG_HOURS = 72;
+const KEEP = DEBUG_LOG_HOURS * HOUR; // 保留最近 72 小时，防止撑爆 chrome.storage.local 10 MB 配额
+const MAX_PER_HOUR = 200;
+const MAX_TOTAL = 2000;
+const MAX_ARRAY_LEN = 48;
+const MAX_STR_LEN = 600;
 let writes = Promise.resolve();
 
 function compactValue(val, depth = 0) {
   if (val === null || val === undefined || typeof val !== 'object') {
-    return typeof val === 'string' && val.length > 300 ? val.slice(0, 300) : val;
+    return typeof val === 'string' && val.length > MAX_STR_LEN ? val.slice(0, MAX_STR_LEN) : val;
   }
   if (depth >= 4) return '[depth]';
   if (Array.isArray(val)) {
@@ -22,17 +24,36 @@ function compactValue(val, depth = 0) {
   return out;
 }
 
-// 调用方只传诊断字段。日志失败不影响数据读取。
+async function isDebugLogEnabled(account) {
+  if (account) {
+    const key = `settings:${account}`;
+    const stored = await chrome.storage.local.get(key);
+    return stored?.[key]?.debugLog === true;
+  }
+  const stored = await chrome.storage.local.get('accounts');
+  const accounts = stored?.accounts;
+  if (!accounts || typeof accounts !== 'object') return false;
+  const enabledKeys = Object.entries(accounts)
+    .filter(([, acc]) => acc?.enabled)
+    .map(([id]) => `settings:${id}`);
+  if (!enabledKeys.length) return false;
+  const settingsMap = await chrome.storage.local.get(enabledKeys);
+  return enabledKeys.some((k) => settingsMap?.[k]?.debugLog === true);
+}
+
+// 调用方只传诊断字段。未开启 debugLog 时彻底零写入；日志失败不影响业务主流程。
 export function record(event, fields) {
   const at = Date.now();
   const key = PREFIX + Math.floor(at / HOUR);
-  const entry = compactValue({
-    at,
-    event,
-    version: chrome.runtime.getManifest?.().version ?? null,
-    ...fields,
-  });
+  const account = fields?.account;
   writes = writes.then(async () => {
+    if (!(await isDebugLogEnabled(account))) return;
+    const entry = compactValue({
+      at,
+      event,
+      version: chrome.runtime.getManifest?.().version ?? null,
+      ...fields,
+    });
     const stored = await chrome.storage.local.get(key);
     const prev = Array.isArray(stored[key]) ? stored[key] : [];
     const next = [...prev, entry].slice(-MAX_PER_HOUR);
@@ -41,7 +62,7 @@ export function record(event, fields) {
   return writes;
 }
 
-export async function readDiagnostics() {
+export async function readDiagnostics(account = null) {
   await writes;
   const cutoff = Date.now() - KEEP;
   const all = await chrome.storage.local.get(null);
@@ -69,10 +90,11 @@ export async function readDiagnostics() {
     rows.push(...valid);
   }
   if (expired.length) await chrome.storage.local.remove(expired);
-  return rows.sort((a, b) => b.at - a.at).slice(0, MAX_TOTAL);
+  const sorted = rows.sort((a, b) => b.at - a.at).slice(0, MAX_TOTAL);
+  return account ? sorted.filter((row) => row?.account === account) : sorted;
 }
 
-/** 清空指定账号的诊断日志（用于清空账号数据时一并清理）。 */
+/** 清空指定账号的诊断日志（用于清空账号数据或手动清空日志）。 */
 export async function clearDiagnostics(account) {
   await writes;
   if (!account) return;

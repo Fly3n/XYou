@@ -35,6 +35,7 @@ export const DEFAULT_RULES = {
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
   scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
   scheduleStepMin: 30, // 排期每档间隔（分钟，默认 30）
+  debugLog: false, // 调试日志开关（默认关闭；开启后保留 72 小时全链路日志）
 };
 
 const clampInt = (v, [lo, hi], fallback) => {
@@ -65,6 +66,7 @@ export function cleanRules(raw = {}) {
     showPlace: raw.showPlace !== false,
     showShareCopy: raw.showShareCopy !== false,
     showSchedule: raw.showSchedule === true,
+    debugLog: raw.debugLog === true,
     ...cleanScheduleConfig(raw),
   };
 }

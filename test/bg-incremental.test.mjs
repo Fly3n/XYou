@@ -67,8 +67,8 @@ test('通知页与提及页零请求旁听收集：开关控制、All 过滤非�
   assert.deepEqual(await pageSend({ type: 'xir:inbound:tap', url: allUrl, status: 200, text: JSON.stringify(allBody) }), { skipped: 'tap_disabled' });
   assert.equal((await getEvents('me')).length, 0);
 
-  // 开启 tapInEnabled：All 页跳过点赞通知、收录直接回复并更新 inLastTapAt 与快照
-  await send({ type: 'setSettings', account: 'me', patch: { tapInEnabled: true } });
+  // 开启 tapInEnabled 与 debugLog：All 页跳过点赞通知、收录直接回复并更新 inLastTapAt、快照与调试日志
+  await send({ type: 'setSettings', account: 'me', patch: { tapInEnabled: true, debugLog: true } });
   const r1 = await pageSend({ type: 'xir:inbound:tap', url: allUrl, status: 200, text: JSON.stringify(allBody) });
   assert.equal(r1.ok, true);
   assert.equal(r1.added, 1);

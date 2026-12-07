@@ -26,7 +26,11 @@ test('弹窗纯旁听精简布局：无主动补读/诊断面板/固定入口，
   assert.match(html, /id="backupExport"/);
   assert.match(html, /id="backupImport"/);
   assert.match(html, /id="backupFile"/);
+  assert.match(html, /id="debugLog"/);
+  assert.match(html, /id="debugLogExport"/);
+  assert.match(html, /id="debugLogClear"/);
   assert.ok(html.indexOf('id="exportBackupCard"') < html.indexOf('id="advanced"'), '导出与备份卡片应在高级折叠区之前');
+  assert.ok(html.indexOf('id="advanced"') < html.indexOf('id="debugLog"'), '调试日志开关应收纳在高级折叠区内');
   assert.doesNotMatch(popup, /pinned|openPinned|manualFetchIn|manualFetchOut|startBackfill|syncOutNow/);
   assert.doesNotMatch(popup, /diagnoseMentions|getDiagnostics/);
 

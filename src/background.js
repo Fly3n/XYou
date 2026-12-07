@@ -31,7 +31,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const h = msg && handlers[msg.type];
   if (!h) return false;
-  const logged = ['clearData', 'importBackup'].includes(msg.type);
+  const logged = ['clearData', 'importBackup', 'exportBackup', 'setSettings', 'setAccountEnabled', 'xir:dom'].includes(msg.type);
   Promise.resolve().then(async () => {
     await migrateAccounts();
     if (msg.type.startsWith('xir:')) return h(msg, _sender);
@@ -44,7 +44,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (needsAccount && (!msg.account || !await enabledAccount(msg.account))) return { error: '此账号尚未开启插件。' };
     return h(msg, _sender);
   }).then(async (result) => {
-    if (logged) await record(msg.type, { account: msg.account, outcome: result?.error ? 'rejected' : 'accepted' });
+    if (logged) {
+      const account = msg.account || result?.account;
+      const patchKeys = msg.type === 'setSettings' && msg.patch && typeof msg.patch === 'object' ? Object.keys(msg.patch) : undefined;
+      await record(msg.type, {
+        ...(account ? { account } : {}),
+        outcome: result?.error ? 'rejected' : 'accepted',
+        ...(patchKeys ? { patchKeys } : {}),
+        ...(msg.type === 'xir:dom' ? { broken: !!msg.broken } : {}),
+      });
+    }
     sendResponse(result);
   }, (e) => sendResponse({ error: String(e?.message || e) }));
   return true;

@@ -163,7 +163,8 @@ test('本人主页「回复」栏旁听收集：只收本人主页、静默跳�
   // 浏览他人主页回复栏静默跳过
   assert.deepEqual(await pageSend({ type: 'xir:replies:tap', url: otherUrl, status: 200, text: JSON.stringify(body) }), { skipped: 'other_user' });
 
-  // 浏览本人主页回复栏正常入库
+  // 开启调试日志后浏览本人主页回复栏正常入库并写日志
+  await send({ type: 'setSettings', account: 'me', patch: { debugLog: true } });
   const res = await pageSend({ type: 'xir:replies:tap', url: myUrl, status: 200, text: JSON.stringify(body) });
   assert.equal(res.ok, true);
   assert.equal(res.added, 2);

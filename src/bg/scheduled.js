@@ -185,10 +185,19 @@ export async function handlePostsTap(msg, sender) {
   if (!me?.enabled) return {};
   if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   const targetUserId = repliesTapTargetUserId(url);
-  if (targetUserId && me.userId && targetUserId !== me.userId) return { skipped: 'other_user' };
-  if (!targetUserId) return { ok: false, skipped: true };
+  if (targetUserId && me.userId && targetUserId !== me.userId) {
+    await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
+    return { skipped: 'other_user' };
+  }
+  if (!targetUserId) {
+    await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'missing_target_user' });
+    return { ok: false, skipped: true };
+  }
   const validStatus = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
-  if (validStatus && (validStatus < 200 || validStatus >= 300)) return { ok: false, skipped: true };
+  if (validStatus && (validStatus < 200 || validStatus >= 300)) {
+    await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', status: validStatus, reason: 'http_status' });
+    return { ok: false, skipped: true };
+  }
   let body;
   try {
     body = JSON.parse(text);
@@ -210,10 +219,11 @@ export async function handlePostsTap(msg, sender) {
   }
   const ts = now();
   const hasCursor = repliesTapHasCursor(url);
+  let prevLastPostAt = 0;
   const updated = await serial(async () => {
+    prevLastPostAt = await kvGet(keys.lastPostAt(account), 0);
     if (!parsed.newestTs || parsed.newestTs > ts + 60_000) return false;
-    const prev = await kvGet(keys.lastPostAt(account), 0);
-    if (parsed.newestTs <= prev) return false;
+    if (parsed.newestTs <= prevLastPostAt) return false;
     await kvSet(keys.lastPostAt(account), parsed.newestTs);
     return true;
   });
@@ -222,6 +232,7 @@ export async function handlePostsTap(msg, sender) {
     source: 'posts_tap',
     hasCursor,
     count: parsed.count,
+    prevLastPostAt: prevLastPostAt || null,
     newestAt: parsed.newestTs,
     updated,
   });

@@ -27,13 +27,28 @@ export async function handleOutboundTap(msg, sender) {
   }
   if (!parsed.event) {
     // 原创/引用主帖（非回复）在发帖排期开启时刷新刚发帖缓冲，不受「旁听收集 [我回别人]」回复开关影响
-    if (parsed.reason === 'not_reply' && (await getSettings(account)).showSchedule) {
-      await kvSet(keys.lastPostAt(account), now());
+    const showSchedule = !!(await getSettings(account)).showSchedule;
+    let updatedLastPostAt = false;
+    let lastPostAt = null;
+    if (parsed.reason === 'not_reply' && showSchedule) {
+      lastPostAt = now();
+      await kvSet(keys.lastPostAt(account), lastPostAt);
+      updatedLastPostAt = true;
     }
+    await record('outbound_post_tap', {
+      account,
+      reason: parsed.reason || 'no_event',
+      showSchedule,
+      updatedLastPostAt,
+      ...(lastPostAt ? { lastPostAt } : {}),
+    });
     return {};
   }
   const settings = await getSettings(account);
-  if (!settings.tapOutEnabled) return { skipped: 'tap_disabled' };
+  if (!settings.tapOutEnabled) {
+    await record('outbound_tap_skipped', { account, reason: 'tap_disabled', postId: parsed.event.id });
+    return { skipped: 'tap_disabled' };
+  }
   let added;
   try {
     added = await putEvents(account, [parsed.event], OUT);
@@ -64,10 +79,16 @@ export async function handleRepliesTap(msg, sender) {
   const me = (await kvGet(keys.accounts, {}))[account];
   if (!me?.enabled) return {};
   const settings = await getSettings(account);
-  if (!settings.tapOutEnabled) return { skipped: 'tap_disabled' };
+  if (!settings.tapOutEnabled) {
+    await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId: sender?.tab?.id ?? null, reason: 'tap_disabled' });
+    return { skipped: 'tap_disabled' };
+  }
   const tabId = sender?.tab?.id ?? null;
   const targetUserId = repliesTapTargetUserId(url);
-  if (targetUserId && me.userId && targetUserId !== me.userId) return { skipped: 'other_user' };
+  if (targetUserId && me.userId && targetUserId !== me.userId) {
+    await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
+    return { skipped: 'other_user' };
+  }
   if (!targetUserId) {
     await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'missing_target_user' });
     return { ok: false, skipped: true };

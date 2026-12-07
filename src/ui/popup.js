@@ -344,6 +344,7 @@ function renderAccountPicker(g) {
   if (view.account !== view.selected) {
     $('clearStatus').textContent = '';
     $('backupStatus').textContent = '';
+    $('debugLogStatus').textContent = '';
     view.inlineError = '';
   }
   view.account = view.selected;
@@ -465,6 +466,7 @@ function renderDataSettings(s, rules, { handle }) {
 
   $('tapInEnabled').checked = rules.tapInEnabled;
   $('tapOutEnabled').checked = rules.tapOutEnabled;
+  $('debugLog').checked = !!rules.debugLog;
 
   for (const k of SHOW_KEYS) {
     const box = $(k);
@@ -716,6 +718,52 @@ for (const k of SHOW_KEYS) {
 }
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));
+$('debugLog').addEventListener('change', (e) => saveRules({ debugLog: e.target.checked }));
+
+$('debugLogExport').addEventListener('click', async () => {
+  const btn = $('debugLogExport');
+  const { account } = view;
+  if (!account || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await call('exportDebugLogs', { account }).catch((e) => ({ error: String(e?.message || e) }));
+    if (view.account !== account) return;
+    if (!res || res.error) {
+      view.inlineError = res?.error || '导出日志失败，请重试。';
+      await render();
+      return;
+    }
+    const json = JSON.stringify(res, null, 2);
+    triggerDownload(
+      new Blob([json], { type: 'application/json;charset=utf-8' }),
+      `XYou日志_${view.handle || 'X'}_${dateStamp()}.json`,
+    );
+    $('debugLogStatus').textContent = res.count
+      ? `已导出最近 ${res.retentionHours} 小时内的 ${res.count} 条调试日志。`
+      : '已导出（当前暂无调试日志，请先开启「记录调试日志」开关）。';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('debugLogClear').addEventListener('click', async () => {
+  const btn = $('debugLogClear');
+  const { account } = view;
+  if (!account || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await call('clearDebugLogs', { account }).catch((e) => ({ error: String(e?.message || e) }));
+    if (view.account !== account) return;
+    if (!res || res.error) {
+      view.inlineError = res?.error || '清空日志失败，请重试。';
+      await render();
+      return;
+    }
+    $('debugLogStatus').textContent = '已清空该账号的调试日志。';
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 $('bindBtn').addEventListener('click', async () => {
   const button = $('bindBtn');

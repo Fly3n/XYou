@@ -154,3 +154,48 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   );
   assert.match(webTabState.error, /请从插件弹窗操作/, '普通网页内容脚本仍禁止调用弹窗 RPC');
 });
+
+test('调试日志开关（默认关闭零写入、开启记录 72 小时全链路、关闭保留旧日志且支持导出与清空）', async () => {
+  const { pageSend } = env;
+  await send({ type: 'clearDebugLogs', account: 'me' });
+  await send({ type: 'setSettings', account: 'me', patch: { debugLog: false, showSchedule: true } });
+
+  // 默认关闭时：发原创主帖业务照常更新 lastPostAt，但不写任何调试日志
+  const postBody = JSON.stringify({
+    data: {
+      create_tweet: {
+        tweet_results: {
+          result: {
+            rest_id: '9001',
+            core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+            legacy: { id_str: '9001', user_id_str: '1', full_text: '主帖', created_at: new Date().toUTCString(), conversation_id_str: '9001' },
+          },
+        },
+      },
+    },
+  });
+  await pageSend({ type: 'xir:outbound:tap', text: postBody });
+  assert.ok(store['lastPostAt:me'] > 0, '关闭调试日志不影响业务记录 lastPostAt');
+  const exportedOff = await send({ type: 'exportDebugLogs', account: 'me' });
+  assert.equal(exportedOff.format, 'xyou-debug-logs');
+  assert.equal(exportedOff.retentionHours, 72);
+  assert.equal(exportedOff.count, 0, '关闭调试日志时不写入任何调试日志');
+
+  // 开启调试日志：全链路记录（含 setSettings 与原创主帖 outbound_post_tap）
+  await send({ type: 'setSettings', account: 'me', patch: { debugLog: true } });
+  await pageSend({ type: 'xir:outbound:tap', text: postBody });
+  const exportedOn = await send({ type: 'exportDebugLogs', account: 'me' });
+  assert.ok(exportedOn.count >= 2);
+  assert.ok(exportedOn.logs.some((e) => e.event === 'outbound_post_tap' && e.updatedLastPostAt === true));
+  assert.ok(exportedOn.lastPostAt > 0);
+
+  // 关闭调试日志开关不清空已有日志，方便关闭后仍可导出
+  await send({ type: 'setSettings', account: 'me', patch: { debugLog: false } });
+  const exportedAfterOff = await send({ type: 'exportDebugLogs', account: 'me' });
+  assert.equal(exportedAfterOff.count, exportedOn.count, '关闭开关不清空已有日志');
+
+  // 手动清空日志后归零
+  assert.deepEqual(await send({ type: 'clearDebugLogs', account: 'me' }), { ok: true });
+  const exportedCleared = await send({ type: 'exportDebugLogs', account: 'me' });
+  assert.equal(exportedCleared.count, 0);
+});
