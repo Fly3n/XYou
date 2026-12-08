@@ -356,21 +356,22 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   background: transparent;
   font-size: 12px;
   font-weight: 500;
-  padding: 3px 4px;
+  padding: 3px 6px 3px 4px;
   cursor: pointer;
 }
 .toolbar #window:hover { background: var(--hover); }
 .toolbar #search {
-  flex: 0 0 92px;
-  width: 92px;
-  margin-left: 4px;
-  padding: 3px 6px 3px 8px;
+  flex: 0 0 94px;
+  width: 94px;
+  margin-left: 6px;
+  padding: 3px 8px 3px 10px;
   border: 0;
-  border-left: 1px solid var(--line);
+  border-left: 1px solid var(--switch-off);
   border-radius: 0;
   background: transparent;
   font-size: 12px;
 }
+.toolbar #search:hover { background: var(--hover); }
 .toolbar #search:focus {
   outline: none;
   background: var(--bg);
@@ -381,8 +382,8 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   flex: 1 1 auto;
   min-width: 0;
   margin-left: 6px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
+  padding-left: 10px;
+  border-left: 1px solid var(--switch-off);
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: right;
