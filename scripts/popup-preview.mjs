@@ -6,7 +6,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DEMO_ACCOUNT, DEMO_FEED_ITEMS, buildDemoRecords } from './demo-data.mjs';
+import { DEMO_ACCOUNT, DEMO_FEED_ITEMS, buildDemoRecords, buildDemoAiTags } from './demo-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_ROOT = path.join(ROOT, 'src');
@@ -29,6 +29,7 @@ function escHtml(s) {
 function buildMockShim(version) {
   const now = Date.now();
   const { inbound, outbound } = buildDemoRecords(now);
+  const aiTags = buildDemoAiTags(now);
   const initialData = JSON.stringify({
     now,
     accountKey: DEMO_ACCOUNT.accountKey,
@@ -36,6 +37,7 @@ function buildMockShim(version) {
     handle: DEMO_ACCOUNT.handle,
     inbound,
     outbound,
+    aiTags,
   });
 
   return `<script type="module">
@@ -49,7 +51,10 @@ const state = {
     [accountKey]: { handle: DEMO.handle, userId: DEMO.userId, enabled: true, activation: 1 },
   },
   settings: {
-    [accountKey]: { ...DEFAULT_RULES },
+    [accountKey]: { ...DEFAULT_RULES, showAiTag: true, showVelocity: true },
+  },
+  aiTags: {
+    [accountKey]: { ...DEMO.aiTags },
   },
   inbound: DEMO.inbound,
   outbound: DEMO.outbound,
@@ -79,9 +84,24 @@ window.chrome = {
         case 'dismissAlert':
           return { ok: true };
         case 'getAccountState':
-          return { settings, cursor: cur, alert: null, db: { in: span(state.inbound), out: span(state.outbound) }, domWarning: null };
-        case 'getBoard':
-          return ranking(state.inbound, settings, NOW, state.outbound, true);
+          return { settings, cursor: cur, alert: null, aiTags: state.aiTags[account] || {}, db: { in: span(state.inbound), out: span(state.outbound) }, domWarning: null };
+        case 'getBoard': {
+          const tags = state.aiTags[account] || {};
+          const excluded = settings.showAiTag && settings.aiExcludeBoard && Object.keys(tags).length ? new Set(Object.keys(tags)) : null;
+          return ranking(state.inbound, settings, NOW, state.outbound, true, excluded);
+        }
+        case 'setAiTag': {
+          const tags = state.aiTags[account] || (state.aiTags[account] = {});
+          const uid = String(msg.targetUserId || '');
+          const nextTagged = typeof msg.tagged === 'boolean' ? msg.tagged : !tags[uid];
+          if (nextTagged && uid) {
+            tags[uid] = { userId: uid, handle: msg.handle || tags[uid]?.handle || '', name: msg.name || tags[uid]?.name || msg.handle || '', taggedAt: Date.now() };
+          } else if (uid) {
+            delete tags[uid];
+          }
+          for (const fn of listeners) fn({ [\`aiTags:\${account}\`]: { newValue: tags } }, 'local');
+          return { ok: true, tagged: nextTagged, aiTags: tags };
+        }
         case 'getReplies':
           return repliesOf(state.inbound, msg.actorId, settings, NOW, 50, state.outbound);
         case 'exportBackup':
@@ -91,6 +111,7 @@ window.chrome = {
             exportedAt: Date.now(),
             account: { userId: DEMO.userId, handle: DEMO.handle },
             settings,
+            aiTags: state.aiTags[account] || {},
             inbound: state.inbound,
             out: state.outbound,
           };
@@ -149,11 +170,29 @@ const ICON_VIEW = '<svg viewBox="0 0 24 24" width="16" height="16" fill="current
 function renderDemoFeedHtml(theme = 'dark') {
   const isDark = theme !== 'light';
   const cards = DEMO_FEED_ITEMS.map((item) => {
+    const badge = item.rank != null
+      ? `<span class="xir-badge" data-xir-c="${escHtml(item.color)}">
+            <span class="xir-rank">${BADGE_ICON_RANK}${item.rank}</span>
+            ${BADGE_ICON_IN}${item.user.inCount}
+            <span class="xir-out">${BADGE_ICON_OUT}${item.user.outCount}</span>
+          </span>`
+      : '';
     const relChip = item.user.rel === 'mutual'
       ? '<span class="xir-chip" data-xir-k="mutual" title="互相关注">互</span>'
-      : '<span class="xir-chip" data-xir-k="fan" title="对方关注了你">粉</span>';
+      : item.user.rel === 'fan'
+        ? '<span class="xir-chip" data-xir-k="fan" title="对方关注了你">粉</span>'
+        : '';
     const meChip = item.isMineRoot
       ? '<span class="xir-chip" data-xir-k="me" title="回复在你的帖子下">M</span>'
+      : '';
+    const aiChip = item.isAi
+      ? '<span class="xir-chip xir-ai-chip" data-xir-k="ai" title="已手动标记为 AI 账号">AI</span>'
+      : '';
+    const velChip = item.velocity
+      ? `<span class="xir-vel" data-xir-v="${escHtml(item.velocity.tier)}" title="${escHtml(item.velocity.title)}">${escHtml(item.velocity.label)}</span>`
+      : '';
+    const replyLine = item.replyingTo
+      ? `<div class="reply-to">回复 <span class="mention">${escHtml(item.replyingTo)}</span></div>`
       : '';
     return `<article class="tweet">
       <img class="avatar" src="${item.user.avatar}" alt="${escHtml(item.user.name)}">
@@ -163,14 +202,9 @@ function renderDemoFeedHtml(theme = 'dark') {
           <span class="handle">@${escHtml(item.user.handle)}</span>
           <span class="dot">·</span>
           <span class="time">${escHtml(item.timeLabel)}</span>
-          <span class="xir-badge" data-xir-c="${escHtml(item.color)}">
-            <span class="xir-rank">${BADGE_ICON_RANK}${item.rank}</span>
-            ${BADGE_ICON_IN}${item.user.inCount}
-            <span class="xir-out">${BADGE_ICON_OUT}${item.user.outCount}</span>
-          </span>
-          ${relChip}${meChip}
+          ${badge}${relChip}${meChip}${aiChip}${velChip}
         </div>
-        <div class="reply-to">回复 <span class="mention">${escHtml(item.replyingTo)}</span></div>
+        ${replyLine}
         <div class="tweet-text">${escHtml(item.text)}</div>
         <div class="tweet-actions">
           <span>${ICON_REPLY} ${item.stats.reply}</span>

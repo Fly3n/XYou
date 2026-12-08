@@ -115,6 +115,39 @@ export const DEMO_USERS = [
   },
 ];
 
+// 虚构的已标 AI 账号（供本地预览设置页「已标名单」、榜单排除与 /demo/feed 共用）
+export const DEMO_AI_USERS = [
+  {
+    id: '9901',
+    handle: 'auto_reply_bot',
+    name: '增长快评 Bot',
+    avatar: makeAvatarSvg('AI', '#7c3aed', '#a855f7'),
+    inCount: 12,
+    samplesIn: [
+      '太有启发了！非常认同你的观点，期待后续更多干货分享！',
+      '感谢博主分享，已一键三连收藏学习！',
+    ],
+  },
+  {
+    id: '9902',
+    handle: 'ai_comment_daily',
+    name: 'AI 互动助手',
+    avatar: makeAvatarSvg('机', '#6d28d9', '#9333ea'),
+    inCount: 0,
+    samplesIn: [],
+  },
+];
+
+export function buildDemoAiTags(now = Date.now()) {
+  const HOUR = 3600_000;
+  return Object.fromEntries(
+    DEMO_AI_USERS.map((u, idx) => [
+      u.id,
+      { userId: u.id, handle: u.handle, name: u.name, taggedAt: now - (idx + 1) * 6 * HOUR },
+    ]),
+  );
+}
+
 // 生成确定性的模拟 inbound / outbound 记录，保证弹窗真实走 rank.js 统计口径。
 export function buildDemoRecords(now = Date.now()) {
   const inbound = [];
@@ -153,6 +186,23 @@ export function buildDemoRecords(now = Date.now()) {
       });
     }
   }
+  for (const bot of DEMO_AI_USERS) {
+    for (let i = 0; i < bot.inCount; i++) {
+      const hoursAgo = 1 + i * 5;
+      inbound.push({
+        id: String(inId++),
+        actor_id: bot.id,
+        actor_handle: bot.handle,
+        actor_name: bot.name,
+        actor_avatar: bot.avatar,
+        created_at: now - Math.min(hoursAgo, 6.5 * 24) * HOUR,
+        target_post_id: String(1000 + (i % 4)),
+        conversation_id: String(1000 + (i % 4)),
+        root_mine: true,
+        text: bot.samplesIn[i % bot.samplesIn.length],
+      });
+    }
+  }
   return { inbound, outbound };
 }
 
@@ -177,5 +227,31 @@ export const DEMO_FEED_ITEMS = [
     text: '刚试了下发帖排期的快捷档期，点「下一空档」直接避开刚排好的主帖，而且只帮填时间绝不代点确认，用着很踏实。',
     isMineRoot: true,
     stats: { reply: 1, repost: 0, like: 9, view: 215 },
+  },
+  {
+    user: DEMO_USERS[1],
+    rank: 2,
+    color: 'red',
+    timeLabel: '2小时',
+    replyingTo: '',
+    text: '整理了一套纯本地浏览器插件的零请求旁听架构笔记，不碰 Cookie、不跑轮询，完整开源可以直接拿去抄作业。',
+    isMineRoot: false,
+    velocity: {
+      label: '4.8K/h · 6.2x',
+      tier: 'warm',
+      title: '发布 2.5 小时 · 浏览 12K · 流速 4.8K/h · 粉丝 1.9K · 破圈 6.2x',
+    },
+    stats: { reply: 28, repost: 64, like: 312, view: '1.2万' },
+  },
+  {
+    user: DEMO_AI_USERS[0],
+    rank: null,
+    color: null,
+    timeLabel: '35分钟',
+    replyingTo: `@${DEMO_ACCOUNT.handle}`,
+    text: '太有启发了！非常认同你的观点，期待后续更多干货分享！',
+    isMineRoot: true,
+    isAi: true,
+    stats: { reply: 0, repost: 0, like: 1, view: 42 },
   },
 ];
