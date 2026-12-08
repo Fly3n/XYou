@@ -55,6 +55,7 @@
           <li><b>全库搜索</b>：输入名字或 @ID 可搜当前周期内全部互动成员，未上榜成员会标注「未上榜」并照常展示。</li>
           <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
           <li><b>数据备份</b>：JSON 备份与恢复在「设置 → 数据备份」。</li>
+          <li id="boardMetaTip" hidden><b>本机数据</b>：<span id="boardMeta"></span></li>
         </ul>
       </div>
 
@@ -73,7 +74,6 @@
         <span id="keepWarnText"></span>
         <button id="keepExport">去备份数据</button>
       </div>
-      <p class="hint meta-line" id="boardMeta" hidden></p>
       <ol id="list"></ol>
     </section>
 

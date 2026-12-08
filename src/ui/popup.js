@@ -161,7 +161,7 @@ function renderBoardSummary(q, matchedCount) {
   }
   const label = windowLabel(view.rules.windowDays);
   const full = `最近${label} · ${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
-  hint.textContent = q ? `匹配 ${matchedCount} 人` : `${view.people}人 · ${view.replies}次`;
+  hint.textContent = q ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人` : `${view.people}人回复${view.replies}次 · 榜${view.rows.length}`;
   hint.title = q ? `${full} · 周期内匹配 ${matchedCount} 人` : full;
   hint.hidden = false;
 }
@@ -458,13 +458,10 @@ async function renderBoardPage(s, rules, { handle }) {
   if (warn) $('keepWarnText').textContent = `本机最早数据为 ${fmtDay(oldest)}，约 ${Math.max(0, Math.ceil(KEEP_DAYS - age))} 天后自动清理（保留最近 3 个月），需要留底请先备份。`;
 
   const metaParts = [];
-  const inOldest = s.db.in.from;
-  if (inOldest && inOldest > Date.now() - rules.windowDays * DAY_MS + DAY_MS) {
-    metaParts.push(`最早数据始于 ${fmtDay(inOldest)}`);
-  }
-  if (s.cursor.prunedAt) metaParts.push('仅保留最近 3 个月数据');
+  if (s.db.in.from) metaParts.push(`全部记录始于 ${fmtDay(s.db.in.from)}`);
+  if (s.cursor.prunedAt) metaParts.push('仅保留最近 3 个月');
   $('boardMeta').textContent = metaParts.join(' · ');
-  $('boardMeta').hidden = !metaParts.length;
+  $('boardMetaTip').hidden = !metaParts.length;
 
   $('window').value = String(rules.windowDays);
 
