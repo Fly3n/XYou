@@ -61,9 +61,9 @@
 .xir-chip[data-xir-k="me"] { color: #ea580c; }
 .xir-chip[data-xir-k="ai"] {
   padding: 0 5px;
-  border-color: #9333ea;
-  background: #9333ea;
-  color: #fff;
+  border-color: var(--xir-bg, #9333ea);
+  background: var(--xir-bg, #9333ea);
+  color: var(--xir-fg, #fff);
   letter-spacing: 0.02em;
 }
 article.xir-ai-hidden {

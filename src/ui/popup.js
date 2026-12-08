@@ -197,7 +197,7 @@ function renderList() {
               el('div', { className: 'who' }, [
                 el('div', { className: 'name-line' }, [
                   el('span', { className: 'name', textContent: r.name }),
-                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', textContent: 'AI', title: '已手动标记为 AI 账号' })] : []),
+                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', dataset: { xirC: view.rules.aiTagColor || 'purple' }, textContent: 'AI', title: '已手动标记为 AI 账号' })] : []),
                 ]),
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
@@ -501,6 +501,7 @@ function renderDataSettings(s, rules, { handle }) {
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
 
   $('aiTagOpts').hidden = !rules.showAiTag;
+  $('aiColorSwatches').replaceChildren(swatches(rules.aiTagColor, (c) => saveRules({ aiTagColor: c })));
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
   $('aiExcludeBoard').checked = rules.aiExcludeBoard !== false;

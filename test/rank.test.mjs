@@ -32,7 +32,7 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
   // 布尔开关：showRank/Rel/Place/ShareCopy 默认开；showSchedule/debugLog 默认关，仅显式 true 开启
-  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiTagColor: 'purple', aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
   assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 30], '非法起止小时与间隔自动修正');
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);

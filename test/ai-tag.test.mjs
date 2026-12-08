@@ -170,7 +170,7 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   const snapData = {
     'snap:uid-1': {
       show: { aiTag: true, aiHideNotifications: false, aiHideReplies: true },
-      aiTags: { ids: ['9001'], handles: { aibot: '9001' } },
+      aiTags: { ids: ['9001'], handles: { aibot: '9001' }, color: 'orange' },
     },
   };
 
@@ -217,8 +217,10 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   await new Promise((r) => setTimeout(r, 0));
 
   assert.ok(observeCount >= 1);
-  // AI 小标挂在 User-Name 最后一个子节点内部（与 FeedSieve 共存规范）
-  assert.ok(replyBot.row2.querySelector('.xir-ai-chip'));
+  // AI 小标挂在 User-Name 最后一个子节点内部（与 FeedSieve 共存规范），且应用自定义配色
+  const aiChip = replyBot.row2.querySelector('.xir-ai-chip');
+  assert.ok(aiChip);
+  assert.equal(aiChip.dataset.xirC, 'orange');
   assert.equal(replyHuman.row2.querySelector('.xir-ai-chip'), null);
 
   // 详情页 /status/100：隐藏 AI 评论 101，但保留主帖 100 与人类评论 102，且不从 DOM 移除节点

@@ -25,6 +25,7 @@
   let show = { aiTag: false, aiHideNotifications: false, aiHideReplies: false };
   let aiIds = new Set();
   let aiHandles = new Map(); // 小写 handle -> userId
+  let aiColor = 'purple';
 
   const isActive = () => alive() && show.aiTag === true && !!account && XIRRel.session?.()?.account === account;
 
@@ -134,6 +135,7 @@
     }
     const host = nameEl.lastElementChild || nameEl;
     if (chip.parentElement !== host) host.appendChild(chip);
+    if (chip.dataset.xirC !== aiColor) chip.dataset.xirC = aiColor;
     return true;
   }
 
@@ -349,6 +351,7 @@
     };
     aiIds = new Set(Array.isArray(snap?.aiTags?.ids) ? snap.aiTags.ids : []);
     aiHandles = new Map(Object.entries(snap?.aiTags?.handles || {}));
+    aiColor = snap?.aiTags?.color || 'purple';
     if (isActive() && document.body) {
       domObserver.observe(document.body, { childList: true, subtree: true });
       scheduleScan();

@@ -496,8 +496,8 @@ body.is-tab #list { max-height: 420px; }
   padding: 0 5px;
   height: 16px;
   border-radius: 8px;
-  background: #9333ea;
-  color: #fff;
+  background: var(--xir-bg, #9333ea);
+  color: var(--xir-fg, #fff);
   font-size: 10px;
   font-weight: 700;
   line-height: 16px;
@@ -511,6 +511,12 @@ body.is-tab #list { max-height: 420px; }
   margin: 4px 0 6px 4px;
   padding: 5px 0 4px 12px;
   border-left: 2px solid var(--line);
+}
+.ai-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .mini-check {
   display: flex;
