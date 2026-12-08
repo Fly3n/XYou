@@ -503,6 +503,10 @@ function renderDataSettings(s, rules, { handle }) {
   $('scheduleEndHour').value = String(rules.scheduleEndHour);
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
 
+  $('velocityOpts').hidden = !rules.showVelocity;
+  $('velocityMinVph').value = String(rules.velocityMinVph);
+  $('velocityMinBreakout').value = String(rules.velocityMinBreakout);
+
   $('aiTagOpts').hidden = !rules.showAiTag;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
@@ -782,6 +786,8 @@ $('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNot
 $('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));
 $('aiExcludeBoard').addEventListener('change', (e) => saveRules({ aiExcludeBoard: e.target.checked }));
 $('aiListSearch').addEventListener('input', renderAiTagList);
+$('velocityMinVph').addEventListener('change', (e) => saveRules({ velocityMinVph: Number(e.target.value) }));
+$('velocityMinBreakout').addEventListener('change', (e) => saveRules({ velocityMinBreakout: Number(e.target.value) }));
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));
 $('debugLog').addEventListener('change', (e) => saveRules({ debugLog: e.target.checked }));

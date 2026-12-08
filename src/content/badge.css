@@ -69,6 +69,34 @@
 article.xir-ai-hidden {
   display: none !important;
 }
+/* 推文流速与破圈倍数角标（低噪，仅超过阈值时展示，三档固定高对比色） */
+.xir-vel {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font: 700 11px/18px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+  background: rgba(37, 99, 235, 0.14);
+  color: #1d9bf0;
+  border: 1px solid rgba(29, 155, 240, 0.45);
+}
+.xir-vel[data-xir-v="warm"] {
+  background: rgba(234, 88, 12, 0.15);
+  color: #ea580c;
+  border-color: rgba(234, 88, 12, 0.5);
+}
+.xir-vel[data-xir-v="hot"] {
+  background: #e11d48;
+  color: #fff;
+  border-color: #e11d48;
+}
 .xir-badge + .xir-chip { margin-left: 6px; }
 
 /*

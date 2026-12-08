@@ -147,7 +147,9 @@ const XIRRel = (() => {
       if (handle && typeof handle === 'string' && uid && !o.conversation_id_str && !lg?.conversation_id_str) {
         const lower = handle.toLowerCase();
         const name = o.core?.name || lg?.name || o.name || handle;
-        profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle });
+        const rawFollowers = lg?.followers_count ?? o.followers_count;
+        const followers = Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
+        profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
         // 关系字段只在为真时出现的情况也有，所以：这几个地方只要出现过其中一个字段，就认为关系是已知的
         const src = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
         if (src) users.push({ id: uid, handle: lower, following: src.following === true, followedBy: src.followed_by === true });
@@ -159,6 +161,13 @@ const XIRRel = (() => {
       if (t && tid) {
         if (t === lg) seenLegacy.add(lg);
         const formatted = formatTweetText(o, t);
+        const rawViews = o.views?.count ?? t.views?.count;
+        const views = rawViews != null && /^\d+$/.test(String(rawViews)) ? Number(rawViews) : null;
+        const parsedTs = typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN;
+        const createdAt = Number.isFinite(parsedTs) ? parsedTs : null;
+        const authorLeg = o.core?.user_results?.result?.legacy;
+        const rawAuthorFollowers = authorLeg?.followers_count;
+        const followers = Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
         tweets.push({
           id: tid,
           uid: t.user_id_str || o.core?.user_results?.result?.rest_id || null,
@@ -167,6 +176,10 @@ const XIRRel = (() => {
           rtoUser: t.in_reply_to_user_id_str || null,
           text: formatted?.text || null,
           isNote: Boolean(formatted?.isNote),
+          views,
+          createdAt,
+          followers,
+          isRetweet: Boolean(o.retweeted_status_result || t.retweeted_status_id_str),
         });
       }
       for (const k in o) if (o[k] && typeof o[k] === 'object') stack.push(o[k]);
@@ -211,11 +224,19 @@ const XIRRel = (() => {
   const convOwners = new Map(); // 对话根帖 ID -> 根帖作者数字 ID（由根帖本身或一级回复直接推断，O(1) 查询）
   const tweetTexts = new Map(); // 帖子 ID -> { text, isNote }
   const tweetText = (id) => (id ? tweetTexts.get(String(id))?.text || null : null);
+  const tweetMetrics = new Map(); // 帖子 ID -> { id, uid, views, createdAt, followers, isReply, isRetweet }
+  const tweetMetric = (id) => {
+    if (!id) return null;
+    const m = tweetMetrics.get(String(id));
+    if (!m) return null;
+    const followers = m.followers ?? (m.uid ? usersById.get(m.uid)?.followers ?? null : null);
+    return { ...m, followers };
+  };
   const ops = new Set(); // 这个页面发过的接口请求的名字，只留最近 40 个（诊断用）
   // notificationsTaps / repliesTaps / postsTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
   const dataListeners = new Set();
   const api = {
-    extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, ops,
+    extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, tweetMetrics, tweetMetric, ops,
     notificationsTaps: [], repliesTaps: [], postsTaps: [],
     onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
     onChange: null, onDataChange: (fn) => dataListeners.add(fn), onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
@@ -242,9 +263,16 @@ const XIRRel = (() => {
     let changed = false;
     for (const p of got.profiles) {
       const prev = usersById.get(p.id);
-      if (!prev || prev.handle !== p.handle || prev.name !== p.name) changed = true;
-      usersByHandle.set(p.handle, p);
-      usersById.set(p.id, p);
+      const merged = {
+        id: p.id,
+        handle: p.handle,
+        rawHandle: p.rawHandle,
+        name: p.name || prev?.name || p.rawHandle,
+        followers: p.followers ?? prev?.followers ?? null,
+      };
+      if (!prev || prev.handle !== merged.handle || prev.name !== merged.name || prev.followers !== merged.followers) changed = true;
+      usersByHandle.set(merged.handle, merged);
+      usersById.set(merged.id, merged);
     }
     for (const u of got.users) {
       const r = relOf(u);
@@ -265,6 +293,20 @@ const XIRRel = (() => {
           tweetTexts.set(t.id, { text: t.text, isNote: Boolean(t.isNote) });
         }
       }
+      if (t.views !== null || t.createdAt !== null || t.followers !== null) {
+        const prev = tweetMetrics.get(t.id);
+        const nextMetric = {
+          id: t.id,
+          uid: t.uid || prev?.uid || null,
+          views: t.views ?? prev?.views ?? null,
+          createdAt: t.createdAt ?? prev?.createdAt ?? null,
+          followers: t.followers ?? prev?.followers ?? null,
+          isReply: Boolean(t.rtoStatus),
+          isRetweet: Boolean(t.isRetweet || prev?.isRetweet),
+        };
+        if (!prev || prev.views !== nextMetric.views || prev.followers !== nextMetric.followers) changed = true;
+        tweetMetrics.set(t.id, nextMetric);
+      }
     }
     trim(rel, 8000);
     trim(usersByHandle, 8000);
@@ -272,6 +314,7 @@ const XIRRel = (() => {
     trim(tweets, 8000);
     trim(convOwners, 8000);
     trim(tweetTexts, 2000);
+    trim(tweetMetrics, 4000);
     if (changed) {
       api.onChange?.();
       for (const fn of dataListeners) {
@@ -337,6 +380,7 @@ const XIRRel = (() => {
     tweets.clear();
     convOwners.clear();
     tweetTexts.clear();
+    tweetMetrics.clear();
     ops.clear();
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;

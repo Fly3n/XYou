@@ -83,9 +83,11 @@ export async function refreshSnapshot(account) {
       aiTag: rules.showAiTag,
       aiHideNotifications: rules.aiHideNotifications,
       aiHideReplies: rules.aiHideReplies,
+      velocity: rules.showVelocity,
       schedule: rules.showSchedule,
     },
     scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
+    velocityConfig: { minVph: rules.velocityMinVph, minBreakout: rules.velocityMinBreakout },
     aiTags: { ids: aiIds, handles: aiHandles },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags)),
   };
@@ -94,6 +96,7 @@ export async function refreshSnapshot(account) {
     windowDays: prev.windowDays,
     show: prev.show,
     scheduleConfig: prev.scheduleConfig,
+    velocityConfig: prev.velocityConfig,
     aiTags: prev.aiTags,
     users: prev.users,
   }) === JSON.stringify(snap)) return;

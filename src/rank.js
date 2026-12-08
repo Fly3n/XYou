@@ -7,6 +7,8 @@ export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'gray']; // 色值在 content/badge.css
 export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4 }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色
 export const SCHEDULE_STEPS = [15, 30, 60, 90, 120]; // 排期档位可选间隔（分钟）
+export const VELOCITY_VPH_OPTIONS = [500, 1000, 3000, 5000, 10000]; // 推文流速显示门槛（浏览/小时）
+export const VELOCITY_BREAKOUT_OPTIONS = [2, 3, 5, 10]; // 推文破圈倍数门槛（浏览/粉丝）
 
 /**
  * 榜单口径和标签颜色的默认值，用户可在弹窗「设置」里改，「恢复默认」回到这里（不含 windowDays）。
@@ -35,6 +37,9 @@ export const DEFAULT_RULES = {
   aiHideNotifications: false, // 通知列表隐藏已标 AI 账号
   aiHideReplies: false, // 帖子评论区隐藏已标 AI 账号
   aiExcludeBoard: true, // 已标 AI 账号不计入回复榜（与名次小药丸）
+  showVelocity: false, // 推文流速与破圈倍数角标总开关（新账号默认关闭）
+  velocityMinVph: 1000, // 流速显示门槛（浏览/小时）
+  velocityMinBreakout: 3, // 破圈倍数显示门槛（浏览/粉丝）
   showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
   scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
@@ -73,6 +78,9 @@ export function cleanRules(raw = {}) {
     aiHideNotifications: raw.aiHideNotifications === true,
     aiHideReplies: raw.aiHideReplies === true,
     aiExcludeBoard: raw.aiExcludeBoard !== false,
+    showVelocity: raw.showVelocity === true,
+    velocityMinVph: VELOCITY_VPH_OPTIONS.includes(Number(raw.velocityMinVph)) ? Number(raw.velocityMinVph) : d.velocityMinVph,
+    velocityMinBreakout: VELOCITY_BREAKOUT_OPTIONS.includes(Number(raw.velocityMinBreakout)) ? Number(raw.velocityMinBreakout) : d.velocityMinBreakout,
     showSchedule: raw.showSchedule === true,
     debugLog: raw.debugLog === true,
     ...cleanScheduleConfig(raw),

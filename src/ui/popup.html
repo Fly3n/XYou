@@ -145,6 +145,7 @@
             <li><b>通知标 M</b>：在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
             <li><b>复制原文</b>：推文分享菜单中直接复制全文（含折叠长文与展开链接）。</li>
             <li><b>手动 AI 标记</b>：在推文「···」菜单或弹窗明细中私密标记 AI 账号，可选隐藏其在通知/评论区的显示并排除出榜单。</li>
+            <li><b>流速与破圈</b>：仅对超过流速或破圈倍数门槛的活跃主帖贴紧凑角标（纯旁听、零请求）。</li>
             <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位；关闭后同步停用排期旁听。</li>
           </ul>
         </div>
@@ -182,6 +183,31 @@
               <ul class="ai-list" id="aiList"></ul>
             </div>
           </details>
+        </div>
+        <label class="switch-row">
+          <span class="switch-text">推文流速与破圈角标</span>
+          <input type="checkbox" class="switch" id="showVelocity">
+        </label>
+        <div class="sched-opts" id="velocityOpts" hidden>
+          <span class="sched-opt-group">
+            <span class="dim-label">流速 ≥</span>
+            <select id="velocityMinVph" aria-label="推文流速门槛">
+              <option value="500">500 / 时</option>
+              <option value="1000">1K / 时</option>
+              <option value="3000">3K / 时</option>
+              <option value="5000">5K / 时</option>
+              <option value="10000">10K / 时</option>
+            </select>
+          </span>
+          <span class="sched-opt-group">
+            <span class="dim-label">破圈 ≥</span>
+            <select id="velocityMinBreakout" aria-label="推文破圈倍数门槛">
+              <option value="2">2 倍</option>
+              <option value="3">3 倍</option>
+              <option value="5">5 倍</option>
+              <option value="10">10 倍</option>
+            </select>
+          </span>
         </div>
         <label class="switch-row">
           <span class="switch-text">发帖排期快捷档期</span>
