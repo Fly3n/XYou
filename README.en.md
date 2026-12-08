@@ -42,6 +42,8 @@ Zero Active Fetch:
 - **Relationship Chips**: Mutual follow (`互`) and follower (`粉`) indicators from in-page memory.
 - **`M` Context Badge**: Marks notifications belonging to threads under your own posts (all nesting levels).
 - **Share Menu "Copy Original Text"**: Copies full post text (including collapsed long `note_tweet` posts), expands `t.co` links, and attaches direct image / highest-bitrate mp4 URLs.
+- **Manual AI Account Tagging** (off by default): Tag accounts locally by numeric `userId` via post `···` menus or popup member details, render an `AI` badge with 8 customizable colors, optionally CSS-hide tagged accounts in Notifications and/or post replies without breaking React virtual scrolling, exclude them from the leaderboard by default (still searchable in period-wide search), manage the list in Settings, and persist across JSON backups and 90-day pruning.
+- **Post Velocity Badge** (off by default): Passively reuses already-loaded `views.count` and timestamps to show hourly view velocity (15-minute smoothing, 3 heat tiers) on non-reply main posts within a 72-hour active window (≥ 100 views); disconnects its observer immediately when toggled off.
 - **Optional Schedule Helper** (off by default for new accounts): Adds quick time slots inside X's native schedule modal with configurable daily window (`00:00–24:00`) and slot step (`15m / 30m / 1h / 1.5h / 2h`), automatic collision avoidance, and never clicks Confirm for you.
 
 ### 4. Strict Multi-Account Isolation
