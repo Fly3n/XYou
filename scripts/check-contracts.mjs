@@ -73,6 +73,7 @@ function checkModuleIsolation() {
     'src/content/content.js',
     'src/content/schedule-ui.js',
     'src/content/share-copy.js',
+    'src/content/ai-tag.js',
   ]);
 
   for (const file of jsFiles) {
@@ -296,7 +297,7 @@ function checkStorageKeyContracts() {
     }
   }
 
-  for (const file of ['src/content/content.js', 'src/content/schedule-ui.js', 'src/content/share-copy.js']) {
+  for (const file of ['src/content/content.js', 'src/content/schedule-ui.js', 'src/content/share-copy.js', 'src/content/ai-tag.js']) {
     const code = readText(file);
     for (const m of code.matchAll(/`([A-Za-z0-9_:]+:)\$\{[^}]+\}`/g)) {
       assert.ok(prefixes.has(m[1]), `${file} 使用了 db.js 中不存在的键前缀: ${m[1]}`);

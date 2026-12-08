@@ -59,6 +59,16 @@
 .xir-chip[data-xir-k="mutual"] { color: #1d9bf0; }
 .xir-chip[data-xir-k="fan"] { color: #16a34a; }
 .xir-chip[data-xir-k="me"] { color: #ea580c; }
+.xir-chip[data-xir-k="ai"] {
+  padding: 0 5px;
+  border-color: #9333ea;
+  background: #9333ea;
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+article.xir-ai-hidden {
+  display: none !important;
+}
 .xir-badge + .xir-chip { margin-left: 6px; }
 
 /*

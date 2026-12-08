@@ -3,8 +3,8 @@ import { LIMITS } from '../rank.js';
 
 export const COLOR_NAMES = { red: '红', orange: '橙', yellow: '黄', green: '绿', cyan: '青', blue: '蓝', purple: '紫', gray: '灰' };
 
-export const SHOW_KEYS = ['showRank', 'showRel', 'showPlace', 'showShareCopy', 'showSchedule']; // 时间线上几种标签与辅助功能的开关
-export const STORAGE_WATCH = /^(accounts|(domWarning|settings|cursor|snap|alert):)/;
+export const SHOW_KEYS = ['showRank', 'showRel', 'showPlace', 'showShareCopy', 'showAiTag', 'showSchedule']; // 时间线上几种标签与辅助功能的开关
+export const STORAGE_WATCH = /^(accounts|(domWarning|settings|cursor|snap|alert|aiTags):)/;
 
 export const pad = (n) => String(n).padStart(2, '0');
 export const fmtDay = (ts) => { const d = new Date(ts); return `${d.getMonth() + 1} 月 ${d.getDate()} 日`; };

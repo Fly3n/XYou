@@ -31,6 +31,10 @@ export const DEFAULT_RULES = {
   showRel: true, // 关系：互 / 粉
   showPlace: true, // 通知列表里回复在我的帖子下的标 M
   showShareCopy: true, // 推文分享菜单里显示「复制原文」
+  showAiTag: false, // 手动 AI 账号标记总开关（新账号默认关闭）
+  aiHideNotifications: false, // 通知列表隐藏已标 AI 账号
+  aiHideReplies: false, // 帖子评论区隐藏已标 AI 账号
+  aiExcludeBoard: true, // 已标 AI 账号不计入回复榜（与名次小药丸）
   showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
   scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
@@ -65,6 +69,10 @@ export function cleanRules(raw = {}) {
     showRel: raw.showRel !== false,
     showPlace: raw.showPlace !== false,
     showShareCopy: raw.showShareCopy !== false,
+    showAiTag: raw.showAiTag === true,
+    aiHideNotifications: raw.aiHideNotifications === true,
+    aiHideReplies: raw.aiHideReplies === true,
+    aiExcludeBoard: raw.aiExcludeBoard !== false,
     showSchedule: raw.showSchedule === true,
     debugLog: raw.debugLog === true,
     ...cleanScheduleConfig(raw),
@@ -170,11 +178,12 @@ export function aggregate(events, windowDays, now = Date.now(), out = []) {
  * allRows：窗口内全部互动成员（含未达门槛、超出 topN 及仅我回过对方的成员），未上榜项 rank 为 null。
  * people / replies：窗口内在我帖子下回复过我的总人数和总次数（不受 minCount、topN 影响）。
  */
-export function ranking(events, rules, now = Date.now(), out = [], showOut = true) {
+export function ranking(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null) {
   const since = now - rules.windowDays * DAY_MS;
   const mine = showOut ? outboundCounts(out, rules.windowDays, now) : null;
   const byActor = aggregate(events, rules.windowDays, now, out);
-  const inboundAll = [...byActor.values()];
+  const exclude = rules.showAiTag && rules.aiExcludeBoard && excludedIds?.size ? excludedIds : null;
+  const inboundAll = [...byActor.values()].filter((r) => !exclude?.has(r.actor_id));
   const rankedPool = inboundAll.filter((r) => r.count >= rules.minCount);
   rankedPool.sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
   const rows = rankedPool.slice(0, rules.topN).map((r, i) => ({
@@ -257,9 +266,9 @@ export function repliesOf(events, actorId, rules, now = Date.now(), limit = 50, 
  * replied：同一窗口内我直接评论他的帖子几次。只有 showOut 为 true（「我回别人」已经读完）才带，没读过时不写 0，免得看成「一次没回」。
  * out 总是要传本机有的：认「哪些对话是我的」也要用它。
  */
-export function badgeSnapshot(events, rules, now = Date.now(), out = [], showOut = true) {
+export function badgeSnapshot(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null) {
   const users = {};
-  for (const r of ranking(events, rules, now, out || []).rows) {
+  for (const r of ranking(events, rules, now, out || [], showOut, excludedIds).rows) {
     const key = String(r.handle || r.actor_id || '').toLowerCase();
     if (key) users[key] = { rank: r.rank, count: r.count, color: r.color, last: r.last, ...(showOut ? { replied: r.replied } : {}) };
   }

@@ -25,6 +25,7 @@ const view = {
   tab: ['board', 'settings'].includes(params.get('tab')) ? params.get('tab') : null,
   rows: [],
   allRows: [],
+  aiTags: {},
   rules: null,
   eventCount: 0,
   people: 0,
@@ -121,13 +122,34 @@ function replyColumn(label, data, ready = true) {
 }
 
 /** 点开某个人后，他那一行下面展开的回复列表。每条点了跳到 X 上的那条回复。 */
-function detailRow() {
+function detailRow(row) {
   const d = view.detail;
   if (!d) return el('li', { className: 'detail hint', textContent: '读取中…' });
   if (d.error) return el('li', { className: 'detail hint', textContent: '读取明细失败，收起后再试。' });
-  return el('li', { className: 'detail reply-columns' }, [
-    replyColumn('他回我', d),
-    replyColumn('我回他', d.outbound, view.outCountable),
+  const isAi = Boolean(view.aiTags?.[row.actor_id]);
+  const bar = view.rules?.showAiTag ? [
+    el('div', { className: 'detail-bar' }, [
+      (() => {
+        const btn = el('button', { type: 'button', textContent: isAi ? '取消 AI 标记' : '标记为 AI' });
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          act('setAiTag', {
+            targetUserId: row.actor_id,
+            handle: row.handle,
+            name: row.name,
+            tagged: !isAi,
+          });
+        });
+        return btn;
+      })(),
+    ]),
+  ] : [];
+  return el('li', { className: 'detail' }, [
+    ...bar,
+    el('div', { className: 'reply-columns' }, [
+      replyColumn('他回我', d),
+      replyColumn('我回他', d.outbound, view.outCountable),
+    ]),
   ]);
 }
 
@@ -173,7 +195,10 @@ function renderList() {
                 title: `打开 ${subId} 的主页`,
               }, [makeAvatar(r)]),
               el('div', { className: 'who' }, [
-                el('span', { className: 'name', textContent: r.name }),
+                el('div', { className: 'name-line' }, [
+                  el('span', { className: 'name', textContent: r.name }),
+                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', textContent: 'AI', title: '已手动标记为 AI 账号' })] : []),
+                ]),
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
               ...(view.outCountable
@@ -182,7 +207,7 @@ function renderList() {
               el('span', { className: 'chip', dataset: { xirC: r.color }, title: '榜单范围内他在我的帖子下回复我几次，颜色和时间线标签一致', textContent: `${r.count} 次` }),
               el('span', { className: 'chev', textContent: isOpen ? '▾' : '▸', ariaHidden: 'true' }),
             ]),
-            ...(isOpen ? [detailRow()] : []),
+            ...(isOpen ? [detailRow(r)] : []),
           ];
         })
       : [el('li', { className: 'empty', textContent: empty })]),
@@ -323,6 +348,7 @@ async function draw() {
   if (!s || s.error) return banners([{ kind: 'warn', text: s?.error || '读取账号状态失败，请稍后重试。' }]);
   const rules = s.settings;
   view.rules = rules;
+  view.aiTags = s.aiTags || {};
   const isSession = g.online.includes(view.account);
   const bannerCtx = { isSession, stalePage: !!g.stalePage };
   renderBanners(s, bannerCtx);
@@ -476,6 +502,42 @@ function renderDataSettings(s, rules, { handle }) {
   $('scheduleStartHour').value = String(rules.scheduleStartHour);
   $('scheduleEndHour').value = String(rules.scheduleEndHour);
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
+
+  $('aiTagOpts').hidden = !rules.showAiTag;
+  $('aiHideNotifications').checked = !!rules.aiHideNotifications;
+  $('aiHideReplies').checked = !!rules.aiHideReplies;
+  $('aiExcludeBoard').checked = rules.aiExcludeBoard !== false;
+  renderAiTagList();
+}
+
+function renderAiTagList() {
+  const entries = Object.values(view.aiTags || {}).sort((a, b) => (b.taggedAt || 0) - (a.taggedAt || 0));
+  $('aiListSummary').textContent = `已标名单（${entries.length} 人）`;
+  const q = ($('aiListSearch')?.value || '').trim().toLowerCase().replace(/^@/, '');
+  const filtered = q
+    ? entries.filter((x) => `${x.handle || ''} ${x.name || ''} ${x.userId || ''}`.toLowerCase().includes(q))
+    : entries;
+  $('aiList').replaceChildren(
+    ...(filtered.length
+      ? filtered.map((item) => {
+          const btn = el('button', { type: 'button', textContent: '移除' });
+          btn.addEventListener('click', () => act('setAiTag', { targetUserId: item.userId, tagged: false }));
+          const sub = displayHandle(item.userId, item.handle);
+          return el('li', {}, [
+            el('div', { className: 'ai-who' }, [
+              el('a', {
+                href: profileUrl(item.userId, item.handle),
+                target: '_blank',
+                rel: 'noreferrer',
+                textContent: item.name || sub,
+              }),
+              el('span', { textContent: sub }),
+            ]),
+            btn,
+          ]);
+        })
+      : [el('li', { className: 'hint', textContent: entries.length ? '没有匹配的已标账号' : '暂无已标 AI 账号（可在推文「···」菜单中标记）' })]),
+  );
 }
 
 function renderRuleSettings(rules) {
@@ -716,6 +778,10 @@ $('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepM
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
 }
+$('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNotifications: e.target.checked }));
+$('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));
+$('aiExcludeBoard').addEventListener('change', (e) => saveRules({ aiExcludeBoard: e.target.checked }));
+$('aiListSearch').addEventListener('input', renderAiTagList);
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));
 $('debugLog').addEventListener('change', (e) => saveRules({ debugLog: e.target.checked }));

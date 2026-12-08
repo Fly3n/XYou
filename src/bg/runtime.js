@@ -45,26 +45,57 @@ export const updateCursor = (account, fn) =>
     return r;
   });
 
+export const aiExcludedSet = (rules, aiTags) => (
+  rules?.showAiTag && rules?.aiExcludeBoard && aiTags && Object.keys(aiTags).length
+    ? new Set(Object.keys(aiTags))
+    : null
+);
+
 export const board = async (account) => {
   const settings = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
+  const aiTags = await kvGet(keys.aiTags(account), {});
   const out = await getEvents(account, OUT);
   const hasOutData = out.some((o) => !o.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
-  return ranking(await getEvents(account), settings, now(), out, hasOutData);
+  return ranking(await getEvents(account), settings, now(), out, hasOutData, aiExcludedSet(settings, aiTags));
 };
 
 export async function refreshSnapshot(account) {
   const rules = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
+  const aiTags = await kvGet(keys.aiTags(account), {});
   const out = await getEvents(account, OUT);
   const hasOutData = out.some((item) => !item.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
+  const aiIds = Object.keys(aiTags).sort();
+  const aiHandles = {};
+  for (const id of aiIds) {
+    const h = String(aiTags[id]?.handle || '').toLowerCase();
+    if (h) aiHandles[h] = id;
+  }
   const snap = {
     windowDays: rules.windowDays,
-    show: { rank: rules.showRank, out: rules.showRank, rel: rules.showRel, place: rules.showPlace, shareCopy: rules.showShareCopy, schedule: rules.showSchedule },
+    show: {
+      rank: rules.showRank,
+      out: rules.showRank,
+      rel: rules.showRel,
+      place: rules.showPlace,
+      shareCopy: rules.showShareCopy,
+      aiTag: rules.showAiTag,
+      aiHideNotifications: rules.aiHideNotifications,
+      aiHideReplies: rules.aiHideReplies,
+      schedule: rules.showSchedule,
+    },
     scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
-    users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData),
+    aiTags: { ids: aiIds, handles: aiHandles },
+    users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags)),
   };
   const prev = await kvGet(keys.snap(account));
-  if (prev && JSON.stringify({ windowDays: prev.windowDays, show: prev.show, scheduleConfig: prev.scheduleConfig, users: prev.users }) === JSON.stringify(snap)) return;
+  if (prev && JSON.stringify({
+    windowDays: prev.windowDays,
+    show: prev.show,
+    scheduleConfig: prev.scheduleConfig,
+    aiTags: prev.aiTags,
+    users: prev.users,
+  }) === JSON.stringify(snap)) return;
   await kvSet(keys.snap(account), { at: now(), ...snap });
 }

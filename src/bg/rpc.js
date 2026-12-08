@@ -28,6 +28,7 @@ export async function clearData(account) {
     await serial(() => kvRemove([
       keys.cursor(account), keys.snap(account), keys.alert(account),
       keys.domWarning(account), keys.scheduled(account), keys.lastPostAt(account),
+      keys.aiTags(account),
     ]));
     await clearDiagnostics(account).catch(() => {});
     return { ok: true };
@@ -74,6 +75,57 @@ function sanitizeOutboundEvent(e) {
   };
 }
 
+function sanitizeAiTagEntry(e, fallbackId = '') {
+  if (!e || typeof e !== 'object') return null;
+  const userId = String(e.userId || fallbackId || '').trim();
+  if (!/^\d{1,32}$/.test(userId)) return null;
+  const handle = safeStr(String(e.handle || '').replace(/^@/, ''), 64);
+  const name = safeStr(e.name || handle, 120);
+  const taggedAt = isValidTs(e.taggedAt) ? e.taggedAt : now();
+  return { userId, handle, name, taggedAt };
+}
+
+function sanitizeAiTagsMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const entry = sanitizeAiTagEntry(v, k);
+    if (entry) out[entry.userId] = entry;
+  }
+  return out;
+}
+
+export async function setAiTagEntry(account, { targetUserId, handle = '', name = '', tagged }) {
+  const uid = String(targetUserId || '').trim();
+  if (!/^\d{1,32}$/.test(uid)) return { error: '缺少有效的 X 数字用户 ID，无法标记。' };
+  const cleanHandle = safeStr(String(handle || '').replace(/^@/, ''), 64);
+  const cleanName = safeStr(name || cleanHandle, 120);
+  let nextTagged = false;
+  let nextMap = {};
+  let entry = null;
+  await serial(async () => {
+    const map = sanitizeAiTagsMap(await kvGet(keys.aiTags(account), {}));
+    const exists = Boolean(map[uid]);
+    nextTagged = typeof tagged === 'boolean' ? tagged : !exists;
+    if (nextTagged) {
+      const prev = map[uid];
+      entry = {
+        userId: uid,
+        handle: cleanHandle || prev?.handle || '',
+        name: cleanName || prev?.name || cleanHandle || prev?.handle || '',
+        taggedAt: prev?.taggedAt || now(),
+      };
+      map[uid] = entry;
+    } else {
+      delete map[uid];
+    }
+    nextMap = map;
+    await kvSet(keys.aiTags(account), map);
+  });
+  await refreshSnapshot(account);
+  return { ok: true, tagged: nextTagged, entry, aiTags: nextMap };
+}
+
 export async function exportBackup(account) {
   const accounts = await kvGet(keys.accounts, {});
   const acc = accounts[account];
@@ -91,12 +143,14 @@ export async function exportBackup(account) {
       fields: {
         account: '备份所属 X 账号（userId 为 X 数字用户 ID，handle 为 @用户名）',
         settings: '弹窗榜单规则与页面显示开关配置',
+        aiTags: '手动标记的 AI 账号本机名单（以 X 数字用户 ID 为键，含 handle/name/taggedAt）',
         inbound: '别人对我的回复列表（id 帖子ID、actor_id/actor_handle/actor_name 回复者、created_at 毫秒时间戳、target_post_id/conversation_id 对话归属、root_mine 是否我的主帖、text 摘要）',
         out: '我发出的回复列表（id 帖子ID、created_at 毫秒时间戳、reply_to_id/conversation_id、root_user_id/root_handle 根帖作者、own=true 表示在我自己帖子下的自回复旁证、text 摘要）',
       },
     },
     account: { userId: acc.userId || '', handle: acc.handle || '' },
     settings: await getSettings(account),
+    aiTags: sanitizeAiTagsMap(await kvGet(keys.aiTags(account), {})),
     inbound: (await getEvents(account)).map(stripAccount),
     out: (await getEvents(account, OUT)).map(stripAccount),
   };
@@ -132,8 +186,31 @@ export async function importBackup(account, backup) {
       await serial(() => kvSet(keys.settings(account), next));
       settingsRestored = true;
     }
+    let aiTagsAdded = 0;
+    if (backup.aiTags && typeof backup.aiTags === 'object' && !Array.isArray(backup.aiTags)) {
+      const incoming = sanitizeAiTagsMap(backup.aiTags);
+      if (Object.keys(incoming).length) {
+        await serial(async () => {
+          const current = sanitizeAiTagsMap(await kvGet(keys.aiTags(account), {}));
+          for (const [uid, entry] of Object.entries(incoming)) {
+            if (!current[uid]) {
+              current[uid] = entry;
+              aiTagsAdded++;
+            } else {
+              current[uid] = {
+                userId: uid,
+                handle: current[uid].handle || entry.handle,
+                name: current[uid].name || entry.name,
+                taggedAt: current[uid].taggedAt || entry.taggedAt,
+              };
+            }
+          }
+          await kvSet(keys.aiTags(account), current);
+        });
+      }
+    }
     await refreshSnapshot(account);
-    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOutPublic.length, outAdded, settingsRestored };
+    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOutPublic.length, outAdded, settingsRestored, aiTagsAdded };
   } finally {
     releaseBusy();
   }
@@ -214,6 +291,16 @@ export const handlers = {
     else await kvRemove(keys.domWarning(account));
     return {};
   },
+  async 'xir:aiTag:toggle'(msg, sender) {
+    const account = await senderAccount(msg, sender);
+    if (!account) return { error: '当前账号未启用 XYou。' };
+    return setAiTagEntry(account, {
+      targetUserId: msg.targetUserId,
+      handle: msg.handle,
+      name: msg.name,
+      tagged: typeof msg.tagged === 'boolean' ? msg.tagged : undefined,
+    });
+  },
 
   // 弹窗 RPC
   setAccountEnabled,
@@ -234,6 +321,7 @@ export const handlers = {
       settings: await getSettings(account),
       cursor: await kvGet(keys.cursor(account), {}),
       alert: await kvGet(keys.alert(account)),
+      aiTags: sanitizeAiTagsMap(await kvGet(keys.aiTags(account), {})),
       db,
       domWarning: await kvGet(keys.domWarning(account)),
     };
@@ -249,6 +337,7 @@ export const handlers = {
     return { ok: true };
   },
   getReplies: async ({ account, actorId }) => repliesOf(await getEvents(account), actorId, await getSettings(account), now(), 50, await getEvents(account, OUT)),
+  setAiTag: ({ account, targetUserId, handle, name, tagged }) => setAiTagEntry(account, { targetUserId, handle, name, tagged }),
   async setSettings({ account, patch }) {
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return { error: '无效的设置参数。' };
     if ('windowDays' in patch && !WINDOWS.includes(patch.windowDays)) return { error: '榜单范围只能是 7 天、15 天、30 天、2 个月或 3 个月' };

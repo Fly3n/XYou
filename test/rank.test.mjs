@@ -32,7 +32,7 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
   // 布尔开关：showRank/Rel/Place/ShareCopy 默认开；showSchedule/debugLog 默认关，仅显式 true 开启
-  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
   assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 30], '非法起止小时与间隔自动修正');
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);
@@ -129,4 +129,17 @@ test('周期全库搜索池（allRows）：包含上榜者、未达门槛者及�
     [['a', 1, 2, 0], ['b', null, 1, 0], ['d', null, 0, 2]],
     'allRows 包含 7 天窗口内所有互动成员，未上榜项 rank 为 null，窗口外不混入',
   );
+});
+
+test('AI 账号排除榜单：开启 showAiTag 与 aiExcludeBoard 时从榜单与快照排除，但全库搜索保留', () => {
+  const events = [ev(1, 'bot', 1), ev(2, 'bot', 2), ev(3, 'bot', 3), ev(4, 'friend', 1), ev(5, 'friend', 2)];
+  const excluded = new Set(['bot']);
+  const on = ranking(events, rules({ showAiTag: true, aiExcludeBoard: true }), NOW, [], false, excluded);
+  assert.deepEqual(on.rows.map((r) => r.actor_id), ['friend']);
+  assert.deepEqual([on.people, on.replies], [1, 2]);
+  assert.equal(on.allRows.find((r) => r.actor_id === 'bot')?.rank, null, '全库搜索保留被排除成员且 rank 为 null');
+  assert.deepEqual(Object.keys(badgeSnapshot(events, rules({ showAiTag: true, aiExcludeBoard: true }), NOW, [], false, excluded)), ['friend']);
+
+  assert.deepEqual(ranking(events, rules({ showAiTag: true, aiExcludeBoard: false }), NOW, [], false, excluded).rows.map((r) => r.actor_id), ['bot', 'friend']);
+  assert.deepEqual(ranking(events, rules({ showAiTag: false, aiExcludeBoard: true }), NOW, [], false, excluded).rows.map((r) => r.actor_id), ['bot', 'friend']);
 });

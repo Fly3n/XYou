@@ -144,6 +144,7 @@
             <li><b>关系小标</b>：<b>互</b> = 互关，<b>粉</b> = 对方关注了你。</li>
             <li><b>通知标 M</b>：在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
             <li><b>复制原文</b>：推文分享菜单中直接复制全文（含折叠长文与展开链接）。</li>
+            <li><b>手动 AI 标记</b>：在推文「···」菜单或弹窗明细中私密标记 AI 账号，可选隐藏其在通知/评论区的显示并排除出榜单。</li>
             <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位；关闭后同步停用排期旁听。</li>
           </ul>
         </div>
@@ -164,6 +165,24 @@
           <span class="switch-text">推文分享菜单「复制原文」</span>
           <input type="checkbox" class="switch" id="showShareCopy">
         </label>
+        <label class="switch-row">
+          <span class="switch-text">手动 AI 账号标记与隐藏</span>
+          <input type="checkbox" class="switch" id="showAiTag">
+        </label>
+        <div class="sub-opts" id="aiTagOpts" hidden>
+          <div class="check-grid">
+            <label class="mini-check"><input type="checkbox" id="aiHideNotifications"><span>通知列表隐藏</span></label>
+            <label class="mini-check"><input type="checkbox" id="aiHideReplies"><span>帖子评论区隐藏</span></label>
+            <label class="mini-check"><input type="checkbox" id="aiExcludeBoard"><span>不计入回复榜</span></label>
+          </div>
+          <details class="mini-fold" id="aiListFold">
+            <summary id="aiListSummary">已标名单（0 人）</summary>
+            <div class="ai-list-body">
+              <input type="search" id="aiListSearch" placeholder="筛名字或 @ID">
+              <ul class="ai-list" id="aiList"></ul>
+            </div>
+          </details>
+        </div>
         <label class="switch-row">
           <span class="switch-text">发帖排期快捷档期</span>
           <input type="checkbox" class="switch" id="showSchedule">

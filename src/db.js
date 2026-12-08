@@ -174,6 +174,7 @@ export const keys = {
   cursor: (a) => `cursor:${a}`, // { newestId, earliestTs, lastPruneAt, prunedAt, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts }
   scheduled: (a) => `scheduled:${a}`, // { items: [{ id, executeAt, text }], recentSent: [{ id, executeAt, text }], syncedAt }
   lastPostAt: (a) => `lastPostAt:${a}`, // 最近一次电脑端原创/引用主帖时间戳，用于顺延首个可用档
+  aiTags: (a) => `aiTags:${a}`, // 手动标记的 AI 账号名单：{ [userId]: { userId, handle, name, taggedAt } }
   snap: (a) => `snap:${a}`, // 内联标签快照
   alert: (a) => `alert:${a}`, // 异常提示
   domWarning: (a) => `domWarning:${a}`,

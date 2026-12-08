@@ -128,6 +128,7 @@ const XIRRel = (() => {
    */
   function extract(body) {
     const users = [];
+    const profiles = [];
     const tweets = [];
     const seenLegacy = new WeakSet();
     const stack = [body];
@@ -144,9 +145,12 @@ const XIRRel = (() => {
       const handle = o.core?.screen_name || lg?.screen_name || (typeof o.id_str === 'string' && typeof o.screen_name === 'string' ? o.screen_name : null);
       const uid = typeof o.rest_id === 'string' ? o.rest_id : o.id_str;
       if (handle && typeof handle === 'string' && uid && !o.conversation_id_str && !lg?.conversation_id_str) {
+        const lower = handle.toLowerCase();
+        const name = o.core?.name || lg?.name || o.name || handle;
+        profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle });
         // 关系字段只在为真时出现的情况也有，所以：这几个地方只要出现过其中一个字段，就认为关系是已知的
         const src = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
-        if (src) users.push({ id: uid, handle: handle.toLowerCase(), following: src.following === true, followedBy: src.followed_by === true });
+        if (src) users.push({ id: uid, handle: lower, following: src.following === true, followedBy: src.followed_by === true });
       }
       // 帖子：GraphQL 是 { rest_id, legacy: { conversation_id_str, ... } }，REST 是帖子对象本身；
       // GraphQL 外层已合入 legacy 后标记 seenLegacy，避免再次把内层 legacy 当独立帖子重提、丢失外层 note_tweet/quoted_status_permalink
@@ -167,7 +171,7 @@ const XIRRel = (() => {
       }
       for (const k in o) if (o[k] && typeof o[k] === 'object') stack.push(o[k]);
     }
-    return { users, tweets };
+    return { users, profiles, tweets };
   }
 
   /** 关系归成一个词：mutual 互关 / fan 他关注我 / following 我关注他 / none 互不关注 */
@@ -199,17 +203,22 @@ const XIRRel = (() => {
   }
 
   const rel = new Map(); // 小写 handle -> 'mutual' | 'fan' | 'following' | 'none'
+  const usersByHandle = new Map(); // 小写 handle -> { id, handle, rawHandle, name }
+  const usersById = new Map(); // 数字 userId -> { id, handle, rawHandle, name }
+  const userByHandle = (handle) => (handle ? usersByHandle.get(String(handle).toLowerCase()) || null : null);
+  const userById = (id) => (id ? usersById.get(String(id)) || null : null);
   const tweets = new Map(); // 帖子 ID -> { uid, conv, rtoStatus, rtoUser }
   const convOwners = new Map(); // 对话根帖 ID -> 根帖作者数字 ID（由根帖本身或一级回复直接推断，O(1) 查询）
   const tweetTexts = new Map(); // 帖子 ID -> { text, isNote }
   const tweetText = (id) => (id ? tweetTexts.get(String(id))?.text || null : null);
   const ops = new Set(); // 这个页面发过的接口请求的名字，只留最近 40 个（诊断用）
   // notificationsTaps / repliesTaps / postsTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
+  const dataListeners = new Set();
   const api = {
-    extract, formatTweetText, relOf, placeOf, rel, tweets, convOwners, tweetTexts, tweetText, ops,
+    extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, ops,
     notificationsTaps: [], repliesTaps: [], postsTaps: [],
     onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
-    onChange: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
+    onChange: null, onDataChange: (fn) => dataListeners.add(fn), onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
   };
 
   // 页面开久了会越攒越多，超了就把最早的一批丢掉
@@ -231,6 +240,12 @@ const XIRRel = (() => {
     }
     const got = extract(body);
     let changed = false;
+    for (const p of got.profiles) {
+      const prev = usersById.get(p.id);
+      if (!prev || prev.handle !== p.handle || prev.name !== p.name) changed = true;
+      usersByHandle.set(p.handle, p);
+      usersById.set(p.id, p);
+    }
     for (const u of got.users) {
       const r = relOf(u);
       if (rel.get(u.handle) !== r) changed = true;
@@ -252,10 +267,17 @@ const XIRRel = (() => {
       }
     }
     trim(rel, 8000);
+    trim(usersByHandle, 8000);
+    trim(usersById, 8000);
     trim(tweets, 8000);
     trim(convOwners, 8000);
     trim(tweetTexts, 2000);
-    if (changed) api.onChange?.();
+    if (changed) {
+      api.onChange?.();
+      for (const fn of dataListeners) {
+        try { fn(); } catch {}
+      }
+    }
   }
 
   // 开关与登录会话共同决定本页是否工作。切换时清掉上一账号留在页面里的信息。
@@ -310,6 +332,8 @@ const XIRRel = (() => {
     if (session?.account === account && session?.activation === entry?.activation) return session;
     session = account ? { account, userId, activation: entry.activation, handle: entry.handle } : null;
     rel.clear();
+    usersByHandle.clear();
+    usersById.clear();
     tweets.clear();
     convOwners.clear();
     tweetTexts.clear();
