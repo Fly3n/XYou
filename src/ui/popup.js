@@ -154,15 +154,16 @@ function detailRow(row) {
 }
 
 function renderBoardSummary(q, matchedCount) {
-  const bar = $('boardSummary');
-  if (!view.rules) {
-    bar.hidden = true;
+  const hint = $('boardHint');
+  if (!view.rules || (!view.eventCount && !view.allRows.length)) {
+    hint.hidden = true;
     return;
   }
   const label = windowLabel(view.rules.windowDays);
-  const base = `最近${label} · ${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
-  $('boardHint').textContent = q ? `${base} · 周期内匹配 ${matchedCount} 人` : base;
-  bar.hidden = !view.eventCount && !view.allRows.length;
+  const full = `最近${label} · ${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
+  hint.textContent = q ? `匹配 ${matchedCount} 人` : `${view.people}人 · ${view.replies}次`;
+  hint.title = q ? `${full} · 周期内匹配 ${matchedCount} 人` : full;
+  hint.hidden = false;
 }
 
 function renderList() {
@@ -503,10 +504,6 @@ function renderDataSettings(s, rules, { handle }) {
   $('scheduleEndHour').value = String(rules.scheduleEndHour);
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
 
-  $('velocityOpts').hidden = !rules.showVelocity;
-  $('velocityMinVph').value = String(rules.velocityMinVph);
-  $('velocityMinBreakout').value = String(rules.velocityMinBreakout);
-
   $('aiTagOpts').hidden = !rules.showAiTag;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
@@ -786,8 +783,6 @@ $('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNot
 $('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));
 $('aiExcludeBoard').addEventListener('change', (e) => saveRules({ aiExcludeBoard: e.target.checked }));
 $('aiListSearch').addEventListener('input', renderAiTagList);
-$('velocityMinVph').addEventListener('change', (e) => saveRules({ velocityMinVph: Number(e.target.value) }));
-$('velocityMinBreakout').addEventListener('change', (e) => saveRules({ velocityMinBreakout: Number(e.target.value) }));
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));
 $('debugLog').addEventListener('change', (e) => saveRules({ debugLog: e.target.checked }));

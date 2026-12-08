@@ -341,8 +341,17 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 .tabs button:hover { background: none; color: var(--fg); }
 .tabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
 
-.toolbar { flex-wrap: nowrap; }
-.toolbar #search { flex: 1; min-width: 0; }
+.toolbar { flex-wrap: nowrap; gap: 6px; }
+.toolbar #window { flex: 0 0 auto; padding: 4px 7px; }
+.toolbar-stat {
+  flex: 0 0 auto;
+  color: var(--dim);
+  font-size: 11px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.toolbar #search { flex: 1 1 auto; min-width: 96px; padding: 4px 8px; }
 
 /* 次数小块：颜色变量来自 content/badge.css 的 [data-xir-c] */
 .chip {
@@ -452,30 +461,27 @@ body.is-tab #list { max-height: 420px; }
   line-height: 16px;
 }
 
-/* 设置页折叠子选项区（AI 标签 / 流速门槛等） */
+/* 设置页展开子选项区：与 .sched-opts 统一的柔和左竖线缩进风格，垂直一列排列 */
 .sub-opts {
-  margin: 2px 0 8px;
-  padding: 7px 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg);
-}
-.check-grid {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0 6px 4px;
+  padding: 5px 0 4px 12px;
+  border-left: 2px solid var(--line);
 }
 .mini-check {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 7px;
   font-size: 12px;
   color: var(--fg);
   cursor: pointer;
+  user-select: none;
 }
 .mini-check input { margin: 0; accent-color: var(--accent); }
 .mini-fold {
-  margin-top: 7px;
+  margin-top: 2px;
   padding-top: 6px;
   border-top: 1px dashed var(--line);
 }

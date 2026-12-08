@@ -14,7 +14,6 @@ function createVelocitySandbox(opts = {}) {
   const snapData = {
     'snap:uid-1': opts.snap || {
       show: { velocity: true },
-      velocityConfig: { minVph: 1000, minBreakout: 3 },
     },
   };
   const sandbox = {
@@ -55,41 +54,38 @@ function createVelocitySandbox(opts = {}) {
   };
 }
 
-test('推文流速与破圈算法：15 分钟平滑、72 小时活跃窗、500 粉平滑与回复帖过滤', () => {
+test('推文流速算法：15 分钟平滑、72 小时活跃窗、三档分色与回复帖过滤', () => {
   const { api } = createVelocitySandbox();
   const NOW = Date.UTC(2026, 11, 8, 12, 0, 0);
   const HOUR = 3_600_000;
 
   // 刚发 1 分钟拿到 300 浏览：按 15 分钟（0.25h）平滑后为 1200/h（非 18000/h 虚高）
-  const fresh = api.computeVelocity({ views: 300, createdAt: NOW - 60_000, followers: 5000, isReply: false }, { minVph: 1000, minBreakout: 3 }, NOW);
+  const fresh = api.computeVelocity({ views: 300, createdAt: NOW - 60_000, isReply: false }, NOW);
   assert.ok(fresh);
   assert.equal(Math.round(fresh.vph), 1200);
   assert.equal(fresh.label, '1.2K/h');
   assert.equal(fresh.tier, 'cool');
 
-  // 浏览不足 300 或回复帖均不显示
-  assert.equal(api.computeVelocity({ views: 250, createdAt: NOW - 60_000, followers: 10, isReply: false }, { minVph: 500, minBreakout: 2 }, NOW), null);
-  assert.equal(api.computeVelocity({ views: 50_000, createdAt: NOW - HOUR, followers: 1000, isReply: true }, { minVph: 500, minBreakout: 2 }, NOW), null);
+  // 低浏览活跃帖同样正常显示流速（无手动门槛限制）
+  const low = api.computeVelocity({ views: 400, createdAt: NOW - 2 * HOUR, isReply: false }, NOW);
+  assert.equal(low.label, '200/h');
+  assert.equal(low.tier, 'cool');
 
-  // 10 粉小号拿到 1000 浏览：按 500 粉基线平滑为 2.0x（不满足默认 3x 破圈，避免假破圈）
-  assert.equal(api.computeVelocity({ views: 1000, createdAt: NOW - 10 * HOUR, followers: 10, isReply: false }, { minVph: 1000, minBreakout: 3 }, NOW), null);
+  // 浏览不足 100、回复帖、超过 72 小时老帖均不显示
+  assert.equal(api.computeVelocity({ views: 80, createdAt: NOW - 60_000, isReply: false }, NOW), null);
+  assert.equal(api.computeVelocity({ views: 50_000, createdAt: NOW - HOUR, isReply: true }, NOW), null);
+  assert.equal(api.computeVelocity({ views: 50_000, createdAt: NOW - 80 * HOUR, isReply: false }, NOW), null);
 
-  // 2 小时 25000 浏览、2000 粉：12.5K/h + 12.5x -> hot 红档
-  const hot = api.computeVelocity({ views: 25_000, createdAt: NOW - 2 * HOUR, followers: 2000, isReply: false }, { minVph: 1000, minBreakout: 3 }, NOW);
+  // 2 小时 25000 浏览 -> 12.5K/h -> hot 红档；2 小时 8000 浏览 -> 4.0K/h -> warm 橙档
+  const hot = api.computeVelocity({ views: 25_000, createdAt: NOW - 2 * HOUR, isReply: false }, NOW);
   assert.equal(hot.tier, 'hot');
-  assert.equal(hot.hitVph, true);
-  assert.equal(hot.hitBreakout, true);
-  assert.equal(hot.label, '13K/h · 13x');
-
-  // 超过 72 小时老帖不再显示流速，但若仍大幅破圈可展示破圈倍数
-  const oldBreakout = api.computeVelocity({ views: 10_000, createdAt: NOW - 100 * HOUR, followers: 1000, isReply: false }, { minVph: 1000, minBreakout: 3 }, NOW);
-  assert.equal(oldBreakout.vph, null);
-  assert.equal(oldBreakout.hitVph, false);
-  assert.equal(oldBreakout.hitBreakout, true);
-  assert.equal(oldBreakout.label, '10x');
+  assert.equal(hot.label, '13K/h');
+  const warm = api.computeVelocity({ views: 8_000, createdAt: NOW - 2 * HOUR, isReply: false }, NOW);
+  assert.equal(warm.tier, 'warm');
+  assert.equal(warm.label, '4.0K/h');
 });
 
-test('rel.js 旁听提取 views.count 与 followers_count 供流速模块零请求读取', () => {
+test('rel.js 旁听提取 views.count 供流速模块零请求读取', () => {
   const got = globalThis.XIRRel.extract({
     data: {
       tweet: {
@@ -115,9 +111,7 @@ test('rel.js 旁听提取 views.count 与 followers_count 供流速模块零请�
     },
   });
   assert.equal(got.tweets[0].views, 15000);
-  assert.equal(got.tweets[0].followers, 2500);
   assert.ok(Number.isFinite(got.tweets[0].createdAt));
-  assert.equal(got.profiles[0].followers, 2500);
 });
 
 test('velocity.js 生命周期：关闭开关立刻 disconnect 观察器（零空转）', async () => {
@@ -131,7 +125,7 @@ test('velocity.js 生命周期：关闭开关立刻 disconnect 观察器（零�
   assert.ok(getCounts().observeCount >= 1);
 
   const before = getCounts().disconnectCount;
-  triggerSnap({ show: { velocity: false }, velocityConfig: { minVph: 1000, minBreakout: 3 } });
+  triggerSnap({ show: { velocity: false } });
   assert.ok(getCounts().disconnectCount > before);
   assert.equal(removed.length, 1);
 });

@@ -237,9 +237,9 @@ export const DEMO_FEED_ITEMS = [
     text: '整理了一套纯本地浏览器插件的零请求旁听架构笔记，不碰 Cookie、不跑轮询，完整开源可以直接拿去抄作业。',
     isMineRoot: false,
     velocity: {
-      label: '4.8K/h · 6.2x',
+      label: '4.8K/h',
       tier: 'warm',
-      title: '发布 2.5 小时 · 浏览 12K · 流速 4.8K/h · 粉丝 1.9K · 破圈 6.2x',
+      title: '发布 2.5 小时 · 浏览 12K · 流速 4.8K/h',
     },
     stats: { reply: 28, repost: 64, like: 312, view: '1.2万' },
   },

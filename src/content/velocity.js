@@ -1,7 +1,6 @@
-// 内容脚本：推文流速与破圈倍数角标（纯旁听、零主动请求、受设置页独立开关与门槛控制）。
-// - 流速：views / max(ageHours, 0.25)，15 分钟平滑防止刚发帖虚高，仅展示 72 小时活跃窗内且浏览 >= 300 的非回复主帖；
-// - 破圈倍数：views / max(followers, 500)，500 粉平滑防止极小号误报；
-// - 低噪原则：仅满足流速或破圈门槛之一时才渲染角标，普通推文零注入；关闭开关立刻 disconnect()。
+// 内容脚本：推文流速角标（纯旁听、零主动请求、受设置页独立开关控制）。
+// - 流速：views / max(ageHours, 0.25)，15 分钟平滑防止刚发帖虚高，仅展示 72 小时活跃窗内且浏览 >= 100 的非回复主帖；
+// - 关闭开关立刻 disconnect() 并清理角标，零空转。
 /* global XIRRel */
 
 (() => {
@@ -11,16 +10,14 @@
     statusLink: 'a[href*="/status/"]',
   };
   const TWITTER_EPOCH = 1288834974657n;
-  const MIN_VIEWS = 300;
+  const MIN_VIEWS = 100;
   const MIN_AGE_HOURS = 0.25; // 15 分钟平滑下限
   const MAX_VELOCITY_AGE_HOURS = 72; // 72 小时活跃窗口
-  const MIN_FOLLOWERS_BASE = 500; // 500 粉平滑基线
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
 
   let account = null;
   let enabled = false;
-  let config = { minVph: 1000, minBreakout: 3 };
 
   const isActive = () => alive() && enabled && !!account && XIRRel.session?.()?.account === account;
 
@@ -51,59 +48,26 @@
   }
 
   /**
-   * 计算单条推文的流速与破圈倍数。不满足门槛或非活跃主帖返回 null。
-   * @param {{ id?: string, views?: number|null, createdAt?: number|null, followers?: number|null, isReply?: boolean }} metric
-   * @param {{ minVph?: number, minBreakout?: number }} cfg
+   * 计算单条推文的小时流速。非活跃主帖或浏览不足返回 null。
+   * @param {{ id?: string, views?: number|null, createdAt?: number|null, isReply?: boolean }} metric
    * @param {number} [now]
    */
-  function computeVelocity(metric, cfg = {}, now = Date.now()) {
+  function computeVelocity(metric, now = Date.now()) {
     if (!metric || metric.isReply) return null;
     const views = Number(metric.views);
     if (!Number.isFinite(views) || views < MIN_VIEWS) return null;
 
-    const minVph = Number(cfg.minVph) || 1000;
-    const minBreakout = Number(cfg.minBreakout) || 3;
-
     const createdAt = Number.isFinite(metric.createdAt) ? metric.createdAt : snowflakeToTs(metric.id);
-    const ageHours = createdAt ? Math.max(0, (now - createdAt) / 3_600_000) : null;
-    const vph = ageHours !== null && ageHours <= MAX_VELOCITY_AGE_HOURS
-      ? views / Math.max(ageHours, MIN_AGE_HOURS)
-      : null;
+    if (!createdAt) return null;
+    const ageHours = Math.max(0, (now - createdAt) / 3_600_000);
+    if (ageHours > MAX_VELOCITY_AGE_HOURS) return null;
 
-    const hasFollowers = metric.followers !== null && metric.followers !== undefined && Number.isFinite(Number(metric.followers)) && Number(metric.followers) >= 0;
-    const followers = hasFollowers ? Number(metric.followers) : null;
-    const breakout = hasFollowers ? views / Math.max(followers, MIN_FOLLOWERS_BASE) : null;
+    const vph = views / Math.max(ageHours, MIN_AGE_HOURS);
+    const tier = vph >= 10_000 ? 'hot' : vph >= 3_000 ? 'warm' : 'cool';
+    const label = `${fmtCompactNum(vph)}/h`;
+    const title = `发布 ${fmtAge(ageHours)} · 浏览 ${fmtCompactNum(views)} · 流速 ${label}`;
 
-    const hitVph = vph !== null && vph >= minVph;
-    const hitBreakout = breakout !== null && breakout >= minBreakout;
-    if (!hitVph && !hitBreakout) return null;
-
-    const parts = [];
-    if (hitVph) parts.push(`${fmtCompactNum(vph)}/h`);
-    if (hitBreakout) parts.push(`${breakout >= 10 ? Math.round(breakout) : breakout.toFixed(1)}x`);
-
-    const tier = (vph !== null && vph >= 10_000) || (breakout !== null && breakout >= 10)
-      ? 'hot'
-      : (vph !== null && vph >= 3_000) || (breakout !== null && breakout >= 5)
-        ? 'warm'
-        : 'cool';
-
-    const titleParts = [];
-    if (ageHours !== null) titleParts.push(`发布 ${fmtAge(ageHours)}`);
-    titleParts.push(`浏览 ${fmtCompactNum(views)}`);
-    if (vph !== null) titleParts.push(`流速 ${fmtCompactNum(vph)}/h`);
-    if (hasFollowers) titleParts.push(`粉丝 ${fmtCompactNum(followers)} · 破圈 ${breakout.toFixed(1)}x`);
-
-    return {
-      vph,
-      breakout,
-      hitVph,
-      hitBreakout,
-      tier,
-      ageHours,
-      label: parts.join(' · '),
-      title: titleParts.join(' · '),
-    };
+    return { vph, tier, ageHours, label, title };
   }
 
   // ---------- DOM 渲染（低噪、零主动请求） ----------
@@ -135,7 +99,7 @@
     if (!nameEl) return;
     const tid = tweetIdOf(article);
     const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
-    const res = isActive() && metric ? computeVelocity(metric, config) : null;
+    const res = isActive() && metric ? computeVelocity(metric) : null;
     let badge = nameEl.querySelector('.xir-vel');
     if (!res) {
       badge?.remove();
@@ -181,10 +145,6 @@
 
   function applySnap(snap) {
     enabled = snap?.show?.velocity === true;
-    config = {
-      minVph: snap?.velocityConfig?.minVph || 1000,
-      minBreakout: snap?.velocityConfig?.minBreakout || 3,
-    };
     if (isActive() && document.body) {
       domObserver.observe(document.body, { childList: true, subtree: true });
       scheduleScan();
