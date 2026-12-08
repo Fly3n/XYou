@@ -29,6 +29,8 @@ X 页面自身网络响应
 | `src/content/schedule-ui.js` | X 原生排期弹窗快捷档期条：按需挂载观察器，识别原生表单（`data-testid` 优先、语义兜底）、上下空档切换、三段式时间轴、点击填入日期/时间，绝不代点确认或发布 | X 改排期弹窗结构 |
 | `src/content/content.js` | 账号识别、转发旁听响应、注入名次小药丸 / 关系（互 / 粉）/ 通知归属（`M`）标签（纯 DOM `createElementNS` 构造 SVG）、一次性 DOM 结构自检与扩展更新后旧页右下角轻提示；未启用账号断开观察器；X DOM 选择器集中在顶部 `SEL` | X 改页面结构 |
 | `src/content/share-copy.js` | 分享菜单注入「复制原文」：受账号启用状态与 `snap:<account>.show.shareCopy` 控制，仅在点击分享按钮后的短窗口内挂载观察器；优先读 `rel.js` 原文内存（`XIRRel.tweetText`），无则退回纯 DOM 解析；不发请求 | X 改分享菜单或推文 DOM |
+| `src/content/ai-tag.js` | 手动 AI 账号标记与隐藏：受 `snap:<account>.show.aiTag` 与 `aiTags` 列表控制，借用推文原生 `···` 菜单短窗口注入「标记为 AI / 取消 AI 标记」，在用户名旁挂 `AI` 小标，按开关在通知页/评论区通过 CSS 隐藏已标账号条目（不删除 React 节点），零请求 | X 改更多菜单或推文 DOM |
+| `src/content/velocity.js` | 推文流速与破圈倍数角标：纯逻辑计算（15 分钟平滑、72 小时活跃窗、500 粉平滑）+ 独立内容脚本，读 `rel.js` 旁听指标内存，按 `snap:<account>.velocityConfig` 门槛低噪渲染角标，关闭时断开观察器，零请求 | 改流速/破圈算法或推文 DOM |
 | `src/content/badge.css` | 时间线小药丸（8 色实心调色板）、关系/`M` 小标、排期快捷档期条、复制原文提示与旧页更新轻提示样式（弹窗共用色板） | 改内联样式 |
 | `src/background.js` | Service Worker 入口：集中注册 Chrome 事件监听（`runtime.onInstalled` / `runtime.onStartup` / `alarms.onAlarm` / `runtime.onMessage`），注册 12 小时本地维护闹钟 | 增删顶级事件入口 |
 | `src/bg/runtime.js` | 后台共用常量（`TICK_ALARM` / `X_TABS`）、账号启用查询、并发 `busy` 锁、串行 `serial` 队列、`updateCursor`、`board` 与 `refreshSnapshot` 快照计算 | 改锁或快照计算 |
@@ -49,7 +51,7 @@ X 页面自身网络响应
 
 1. **接口 / DOM 隔离红线**（由 `scripts/check-contracts.mjs` 自动校验）：
    - X 接口字段与路径只能出现在 `src/x/parser.js`，旁听层 `src/content/tap.js` 与 `src/content/rel.js` 为明确例外，仅做旁听路由与内存解析，不得发请求或落盘候选数据。
-   - X 页面 DOM 选择器只能出现在 `src/content/content.js`、`src/content/schedule-ui.js` 与 `src/content/share-copy.js`，各自在顶部 `SEL` 集中维护。
+   - X 页面 DOM 选择器只能出现在 `src/content/content.js`、`src/content/schedule-ui.js`、`src/content/share-copy.js`、`src/content/ai-tag.js` 与 `src/content/velocity.js`，各自在顶部 `SEL` 集中维护。
 2. **零主动请求与零轮询红线**（同样受契约校验）：
    - `src/` 下除 `tap.js` 拦截包裹 `window.fetch` 外，禁止出现 `fetch(`；全仓 `src/` 禁止出现 `x-csrf-token`、内置 Bearer Token、`xir:fetch` 与 `setInterval(`。
 3. **后台模块化红线**（同样受契约校验）：
