@@ -159,10 +159,9 @@ function renderBoardSummary(q, matchedCount) {
     hint.hidden = true;
     return;
   }
-  const label = windowLabel(view.rules.windowDays);
-  const full = `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
-  hint.textContent = q ? `周期内匹配 ${matchedCount} 人 · 共 ${view.people} 人` : full;
-  hint.title = q ? `最近${label} · ${full} · 周期内匹配 ${matchedCount} 人` : `最近${label} · ${full}`;
+  hint.textContent = q
+    ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人`
+    : `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
   hint.hidden = false;
 }
 
