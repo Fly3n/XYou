@@ -141,25 +141,30 @@ function detailRow(row) {
   if (!d) return el('li', { className: 'detail hint', textContent: '读取中…' });
   if (d.error) return el('li', { className: 'detail hint', textContent: '读取明细失败，收起后再试。' });
   const isAi = Boolean(view.aiTags?.[row.actor_id]);
-  const bar = view.rules?.showAiTag ? [
-    el('div', { className: 'detail-bar' }, [
-      (() => {
-        const btn = el('button', { type: 'button', textContent: isAi ? '取消 AI 标记' : '标记为 AI' });
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          act('setAiTag', {
-            targetUserId: row.actor_id,
-            handle: row.handle,
-            name: row.name,
-            tagged: !isAi,
-          });
+  const aiBtn = view.rules?.showAiTag ? [
+    (() => {
+      const btn = el('button', {
+        type: 'button',
+        className: `detail-ai-btn${isAi ? ' is-on' : ''}`,
+        dataset: { xirC: view.rules.aiTagColor || 'purple' },
+        textContent: 'AI',
+        title: isAi ? '已标记为 AI 账号，点击取消' : '点击标记为 AI 账号',
+        ariaPressed: String(isAi),
+      });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        act('setAiTag', {
+          targetUserId: row.actor_id,
+          handle: row.handle,
+          name: row.name,
+          tagged: !isAi,
         });
-        return btn;
-      })(),
-    ]),
+      });
+      return btn;
+    })(),
   ] : [];
   return el('li', { className: 'detail' }, [
-    ...bar,
+    ...aiBtn,
     el('div', { className: 'reply-columns' }, [
       replyColumn('他回我', d),
       replyColumn('我回他', d.outbound, view.outCountable),
