@@ -54,19 +54,19 @@ function createVelocitySandbox(opts = {}) {
   };
 }
 
-test('推文流速算法：15 分钟平滑、72 小时活跃窗、四档低噪分色与回复帖过滤', () => {
+test('推文流速算法：15 分钟平滑、72 小时活跃窗、极简三档配色与回复帖过滤', () => {
   const { api } = createVelocitySandbox();
   const NOW = Date.UTC(2026, 11, 8, 12, 0, 0);
   const HOUR = 3_600_000;
 
-  // 刚发 1 分钟拿到 300 浏览：按 15 分钟（0.25h）平滑后为 1200/h（起量暖橙 warm，非 18000/h 虚高）
+  // 刚发 1 分钟拿到 300 浏览：按 15 分钟（0.25h）平滑后为 1200/h（≥1K/h 正在火 hot，非 18000/h 虚高）
   const fresh = api.computeVelocity({ views: 300, createdAt: NOW - 60_000, isReply: false }, NOW);
   assert.ok(fresh);
   assert.equal(Math.round(fresh.vph), 1200);
   assert.equal(fresh.label, '1.2K/h');
-  assert.equal(fresh.tier, 'warm');
+  assert.equal(fresh.tier, 'hot');
 
-  // 低浏览活跃帖（<1K/h）走极淡中性灰 cool 档
+  // 低浏览活跃帖（<1K/h）走纯净无底色灰字 cool 档
   const low = api.computeVelocity({ views: 400, createdAt: NOW - 2 * HOUR, isReply: false }, NOW);
   assert.equal(low.label, '200/h');
   assert.equal(low.tier, 'cool');
@@ -130,35 +130,27 @@ test('velocity.js 生命周期：关闭开关立刻 disconnect 观察器（零�
   assert.equal(removed.length, 1);
 });
 
-test('velocity.js 挂载位置：优先插在推文右上角 ··· 按钮组的正左侧', async () => {
+test('velocity.js 挂载位置：跳过第三方占位节点并插在右上角按钮组内部第一个真实按钮左侧', async () => {
   const inserted = [];
-  const makeNode = (name) => ({
+  const makeNode = (name, attrs = {}) => ({
     name,
     children: [],
     dataset: {},
     parentElement: null,
     nextElementSibling: null,
+    hasAttribute: (k) => k in attrs,
     append(...kids) {
       for (const k of kids) {
         k.parentElement = this;
         this.children.push(k);
       }
     },
-    appendChild(k) {
-      k.parentElement = this;
-      this.children.push(k);
-      return k;
-    },
     insertBefore(node, ref) {
       node.parentElement = this;
       node.nextElementSibling = ref;
       inserted.push({ container: this.name, before: ref.name, node });
     },
-    setAttribute() {},
-    querySelector(sel) {
-      if (sel === '.xir-vel-num') return this.children.find((c) => c.className === 'xir-vel-num') || null;
-      return null;
-    },
+    querySelector: () => null,
     querySelectorAll: () => [],
     contains(target) {
       let cur = target;
@@ -174,6 +166,8 @@ test('velocity.js 挂载位置：优先插在推文右上角 ··· 按钮组的
   const headerRow = makeNode('headerRow');
   const nameEl = makeNode('userName');
   const rightGroup = makeNode('rightGroup');
+  const plasmoGhost = makeNode('plasmoGhost', { 'data-plasmo-shadow-container': '' });
+  const grokBtn = makeNode('grokBtn');
   const caret = makeNode('caret');
   const timeLink = {
     parentElement: nameEl,
@@ -183,7 +177,7 @@ test('velocity.js 挂载位置：优先插在推文右上角 ··· 按钮组的
   headerRow.parentElement = article;
   nameEl.parentElement = headerRow;
   rightGroup.parentElement = headerRow;
-  caret.parentElement = rightGroup;
+  rightGroup.append(plasmoGhost, grokBtn, caret);
   article.querySelector = (s) => (s === '[data-testid="User-Name"]' ? nameEl : null);
   article.querySelectorAll = (s) => {
     if (s === '[data-testid="caret"]') return [caret];
@@ -196,7 +190,6 @@ test('velocity.js 挂载位置：优先插在推文右上角 ··· 按钮组的
   const doc = {
     body: {},
     createElement: (tag) => makeNode(tag),
-    createElementNS: (_ns, tag) => makeNode(tag),
     querySelector: () => article,
     querySelectorAll: (s) => (s === 'article[data-testid="tweet"]' ? [article] : []),
   };
@@ -213,7 +206,7 @@ test('velocity.js 挂载位置：优先插在推文右上角 ··· 按钮组的
   await new Promise((r) => setTimeout(r, 0));
 
   assert.equal(inserted.length, 1);
-  assert.equal(inserted[0].container, 'headerRow');
-  assert.equal(inserted[0].before, 'rightGroup');
+  assert.equal(inserted[0].container, 'rightGroup');
+  assert.equal(inserted[0].before, 'grokBtn');
   assert.equal(inserted[0].node.dataset.xirV, 'viral');
 });

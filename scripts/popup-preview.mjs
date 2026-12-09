@@ -189,7 +189,7 @@ function renderDemoFeedHtml(theme = 'dark') {
       ? '<span class="xir-chip xir-ai-chip" data-xir-k="ai" title="已手动标记为 AI 账号">AI</span>'
       : '';
     const velChip = item.velocity
-      ? `<span class="xir-vel" style="margin-left:auto" data-xir-v="${escHtml(item.velocity.tier)}" title="${escHtml(item.velocity.title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 1.5 3.5 9h4l-1 5.5 6-7.5h-4z"/></svg><span class="xir-vel-num">${escHtml(item.velocity.label)}</span></span>`
+      ? `<span class="xir-vel" style="margin-left:auto" data-xir-v="${escHtml(item.velocity.tier)}" title="${escHtml(item.velocity.title)}">${escHtml(item.velocity.label)}</span>`
       : '';
     const replyLine = item.replyingTo
       ? `<div class="reply-to">回复 <span class="mention">${escHtml(item.replyingTo)}</span></div>`

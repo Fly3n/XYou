@@ -69,52 +69,41 @@
 article.xir-ai-hidden {
   display: none !important;
 }
-/* 推文流速角标（挂载于推文右上角 ··· 按钮左侧，四档低噪配色：灰 / 橙 / 轻红 / 实心红） */
+/* 推文流速角标（挂载于推文右上角 ··· 按钮组最左侧，极简三档配色：普通无底色灰字 / ≥1K 正在火轻红 / ≥10K 爆款实心红） */
 .xir-vel {
   flex: 0 0 auto;
   align-self: center;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  height: 19px;
-  margin-left: 6px;
+  height: 18px;
   margin-right: 4px;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: 999px;
-  font: 600 11px/19px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font: 600 11px/18px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   cursor: default;
   font-variant-numeric: tabular-nums;
-  background: rgba(113, 118, 123, 0.12);
+  background: transparent;
   color: #71767b;
+  opacity: 0.85;
   border: 1px solid transparent;
 }
-.xir-vel svg {
-  width: 10px;
-  height: 10px;
-  fill: currentColor;
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-.xir-vel[data-xir-v="warm"] {
-  background: rgba(234, 88, 12, 0.12);
-  color: #ea580c;
-  border-color: rgba(234, 88, 12, 0.35);
-}
 .xir-vel[data-xir-v="hot"] {
+  padding: 0 6px;
   font-weight: 700;
-  background: rgba(225, 29, 72, 0.13);
-  color: #e11d48;
-  border-color: rgba(225, 29, 72, 0.45);
+  opacity: 1;
+  background: rgba(244, 33, 46, 0.1);
+  color: #f4212e;
+  border-color: rgba(244, 33, 46, 0.28);
 }
 .xir-vel[data-xir-v="viral"] {
+  padding: 0 7px;
   font-weight: 700;
-  background: #e11d48;
-  color: #fff;
-  border-color: #e11d48;
-}
-.xir-vel[data-xir-v="viral"] svg {
   opacity: 1;
+  background: #f4212e;
+  color: #fff;
+  border-color: #f4212e;
 }
 .xir-badge + .xir-chip { margin-left: 6px; }
 

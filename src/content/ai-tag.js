@@ -352,12 +352,12 @@
     aiIds = new Set(Array.isArray(snap?.aiTags?.ids) ? snap.aiTags.ids : []);
     aiHandles = new Map(Object.entries(snap?.aiTags?.handles || {}));
     aiColor = snap?.aiTags?.color || 'purple';
-    if (isActive() && document.body) {
+    if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0)) {
       domObserver.observe(document.body, { childList: true, subtree: true });
       scheduleScan();
     } else {
       domObserver.disconnect();
-      stopMenuWatch();
+      if (!isActive()) stopMenuWatch();
       cleanupDom();
     }
   }
