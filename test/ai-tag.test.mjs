@@ -106,6 +106,7 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
     matches(sel) {
       if (sel === 'article[data-testid="tweet"]') return this.tagName === 'ARTICLE' && this.getAttribute('data-testid') === 'tweet';
       if (sel === '[data-testid="User-Name"]') return this.getAttribute('data-testid') === 'User-Name';
+      if (sel === '[data-testid="UserName"]') return this.getAttribute('data-testid') === 'UserName';
       if (sel === 'a[href*="/status/"]') return this.tagName === 'A' && (this.getAttribute('href') || '').includes('/status/');
       if (sel === 'a[href^="/"]') return this.tagName === 'A' && (this.getAttribute('href') || '').startsWith('/');
       if (sel === 'time') return this.tagName === 'TIME';
@@ -229,15 +230,38 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   assert.equal(replyBot.article.parentElement, body, '绝不 remove React 管理的 DOM 节点');
   assert.equal(replyHuman.article.classList.contains('xir-ai-hidden'), false);
 
+  // 首页时间线 /home：开启 aiHideHome 时隐藏 AI 主帖
+  sandbox.location.pathname = '/home';
+  storageListener({
+    'snap:uid-1': {
+      newValue: { show: { aiTag: true, aiHideHome: true, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' }, color: 'orange' } },
+    },
+  }, 'local');
+  assert.equal(mainPost.article.classList.contains('xir-ai-hidden'), true, '首页隐藏 AI 推文');
+  assert.equal(replyHuman.article.classList.contains('xir-ai-hidden'), false, '首页保留人类推文');
+
+  // 个人主页 /aibot：顶部资料卡 [data-testid="UserName"] 补标 AI 且不隐藏内容
+  const profileHeader = new MiniEl('div');
+  profileHeader.setAttribute('data-testid', 'UserName');
+  const profileHandleRow = new MiniEl('div');
+  profileHandleRow.textContent = '@aibot';
+  profileHeader.appendChild(profileHandleRow);
+  body.appendChild(profileHeader);
+  sandbox.location.pathname = '/aibot';
+  sandbox.__XIRAiTagTest.scanPage();
+  assert.ok(profileHandleRow.querySelector('.xir-ai-chip'), '个人主页顶部名字旁显示 AI 小标');
+  assert.equal(mainPost.article.classList.contains('xir-ai-hidden'), false, '个人主页不隐藏内容');
+
   // 关闭总开关后：断开观察器并彻底清理小标与隐藏类
   const beforeDisconnect = disconnectCount;
   storageListener({
     'snap:uid-1': {
-      newValue: { show: { aiTag: false, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' } } },
+      newValue: { show: { aiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' } } },
     },
   }, 'local');
   assert.ok(disconnectCount > beforeDisconnect);
   assert.equal(replyBot.row2.querySelector('.xir-ai-chip'), null);
+  assert.equal(profileHandleRow.querySelector('.xir-ai-chip'), null);
   assert.equal(replyBot.article.classList.contains('xir-ai-hidden'), false);
   assert.ok(typeof sessionCb === 'function');
 });

@@ -530,6 +530,7 @@ function renderDataSettings(s, rules, { handle }) {
 
   $('aiTagOpts').hidden = !rules.showAiTag;
   $('aiColorSwatches').replaceChildren(swatches(rules.aiTagColor, (c) => saveRules({ aiTagColor: c })));
+  $('aiHideHome').checked = !!rules.aiHideHome;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
   $('aiExcludeBoard').checked = rules.aiExcludeBoard !== false;
@@ -804,6 +805,7 @@ $('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepM
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
 }
+$('aiHideHome').addEventListener('change', (e) => saveRules({ aiHideHome: e.target.checked }));
 $('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNotifications: e.target.checked }));
 $('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));
 $('aiExcludeBoard').addEventListener('change', (e) => saveRules({ aiExcludeBoard: e.target.checked }));

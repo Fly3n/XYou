@@ -7,6 +7,7 @@
   const SEL = {
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
+    profileUserName: '[data-testid="UserName"]',
     statusLink: 'a[href*="/status/"]',
     caret: 'button[data-testid="caret"]',
     dropdown: '[data-testid="Dropdown"]',
@@ -22,7 +23,7 @@
 
   let currentSession = null;
   let account = null;
-  let show = { aiTag: false, aiHideNotifications: false, aiHideReplies: false };
+  let show = { aiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false };
   let aiIds = new Set();
   let aiHandles = new Map(); // 小写 handle -> userId
   let aiColor = 'purple';
@@ -142,6 +143,9 @@
   function shouldHideContext() {
     if (!isActive()) return { hide: false, mainStatusId: null };
     const path = location.pathname || '';
+    if (show.aiHideHome && (path === '/' || path === '/home' || path.startsWith('/home/'))) {
+      return { hide: true, mainStatusId: null };
+    }
     if (show.aiHideNotifications && path.startsWith('/notifications')) {
       return { hide: true, mainStatusId: null };
     }
@@ -150,6 +154,36 @@
       if (m) return { hide: true, mainStatusId: m[1] };
     }
     return { hide: false, mainStatusId: null };
+  }
+
+  /** 个人主页顶部资料卡（[data-testid="UserName"]）解析 handle 并补标 AI 小标。 */
+  function markProfileHeader() {
+    const profileEl = document.querySelector?.(SEL.profileUserName);
+    if (!profileEl) return;
+    const pathMatch = (location.pathname || '').match(/^\/([A-Za-z0-9_]{1,15})(?:\/|$)/);
+    let handle = pathMatch && !RESERVED.has(pathMatch[1].toLowerCase()) ? pathMatch[1].toLowerCase() : null;
+    if (!handle) {
+      const atMatch = (profileEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})/);
+      if (atMatch && !RESERVED.has(atMatch[1].toLowerCase())) handle = atMatch[1].toLowerCase();
+    }
+    const prof = handle ? XIRRel.userByHandle?.(handle) : null;
+    const userId = prof?.id || (handle && aiHandles.get(handle)) || null;
+    const tagged = isActive() && isTaggedUser({ userId, handle: handle || '' });
+    let chip = profileEl.querySelector?.('.xir-ai-chip');
+    if (!tagged) {
+      chip?.remove();
+      return;
+    }
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'xir-chip xir-ai-chip';
+      chip.dataset.xirK = 'ai';
+      chip.textContent = 'AI';
+      chip.title = '已手动标记为 AI 账号';
+    }
+    const host = profileEl.lastElementChild || profileEl;
+    if (chip.parentElement !== host) host.appendChild(chip);
+    if (chip.dataset.xirC !== aiColor) chip.dataset.xirC = aiColor;
   }
 
   function scanPage() {
@@ -170,11 +204,13 @@
       const hideThis = ctx.hide && mainTagged && !isMainPost;
       article.classList.toggle('xir-ai-hidden', hideThis);
     }
-    // 通知列表非 article 卡片或其他位置（如个人主页顶栏）的 User-Name 也补标 AI
+    // 通知列表非 article 卡片或其他位置的 User-Name 也补标 AI
     for (const nameEl of document.querySelectorAll(SEL.userName)) {
       if (nameEl.closest(SEL.tweet)) continue;
       markNameEl(nameEl, null);
     }
+    // 个人主页顶部资料卡名字旁补标 AI
+    markProfileHeader();
   }
 
   function cleanupDom() {
@@ -346,6 +382,7 @@
   function applySnap(snap) {
     show = {
       aiTag: snap?.show?.aiTag === true,
+      aiHideHome: snap?.show?.aiHideHome === true,
       aiHideNotifications: snap?.show?.aiHideNotifications === true,
       aiHideReplies: snap?.show?.aiHideReplies === true,
     };

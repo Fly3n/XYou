@@ -81,6 +81,7 @@ export async function refreshSnapshot(account) {
       place: rules.showPlace,
       shareCopy: rules.showShareCopy,
       aiTag: rules.showAiTag,
+      aiHideHome: rules.aiHideHome,
       aiHideNotifications: rules.aiHideNotifications,
       aiHideReplies: rules.aiHideReplies,
       velocity: rules.showVelocity,
