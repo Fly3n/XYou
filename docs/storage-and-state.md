@@ -41,7 +41,7 @@
 | 键 | 内容 |
 |---|---|
 | `accounts` | `{ [dataKey]: { handle, userId, enabled, activation } }`；以 `userId` 为唯一身份基准 |
-| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showRel, showPlace, showShareCopy, showAiTag, aiTagColor, aiHideNotifications, aiHideReplies, aiExcludeBoard, showVelocity, showSchedule, scheduleStartHour, scheduleEndHour, scheduleStepMin, debugLog }` |
+| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showRel, showPlace, showShareCopy, showAiTag, aiTagColor, aiHideHome, aiHideNotifications, aiHideReplies, aiExcludeBoard, showVelocity, showSchedule, scheduleStartHour, scheduleEndHour, scheduleStepMin, debugLog }` |
 | `aiTags:<账号>` | `{ [userId]: { userId, handle, name, taggedAt } }`：用户手动标记的 AI 账号本机名单（按数字 `userId` 索引，不受 90 天清理影响，随 JSON 备份导出与合并恢复） |
 | `cursor:<账号>` | `{ newestId, earliestTs, lastPruneAt, prunedAt, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts }`（老账号升级可能保留历史 `out.lastAt` 供「有啥显示啥」兼容判断） |
 | `scheduled:<账号>` | `{ items, recentSent, syncedAt }`：已排期列表本地缓存（`items` 为待发、`recentSent` 为近 24 小时已到点发出的排期，纯旁听增量维护，零主动请求） |
