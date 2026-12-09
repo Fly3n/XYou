@@ -1,9 +1,9 @@
 .xir-badge {
   display: inline-flex;
   align-items: center;
-  /* 父容器是 flex，不压住的话标签会被横向拉满 */
+  /* 父容器是 flex，不压住的话标签会被横向拉满；垂直居中确保与用户名及右侧流速标签在一条水平线上 */
   flex: 0 0 auto;
-  align-self: flex-start;
+  align-self: center;
   width: fit-content;
   margin-left: 6px;
   padding: 0 7px;
@@ -42,7 +42,7 @@
 /* 单字小标：关系（互 / 粉）和「在我的帖子下」（M），各自一个，跟在名次标签后面。颜色固定，X 的三种主题下都看得清 */
 .xir-chip {
   flex: 0 0 auto;
-  align-self: flex-start;
+  align-self: center;
   box-sizing: border-box;
   min-width: 18px;
   height: 18px;
@@ -76,11 +76,11 @@ article.xir-ai-hidden {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 22px;
+  height: 20px;
   margin-right: 6px;
   padding: 0 2px;
   border-radius: 999px;
-  font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -91,8 +91,8 @@ article.xir-ai-hidden {
 }
 .xir-vel svg {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 13px;
+  height: 13px;
 }
 .xir-vel[data-xir-v="hot"] {
   padding: 0 8px 0 6px;
