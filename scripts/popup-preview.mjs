@@ -188,8 +188,11 @@ function renderDemoFeedHtml(theme = 'dark') {
     const aiChip = item.isAi
       ? '<span class="xir-chip xir-ai-chip" data-xir-k="ai" title="已手动标记为 AI 账号">AI</span>'
       : '';
+    const velIcon = item.velocity?.tier === 'cool'
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
     const velChip = item.velocity
-      ? `<span class="xir-vel" style="margin-left:auto" data-xir-v="${escHtml(item.velocity.tier)}" title="${escHtml(item.velocity.title)}">${escHtml(item.velocity.label)}</span>`
+      ? `<span class="xir-vel" style="margin-left:auto" data-xir-v="${escHtml(item.velocity.tier)}" title="${escHtml(item.velocity.title)}">${velIcon}<span class="xir-vel-num">${escHtml(item.velocity.label)}</span></span>`
       : '';
     const replyLine = item.replyingTo
       ? `<div class="reply-to">回复 <span class="mention">${escHtml(item.replyingTo)}</span></div>`

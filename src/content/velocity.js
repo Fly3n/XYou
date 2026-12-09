@@ -10,11 +10,12 @@
     caret: '[data-testid="caret"]',
     statusLink: 'a[href*="/status/"]',
   };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const TWITTER_EPOCH = 1288834974657n;
   const MIN_VIEWS = 100;
   const MIN_AGE_HOURS = 0.25; // 15 分钟平滑下限
   const MAX_VELOCITY_AGE_HOURS = 72; // 72 小时活跃窗口
-  const TIER_LABEL = { cool: '普通流速', hot: '正在火', viral: '爆款破圈' };
+  const TIER_LABEL = { cool: '平稳流速', hot: '正在火', viral: '爆款破圈' };
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
 
@@ -72,14 +73,62 @@
     return { vph, tier, ageHours, label, title };
   }
 
-  // ---------- DOM 渲染（推文右上角 · 极简零噪、零主动请求） ----------
+  // ---------- DOM 渲染（推文右上角横向并列 · 灵动三档、零主动请求） ----------
 
-  function isThirdPartyPlaceholder(el) {
-    if (!el) return true;
-    if (el.className === 'xir-vel' || el.classList?.contains?.('xir-vel')) return true;
-    if (el.hasAttribute?.('data-plasmo-shadow-container')) return true;
-    if (typeof el.tagName === 'string' && el.tagName.toUpperCase() === 'PLASMO-CSUI') return true;
-    return false;
+  function isDarkPage() {
+    try {
+      const bg = globalThis.getComputedStyle?.(document.body)?.backgroundColor || '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (!m) return false;
+      return (Number(m[1]) * 299 + Number(m[2]) * 587 + Number(m[3]) * 114) < 128_000;
+    } catch {
+      return false;
+    }
+  }
+
+  function makeIcon(kind) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.dataset.xirIcon = kind;
+    if (kind === 'flame') {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', 'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z');
+      svg.appendChild(p);
+    } else {
+      const p1 = document.createElementNS(SVG_NS, 'polyline');
+      p1.setAttribute('points', '22 7 13.5 15.5 8.5 10.5 2 17');
+      const p2 = document.createElementNS(SVG_NS, 'polyline');
+      p2.setAttribute('points', '16 7 22 7 22 13');
+      svg.appendChild(p1);
+      svg.appendChild(p2);
+    }
+    return svg;
+  }
+
+  function isColumnFlex(el) {
+    try {
+      const st = globalThis.getComputedStyle?.(el);
+      return Boolean(st && st.display === 'flex' && typeof st.flexDirection === 'string' && st.flexDirection.startsWith('column'));
+    } catch {
+      return false;
+    }
+  }
+
+  function visibleSlotChildren(node) {
+    return [...(node.children || [])].filter((child) => {
+      if (child.className === 'xir-vel' || child.classList?.contains?.('xir-vel')) return false;
+      if (child.hasAttribute?.('data-plasmo-shadow-container')) return false;
+      if (typeof child.tagName === 'string' && child.tagName.toUpperCase() === 'PLASMO-CSUI') return false;
+      if (child.matches?.('button, a, [role="button"]')) return true;
+      if (child.querySelector?.('button, a, svg, [role="button"]')) return true;
+      return (child.textContent || '').trim().length > 0;
+    });
   }
 
   function isInsideQuote(el, article) {
@@ -105,28 +154,36 @@
   }
 
   /**
-   * 定位推文右上角挂载点：优先插入右侧按钮组（Grok / ···）内部第一个真实按钮的正左侧，
-   * 自动跳过第三方插件空占位节点，与左侧用户名区“人”的标签物理分离；找不到时回退 User-Name 末尾。
+   * 定位推文右上角横向并列挂载点（紧贴 Grok / ··· 按钮组最前面，跳过纵向 flex 容器与第三方空占位节点，
+   * 绝不把原生按钮挤到下一行）；找不到时回退 User-Name 末尾。
    */
   function findMountTarget(article, nameEl) {
     const carets = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
     const caret = carets.find((el) => !isInsideQuote(el, article));
     if (caret) {
       let branch = caret;
-      let parent = caret.parentElement;
-      while (parent && parent !== article) {
-        if (parent.contains?.(nameEl)) {
-          if (branch !== nameEl && !branch.contains?.(nameEl)) {
-            if (branch !== caret && branch.children?.length) {
-              const firstReal = [...branch.children].find((ch) => !isThirdPartyPlaceholder(ch));
-              if (firstReal) return { container: branch, before: firstReal };
+      let rowFallback = null;
+      let node = caret.parentElement;
+      while (node && node !== article) {
+        const kids = visibleSlotChildren(node);
+        if (kids.length >= 2) {
+          if (kids.some((k) => k === nameEl || k.contains?.(nameEl))) {
+            if (rowFallback && !isColumnFlex(rowFallback)) {
+              const firstVis = visibleSlotChildren(rowFallback)[0] || rowFallback.firstElementChild || null;
+              if (firstVis) return { container: rowFallback, before: firstVis };
             }
-            return { container: parent, before: branch };
+            if (!isColumnFlex(node) && branch !== nameEl && !branch.contains?.(nameEl)) {
+              return { container: node, before: branch };
+            }
+            break;
           }
-          break;
+          if (!isColumnFlex(node)) {
+            return { container: node, before: kids[0] };
+          }
         }
-        branch = parent;
-        parent = parent.parentElement;
+        if (!isColumnFlex(node)) rowFallback = node;
+        branch = node;
+        node = node.parentElement;
       }
     }
     return { container: nameEl.lastElementChild || nameEl, before: null };
@@ -144,9 +201,18 @@
       badge?.remove();
       return;
     }
+    const iconKind = res.tier === 'cool' ? 'trending' : 'flame';
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'xir-vel';
+      const numEl = document.createElement('span');
+      numEl.className = 'xir-vel-num';
+      badge.append(makeIcon(iconKind), numEl);
+    } else {
+      const curSvg = badge.querySelector?.('svg');
+      if (curSvg && curSvg.dataset?.xirIcon !== iconKind) {
+        curSvg.replaceWith(makeIcon(iconKind));
+      }
     }
     const { container, before } = findMountTarget(article, nameEl);
     if (before) {
@@ -156,8 +222,10 @@
     } else if (badge.parentElement !== container) {
       container.appendChild(badge);
     }
-    if (badge.textContent !== res.label) badge.textContent = res.label;
+    const numEl = badge.querySelector?.('.xir-vel-num') || badge;
+    if (numEl.textContent !== res.label) numEl.textContent = res.label;
     badge.dataset.xirV = res.tier;
+    badge.dataset.xirTheme = isDarkPage() ? 'dark' : 'light';
     badge.title = res.title;
   }
 

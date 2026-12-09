@@ -130,27 +130,39 @@ test('velocity.js 生命周期：关闭开关立刻 disconnect 观察器（零�
   assert.equal(removed.length, 1);
 });
 
-test('velocity.js 挂载位置：跳过第三方占位节点并插在右上角按钮组内部第一个真实按钮左侧', async () => {
+test('velocity.js 挂载位置：跳过纵向 flex 容器与第三方占位节点，横向并列在右上角按钮最前面', async () => {
   const inserted = [];
-  const makeNode = (name, attrs = {}) => ({
+  const makeNode = (name, attrs = {}, opts = {}) => ({
     name,
     children: [],
     dataset: {},
     parentElement: null,
     nextElementSibling: null,
+    style: opts.style || { display: 'flex', flexDirection: 'row' },
     hasAttribute: (k) => k in attrs,
+    matches: (sel) => Boolean(opts.isBtn && sel.includes('button')),
     append(...kids) {
       for (const k of kids) {
         k.parentElement = this;
         this.children.push(k);
       }
     },
+    appendChild(k) {
+      k.parentElement = this;
+      this.children.push(k);
+      return k;
+    },
     insertBefore(node, ref) {
       node.parentElement = this;
       node.nextElementSibling = ref;
       inserted.push({ container: this.name, before: ref.name, node });
     },
-    querySelector: () => null,
+    setAttribute() {},
+    querySelector(sel) {
+      if (sel === '.xir-vel-num') return this.children.find((c) => c.className === 'xir-vel-num') || null;
+      if (sel.includes('button') && this.children.some((c) => c.matches?.('button'))) return this.children[0];
+      return null;
+    },
     querySelectorAll: () => [],
     contains(target) {
       let cur = target;
@@ -167,17 +179,18 @@ test('velocity.js 挂载位置：跳过第三方占位节点并插在右上角�
   const nameEl = makeNode('userName');
   const rightGroup = makeNode('rightGroup');
   const plasmoGhost = makeNode('plasmoGhost', { 'data-plasmo-shadow-container': '' });
-  const grokBtn = makeNode('grokBtn');
-  const caret = makeNode('caret');
+  const grokBtn = makeNode('grokBtn', {}, { isBtn: true });
+  const caretColWrap = makeNode('caretColWrap', {}, { style: { display: 'flex', flexDirection: 'column' } });
+  const caret = makeNode('caret', {}, { isBtn: true });
   const timeLink = {
     parentElement: nameEl,
     querySelector: (s) => (s === 'time' ? {} : null),
     getAttribute: () => '/alice/status/9001',
   };
   headerRow.parentElement = article;
-  nameEl.parentElement = headerRow;
-  rightGroup.parentElement = headerRow;
-  rightGroup.append(plasmoGhost, grokBtn, caret);
+  headerRow.append(nameEl, rightGroup);
+  caretColWrap.append(caret);
+  rightGroup.append(plasmoGhost, grokBtn, caretColWrap);
   article.querySelector = (s) => (s === '[data-testid="User-Name"]' ? nameEl : null);
   article.querySelectorAll = (s) => {
     if (s === '[data-testid="caret"]') return [caret];
@@ -188,25 +201,41 @@ test('velocity.js 挂载位置：跳过第三方占位节点并插在右上角�
   const NOW = Date.now();
   const session = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
   const doc = {
-    body: {},
+    body: { style: { backgroundColor: 'rgb(0, 0, 0)' } },
     createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
     querySelector: () => article,
     querySelectorAll: (s) => (s === 'article[data-testid="tweet"]' ? [article] : []),
   };
-  createVelocitySandbox({
+  const sandbox = {
+    location: { pathname: '/home' },
+    getComputedStyle: (el) => el?.style || { display: 'flex', flexDirection: 'row', backgroundColor: 'rgb(0, 0, 0)' },
     document: doc,
-    session,
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: { get: async (k) => ({ [k]: { show: { velocity: true } } }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
     XIRRel: {
       session: () => session,
       onSession: () => {},
       onDataChange: () => {},
       tweetMetric: (id) => (id === '9001' ? { id: '9001', views: 20_000, createdAt: NOW - 3_600_000, isReply: false } : null),
     },
-  });
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(velocityCode, sandbox);
   await new Promise((r) => setTimeout(r, 0));
 
   assert.equal(inserted.length, 1);
   assert.equal(inserted[0].container, 'rightGroup');
   assert.equal(inserted[0].before, 'grokBtn');
   assert.equal(inserted[0].node.dataset.xirV, 'viral');
+  assert.equal(inserted[0].node.dataset.xirTheme, 'dark');
 });
