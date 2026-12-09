@@ -173,15 +173,15 @@ function detailRow(row) {
   ]);
 }
 
-function renderBoardSummary(q, matchedCount) {
+function renderBoardSummary(q, matchedCount, stats) {
   const hint = $('boardHint');
   if (!view.rules || (!view.eventCount && !view.allRows.length)) {
     hint.hidden = true;
     return;
   }
-  const text = view.blueOnly
-    ? (q ? `蓝 V 匹配 ${matchedCount} 人 · 共 ${view.people} 人` : `蓝 V ${matchedCount} 人 · 共 ${view.people} 人`)
-    : (q ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人` : `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`);
+  const text = q
+    ? `匹配 ${matchedCount} 人 · 共 ${stats.people} 人`
+    : `${stats.people} 人回复 ${stats.replies} 次 · 上榜 ${stats.ranked} 人`;
   hint.textContent = text;
   hint.title = text;
   hint.hidden = false;
@@ -190,10 +190,25 @@ function renderBoardSummary(q, matchedCount) {
 function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
-  const source = q ? view.allRows : view.rows;
-  let rows = view.blueOnly ? source.filter((r) => r.blue_verified === true) : source;
-  rows = q ? rows.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : rows;
-  renderBoardSummary(q, rows.length);
+  const excludeAi = Boolean(view.rules?.showAiTag && view.rules?.aiExcludeBoard);
+  const blueRanked = view.blueOnly ? view.rows.filter((r) => r.blue_verified === true) : view.rows;
+  const blueRankOf = view.blueOnly ? new Map(blueRanked.map((r, i) => [r.actor_id, i + 1])) : null;
+  const stats = view.blueOnly
+    ? (() => {
+        const activeBlue = view.allRows.filter((r) => r.blue_verified === true && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
+        return {
+          people: activeBlue.length,
+          replies: activeBlue.reduce((sum, r) => sum + r.count, 0),
+          ranked: blueRanked.length,
+        };
+      })()
+    : { people: view.people, replies: view.replies, ranked: view.rows.length };
+  const source = q
+    ? (view.blueOnly ? view.allRows.filter((r) => r.blue_verified === true) : view.allRows)
+    : blueRanked;
+  const matched = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
+  const rows = blueRankOf ? matched.map((r) => ({ ...r, rank: blueRankOf.get(r.actor_id) ?? null })) : matched;
+  renderBoardSummary(q, rows.length, stats);
   const empty = !eventCount && !view.allRows.length
     ? '还没有数据，去刷一下 X 通知页即可零请求自动收集'
     : view.blueOnly
