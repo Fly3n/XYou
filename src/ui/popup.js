@@ -199,13 +199,10 @@ function renderList() {
           const isRanked = r.rank != null;
           const rankClass = !isRanked ? 'rank unranked' : r.rank <= 3 ? `rank top${r.rank}` : 'rank';
           const subId = displayHandle(r.actor_id, r.handle);
-          const scope = windowLabel(view.rules.windowDays);
           const outText = view.outCountable ? String(r.replied) : '—';
-          const outTitle = view.outCountable
-            ? `${scope}内，我在他的帖子下直接回复他 ${r.replied} 次`
-            : '尚未旁听过「我回别人」记录，刷个人回复栏或发评论后自动统计';
+          const outTipText = view.outCountable ? `${r.replied} 次` : '—';
           return [
-            el('li', { className: 'person', title: '点开看双方的回复记录', dataset: { actor: r.actor_id } }, [
+            el('li', { className: 'person', dataset: { actor: r.actor_id } }, [
               el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: '未进入当前榜单（回复次数不足或超出前 N 名）' }) }),
               // 只有头像是去他主页的链接，这一行其他地方点了都是展开回复列表
               el('a', {
@@ -215,7 +212,7 @@ function renderList() {
                 rel: 'noreferrer',
                 title: `打开 ${subId} 的主页`,
               }, [makeAvatar(r)]),
-              el('div', { className: 'who' }, [
+              el('div', { className: 'who', title: '点开看双方的回复记录' }, [
                 el('div', { className: 'name-line' }, [
                   el('span', { className: 'name', textContent: r.name }),
                   ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', dataset: { xirC: view.rules.aiTagColor || 'purple' }, textContent: 'AI', title: '已手动标记为 AI 账号' })] : []),
@@ -223,15 +220,13 @@ function renderList() {
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
               el('span', { className: 'board-pill', dataset: { xirC: r.color } }, [
-                el('span', {
-                  className: 'bp-part bp-in',
-                  title: `${scope}内，他在我的帖子下直接回复我 ${r.count} 次（颜色与时间线小药丸一致）`,
-                }, [makeSvgIcon(ICON_REPLY_D), el('span', { textContent: String(r.count) })]),
+                el('span', { className: 'bp-part bp-in' }, [makeSvgIcon(ICON_REPLY_D), el('span', { textContent: String(r.count) })]),
                 el('span', { className: 'bp-sep', ariaHidden: 'true' }),
-                el('span', {
-                  className: `bp-part bp-out${!view.outCountable || !r.replied ? ' is-dim' : ''}`,
-                  title: outTitle,
-                }, [makeSvgIcon(ICON_OUT_D), el('span', { textContent: outText })]),
+                el('span', { className: `bp-part bp-out${!view.outCountable || !r.replied ? ' is-dim' : ''}` }, [makeSvgIcon(ICON_OUT_D), el('span', { textContent: outText })]),
+                el('span', { className: 'bp-tip', role: 'tooltip' }, [
+                  el('span', { textContent: `他回我：${r.count} 次` }),
+                  el('span', { textContent: `我回他：${outTipText}` }),
+                ]),
               ]),
               el('span', { className: 'chev', textContent: isOpen ? '▾' : '▸', ariaHidden: 'true' }),
             ]),

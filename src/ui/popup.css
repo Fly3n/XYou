@@ -31,11 +31,11 @@
 }
 
 * { box-sizing: border-box; }
-html { width: 520px; }
+html { width: 468px; }
 html.is-tab { width: auto; }
 body {
-  width: 520px;
-  height: 580px;
+  width: 468px;
+  height: 560px;
   margin: 0;
   padding: 12px;
   display: flex;
@@ -50,7 +50,7 @@ body.is-bind {
   overflow: visible;
 }
 body.is-tab {
-  width: 520px;
+  width: 468px;
   height: auto;
   overflow: visible;
   margin: 20px auto;
@@ -361,10 +361,10 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .toolbar #window:hover { background: var(--hover); }
 .toolbar #search {
-  flex: 0 0 110px;
-  width: 110px;
-  margin-left: 6px;
-  padding: 3px 8px 3px 10px;
+  flex: 0 0 88px;
+  width: 88px;
+  margin-left: 4px;
+  padding: 3px 6px 3px 8px;
   border: 0;
   border-left: 1px solid var(--switch-off);
   border-radius: 0;
@@ -381,8 +381,8 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 .toolbar-stat {
   flex: 1 1 auto;
   min-width: 0;
-  margin-left: 6px;
-  padding-left: 10px;
+  margin-left: 4px;
+  padding-left: 8px;
   border-left: 1px solid var(--switch-off);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -397,6 +397,7 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* 榜单行双向小药丸：与时间线 .xir-badge 统一视觉基因，颜色变量来自 content/badge.css 的 [data-xir-c] */
 .board-pill {
+  position: relative;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -431,6 +432,53 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   height: 11px;
   fill: currentColor;
   flex-shrink: 0;
+}
+/* 悬停即显浮层提示：挂在药丸正左侧，避免被列表上下边缘裁切且彻底规避原生 title 延迟与抖动 */
+.board-pill .bp-tip {
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%) translateX(2px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: #0f1419;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.board-pill .bp-tip::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 4px solid transparent;
+  border-left-color: #0f1419;
+}
+.board-pill:hover .bp-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(-50%) translateX(0);
+}
+@media (prefers-color-scheme: dark) {
+  .board-pill .bp-tip {
+    background: #272c30;
+    border: 1px solid #3e444a;
+  }
+  .board-pill .bp-tip::after {
+    border-left-color: #272c30;
+  }
 }
 
 /* 设置页分档预览小块 */
