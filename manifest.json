@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "XYou",
   "description": "纯本地零请求的 X 互动辅助：旁听收集双向回复榜，在时间线标出小药丸与互关关系，附带复制原文与排期辅助。",
-  "version": "0.56.5",
+  "version": "0.56.6",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms"],
