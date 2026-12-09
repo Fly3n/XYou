@@ -157,13 +157,27 @@ export function outboundCounts(out, windowDays, now = Date.now()) {
 export function aggregate(events, windowDays, now = Date.now(), out = []) {
   const since = now - windowDays * DAY_MS;
   const byActor = new Map();
-  const blueAt = new Map();
+  // 全库最新已知蓝 V 状态（跨时间窗复用，防止切到 7 天窗时丢失 90 天内已记录的蓝 V 身份）
+  const latestBlue = new Map();
+  for (const e of events) {
+    if (!e.actor_id || typeof e.blue_verified !== 'boolean') continue;
+    const prev = latestBlue.get(e.actor_id);
+    if (!prev || e.created_at >= prev.at) latestBlue.set(e.actor_id, { val: e.blue_verified, at: e.created_at });
+  }
   for (const e of underMyPosts(events, out)) {
     if (e.created_at < since || e.created_at > now) continue;
     let row = byActor.get(e.actor_id);
     if (!row) {
       const handle = String(e.actor_handle || e.actor_id || '');
-      row = { actor_id: e.actor_id, handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', count: 0, last: 0, blue_verified: null };
+      row = {
+        actor_id: e.actor_id,
+        handle,
+        name: e.actor_name || handle,
+        avatar: e.actor_avatar || '',
+        count: 0,
+        last: 0,
+        blue_verified: latestBlue.get(e.actor_id)?.val ?? null,
+      };
       byActor.set(e.actor_id, row);
     }
     row.count++;
@@ -174,11 +188,6 @@ export function aggregate(events, windowDays, now = Date.now(), out = []) {
       row.handle = handle;
       row.name = e.actor_name || handle;
       row.avatar = e.actor_avatar || '';
-    }
-    // 蓝 V 状态按最新一条已知布尔值记录为准，不让旧记录的缺省值覆盖已知状态
-    if (typeof e.blue_verified === 'boolean' && e.created_at >= (blueAt.get(e.actor_id) ?? -1)) {
-      row.blue_verified = e.blue_verified;
-      blueAt.set(e.actor_id, e.created_at);
     }
   }
   return byActor;

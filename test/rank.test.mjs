@@ -144,16 +144,17 @@ test('AI 账号排除榜单：开启 showAiTag 与 aiExcludeBoard 时从榜单�
   assert.deepEqual(ranking(events, rules({ showAiTag: false, aiExcludeBoard: true }), NOW, [], false, excluded).rows.map((r) => r.actor_id), ['bot', 'friend']);
 });
 
-test('蓝 V 状态聚合：按最新已知布尔值收敛，旧记录缺省值不覆盖已知状态', () => {
+test('蓝 V 状态聚合：按全库最新已知布尔值收敛，跨短时间窗不丢蓝 V 身份', () => {
   const events = [
-    { ...ev(1, 'blue', 3), blue_verified: true },
-    { ...ev(2, 'blue', 1) }, // 最新一条未带字段，保留已知的 true
-    { ...ev(3, 'drop', 3), blue_verified: true },
-    { ...ev(4, 'drop', 1), blue_verified: false }, // 最新一条明确掉蓝 V，更新为 false
-    { ...ev(5, 'old', 2) },
-    { ...ev(6, 'old', 1) },
+    { ...ev(1, 'blue', 20), blue_verified: true }, // 20 天前记录过蓝 V
+    { ...ev(2, 'blue', 2) }, // 7 天内旧版记录缺字段，切 7 天窗仍保留已知 true
+    { ...ev(3, 'blue', 1) },
+    { ...ev(4, 'drop', 3), blue_verified: true },
+    { ...ev(5, 'drop', 1), blue_verified: false }, // 最新一条明确掉蓝 V，更新为 false
+    { ...ev(6, 'old', 2) },
+    { ...ev(7, 'old', 1) },
   ];
-  const r = ranking(events, rules({ minCount: 2 }), NOW);
+  const r = ranking(events, rules({ windowDays: 7, minCount: 2 }), NOW);
   const byId = Object.fromEntries(r.rows.map((x) => [x.actor_id, x.blue_verified]));
   assert.equal(byId.blue, true);
   assert.equal(byId.drop, false);

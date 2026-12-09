@@ -191,21 +191,26 @@ function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
   const excludeAi = Boolean(view.rules?.showAiTag && view.rules?.aiExcludeBoard);
-  const blueRanked = view.blueOnly ? view.rows.filter((r) => r.blue_verified === true) : view.rows;
-  const blueRankOf = view.blueOnly ? new Map(blueRanked.map((r, i) => [r.actor_id, i + 1])) : null;
-  const stats = view.blueOnly
-    ? (() => {
-        const activeBlue = view.allRows.filter((r) => r.blue_verified === true && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
-        return {
-          people: activeBlue.length,
-          replies: activeBlue.reduce((sum, r) => sum + r.count, 0),
-          ranked: blueRanked.length,
-        };
-      })()
-    : { people: view.people, replies: view.replies, ranked: view.rows.length };
+  let rankedList = view.rows;
+  let blueRankOf = null;
+  let stats = { people: view.people, replies: view.replies, ranked: view.rows.length };
+  if (view.blueOnly) {
+    // 从当前周期全库重算蓝 V 榜（与后台 ranking 同口径：按 minCount 过滤、count/last/handle 排序、再截断 topN），避免被全局 topN 提前截断漏人
+    const activeBlue = view.allRows.filter((r) => r.blue_verified === true && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
+    const bluePool = activeBlue
+      .filter((r) => r.count >= view.rules.minCount)
+      .sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
+    rankedList = bluePool.slice(0, view.rules.topN);
+    blueRankOf = new Map(rankedList.map((r, i) => [r.actor_id, i + 1]));
+    stats = {
+      people: activeBlue.length,
+      replies: activeBlue.reduce((sum, r) => sum + r.count, 0),
+      ranked: rankedList.length,
+    };
+  }
   const source = q
     ? (view.blueOnly ? view.allRows.filter((r) => r.blue_verified === true) : view.allRows)
-    : blueRanked;
+    : rankedList;
   const matched = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
   const rows = blueRankOf ? matched.map((r) => ({ ...r, rank: blueRankOf.get(r.actor_id) ?? null })) : matched;
   renderBoardSummary(q, rows.length, stats);
