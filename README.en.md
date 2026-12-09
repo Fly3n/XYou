@@ -42,8 +42,8 @@ Zero Active Fetch:
 - **Relationship Chips**: Mutual follow (`互`) and follower (`粉`) indicators from in-page memory.
 - **`M` Context Badge**: Marks notifications belonging to threads under your own posts (all nesting levels).
 - **Share Menu "Copy Original Text"**: Copies full post text (including collapsed long `note_tweet` posts), expands `t.co` links, and attaches direct image / highest-bitrate mp4 URLs.
-- **Manual AI Account Tagging** (off by default): Tag accounts locally by numeric `userId` via post `···` menus or popup member details, render an `AI` badge with 8 customizable colors, optionally CSS-hide tagged accounts in Notifications and/or post replies without breaking React virtual scrolling, exclude them from the leaderboard by default (still searchable in period-wide search), manage the list in Settings, and persist across JSON backups and 90-day pruning.
-- **Post Velocity Badge** (off by default): Passively reuses already-loaded `views.count` and timestamps to show hourly view velocity (15-minute smoothing, 3 heat tiers) on non-reply main posts within a 72-hour active window (≥ 100 views); disconnects its observer immediately when toggled off.
+- **Manual AI Account Tagging** (off by default): Tag accounts locally by numeric `userId` via post `···` menus or popup member details, render an `AI` badge with 8 customizable colors on timelines, replies, notifications, and profile headers, optionally CSS-hide tagged accounts on the Home feed, Notifications, and/or post replies without breaking React virtual scrolling, exclude them from the leaderboard by default (still searchable in period-wide search), manage the list in Settings, and persist across JSON backups and 90-day pruning.
+- **Post Velocity Badge** (off by default): Passively reuses already-loaded `views.count` and timestamps to show hourly view velocity right beside top-right post actions on non-reply main posts within a 72-hour active window (≥ 100 views, 15-minute smoothing, green → soft-red → solid-red heat tiers adapting to X light/dark themes); disconnects its observer immediately when toggled off.
 - **Optional Schedule Helper** (off by default for new accounts): Adds quick time slots inside X's native schedule modal with configurable daily window (`00:00–24:00`) and slot step (`15m / 30m / 1h / 1.5h / 2h`), automatic collision avoidance, and never clicks Confirm for you.
 
 ### 4. Strict Multi-Account Isolation
@@ -78,6 +78,11 @@ npm run popup:preview  # Local mock preview at 127.0.0.1:17322
 - `https://x.com/*`, `https://twitter.com/*`: Renders inline badges/helpers and passively observes responses already loaded by X.
 
 Does **not** request `cookies`, `tabs`, `scripting`, `history`, or localhost permissions.
+
+## Acknowledgements
+
+- The top-right inline placement, minimalist icons, and green → soft-red → solid-red heat tiers of XYou's **Post Velocity Badge** directly draw from the design and open-source implementation of [FeedSieve](https://github.com/realchendahuang/feedsieve) (MIT License).
+- The **Posting Schedule Helper** was likewise inspired by FeedSieve's scheduling workflow and built independently around XYou's 100% passive, zero-active-request architecture. Thanks to the FeedSieve author and community.
 
 ## License
 
