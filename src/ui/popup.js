@@ -225,9 +225,9 @@ function renderList() {
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
               el('span', { className: 'board-pill', dataset: { xirC: r.color } }, [
-                el('span', { className: 'bp-part bp-in' }, [makeSvgIcon(ICON_REPLY_D), el('span', { textContent: String(r.count) })]),
+                el('span', { className: 'bp-part bp-in' }, [makeSvgIcon(ICON_REPLY_D), el('span', { className: 'bp-num', textContent: String(r.count) })]),
                 el('span', { className: 'bp-sep', ariaHidden: 'true' }),
-                el('span', { className: `bp-part bp-out${!view.outCountable || !r.replied ? ' is-dim' : ''}` }, [makeSvgIcon(ICON_OUT_D), el('span', { textContent: outText })]),
+                el('span', { className: `bp-part bp-out${!view.outCountable || !r.replied ? ' is-dim' : ''}` }, [makeSvgIcon(ICON_OUT_D), el('span', { className: 'bp-num', textContent: outText })]),
                 el('span', { className: 'bp-tip', role: 'tooltip' }, [
                   el('span', { textContent: `他回我：${r.count} 次` }),
                   el('span', { textContent: `我回他：${outTipText}` }),

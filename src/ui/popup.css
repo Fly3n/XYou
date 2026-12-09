@@ -395,14 +395,14 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 .toolbar .q { margin-left: 6px; }
 
-/* 榜单行双向小药丸：与时间线 .xir-badge 统一视觉基因，颜色变量来自 content/badge.css 的 [data-xir-c] */
+/* 榜单行双向小药丸：与时间线 .xir-badge 统一视觉基因，等宽对齐（兼容至 3 位数），颜色变量来自 content/badge.css 的 [data-xir-c] */
 .board-pill {
   position: relative;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 11px;
   font-weight: 700;
   font-size: 12px;
@@ -417,13 +417,17 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   align-items: center;
   gap: 3px;
 }
+.board-pill .bp-num {
+  min-width: 20px;
+  text-align: right;
+}
 .board-pill .bp-out.is-dim {
   opacity: 0.72;
 }
 .board-pill .bp-sep {
   width: 1px;
   height: 10px;
-  margin: 0 6px;
+  margin: 0 5px;
   background: currentColor;
   opacity: 0.32;
 }
