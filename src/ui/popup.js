@@ -38,6 +38,20 @@ const view = {
   inlineError: '',
 };
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICON_REPLY_D = 'M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z';
+const ICON_OUT_D = 'M1.5 2 15 8 1.5 14l2.2-6z';
+
+function makeSvgIcon(d) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  svg.appendChild(path);
+  return svg;
+}
+
 function el(tag, props = {}, children = []) {
   const { dataset, ...rest } = props;
   const n = Object.assign(document.createElement(tag), rest);
@@ -159,9 +173,11 @@ function renderBoardSummary(q, matchedCount) {
     hint.hidden = true;
     return;
   }
-  hint.textContent = q
+  const text = q
     ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人`
     : `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
+  hint.textContent = text;
+  hint.title = text;
   hint.hidden = false;
 }
 
@@ -183,6 +199,11 @@ function renderList() {
           const isRanked = r.rank != null;
           const rankClass = !isRanked ? 'rank unranked' : r.rank <= 3 ? `rank top${r.rank}` : 'rank';
           const subId = displayHandle(r.actor_id, r.handle);
+          const scope = windowLabel(view.rules.windowDays);
+          const outText = view.outCountable ? String(r.replied) : '—';
+          const outTitle = view.outCountable
+            ? `${scope}内，我在他的帖子下直接回复他 ${r.replied} 次`
+            : '尚未旁听过「我回别人」记录，刷个人回复栏或发评论后自动统计';
           return [
             el('li', { className: 'person', title: '点开看双方的回复记录', dataset: { actor: r.actor_id } }, [
               el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: '未进入当前榜单（回复次数不足或超出前 N 名）' }) }),
@@ -201,10 +222,17 @@ function renderList() {
                 ]),
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
-              ...(view.outCountable
-                ? [el('span', { className: `mine${r.replied ? '' : ' zero'}`, title: '同一范围内，本机已读取的直接评论次数', textContent: `我回 ${r.replied}` })]
-                : [el('span', { className: 'mine zero', textContent: '我回 —' })]),
-              el('span', { className: 'chip', dataset: { xirC: r.color }, title: '榜单范围内他在我的帖子下回复我几次，颜色和时间线标签一致', textContent: `${r.count} 次` }),
+              el('span', { className: 'board-pill', dataset: { xirC: r.color } }, [
+                el('span', {
+                  className: 'bp-part bp-in',
+                  title: `${scope}内，他在我的帖子下直接回复我 ${r.count} 次（颜色与时间线小药丸一致）`,
+                }, [makeSvgIcon(ICON_REPLY_D), el('span', { textContent: String(r.count) })]),
+                el('span', { className: 'bp-sep', ariaHidden: 'true' }),
+                el('span', {
+                  className: `bp-part bp-out${!view.outCountable || !r.replied ? ' is-dim' : ''}`,
+                  title: outTitle,
+                }, [makeSvgIcon(ICON_OUT_D), el('span', { textContent: outText })]),
+              ]),
               el('span', { className: 'chev', textContent: isOpen ? '▾' : '▸', ariaHidden: 'true' }),
             ]),
             ...(isOpen ? [detailRow(r)] : []),
