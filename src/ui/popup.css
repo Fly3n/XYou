@@ -31,10 +31,10 @@
 }
 
 * { box-sizing: border-box; }
-html { width: 476px; }
+html { width: 492px; }
 html.is-tab { width: auto; }
 body {
-  width: 476px;
+  width: 492px;
   height: 560px;
   margin: 0;
   padding: 12px;
@@ -50,7 +50,7 @@ body.is-bind {
   overflow: visible;
 }
 body.is-tab {
-  width: 476px;
+  width: 492px;
   height: auto;
   overflow: visible;
   margin: 20px auto;
@@ -392,6 +392,35 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: default;
+}
+.toolbar .blue-filter {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+}
+.toolbar .blue-filter svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+.toolbar .blue-filter:hover {
+  background: var(--hover);
+  border-color: transparent;
+  color: var(--accent);
+}
+.toolbar .blue-filter.on {
+  background: var(--accent-soft);
+  border-color: rgba(29, 155, 240, 0.4);
+  color: var(--accent);
 }
 .toolbar .q { margin-left: 6px; }
 

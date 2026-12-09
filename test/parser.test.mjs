@@ -533,3 +533,64 @@ test('parseNotificationsTap 与回复栏 URL 解析：All 跳过非帖子通知�
   assert.equal(repliesTapHasCursor(noCurUrl), false);
   assert.equal(repliesTapTargetUserId('not-a-url'), null);
 });
+
+test('parseNotificationsTap：增量提取用户蓝 V 状态 is_blue_verified，缺省时不写脏值', () => {
+  const mkEntry = (id, uid, handle, blue) => ({
+    entryId: `tweet-${id}`,
+    content: {
+      entryType: 'TimelineTimelineItem',
+      itemContent: {
+        itemType: 'TimelineTweet',
+        tweet_results: {
+          result: {
+            rest_id: id,
+            core: {
+              user_results: {
+                result: {
+                  rest_id: uid,
+                  ...(blue === undefined ? {} : { is_blue_verified: blue }),
+                  core: { screen_name: handle, name: handle },
+                },
+              },
+            },
+            legacy: {
+              id_str: id,
+              user_id_str: uid,
+              in_reply_to_user_id_str: '1',
+              in_reply_to_status_id_str: '100',
+              conversation_id_str: '100',
+              created_at: 'Mon Nov 17 08:00:00 +0000 2026',
+              full_text: '@me hi',
+            },
+          },
+        },
+      },
+    },
+  });
+  const payload = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            notification_timeline: {
+              timeline: {
+                instructions: [{
+                  entries: [
+                    mkEntry('9301', '21', 'blueuser', true),
+                    mkEntry('9302', '22', 'normaluser', false),
+                    mkEntry('9303', '23', 'legacyuser', undefined),
+                  ],
+                }],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const got = parseNotificationsTap(payload, { userId: '1', handle: 'me' }, { timeline: 'All' });
+  const byId = Object.fromEntries(got.events.map((e) => [e.id, e]));
+  assert.equal(byId['9301'].blue_verified, true);
+  assert.equal(byId['9302'].blue_verified, false);
+  assert.equal('blue_verified' in byId['9303'], false, '未返回 is_blue_verified 时不写入字段');
+});

@@ -119,10 +119,14 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
         tweets[l.id_str] = userId === l.user_id_str ? l : { ...l, user_id_str: userId };
         entryIds.push(l.id_str);
         if (u && !users[userId]) {
+          const blue = typeof u.is_blue_verified === 'boolean'
+            ? u.is_blue_verified
+            : (typeof u.legacy?.is_blue_verified === 'boolean' ? u.legacy.is_blue_verified : null);
           users[userId] = {
             screen_name: u.core?.screen_name ?? u.legacy?.screen_name,
             name: u.core?.name ?? u.legacy?.name ?? '',
             profile_image_url_https: u.avatar?.image_url ?? u.legacy?.profile_image_url_https ?? '',
+            blue_verified: blue,
           };
         }
       });
@@ -195,6 +199,9 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
     if (conv === t.in_reply_to_status_id_str) rootMine = true; // 直接回的就是根帖，而被回的人是我
     else if (root) rootMine = mine(root.user_id_str, users[root.user_id_str]?.screen_name);
 
+    const blueVerified = typeof author.blue_verified === 'boolean'
+      ? author.blue_verified
+      : (typeof author.ext_is_blue_verified === 'boolean' ? author.ext_is_blue_verified : null);
     inspect?.(id, rootMine === true ? 'accepted_own_root' : rootMine === false ? 'accepted_other_root' : 'accepted_unknown_root');
     events.push({
       id,
@@ -202,6 +209,7 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
       actor_handle: author.screen_name || '',
       actor_name: author.name || '',
       actor_avatar: author.profile_image_url_https || '',
+      ...(blueVerified !== null ? { blue_verified: blueVerified } : {}),
       created_at: ts,
       target_post_id: t.in_reply_to_status_id_str,
       conversation_id: conv,

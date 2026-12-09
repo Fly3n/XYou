@@ -157,12 +157,13 @@ export function outboundCounts(out, windowDays, now = Date.now()) {
 export function aggregate(events, windowDays, now = Date.now(), out = []) {
   const since = now - windowDays * DAY_MS;
   const byActor = new Map();
+  const blueAt = new Map();
   for (const e of underMyPosts(events, out)) {
     if (e.created_at < since || e.created_at > now) continue;
     let row = byActor.get(e.actor_id);
     if (!row) {
       const handle = String(e.actor_handle || e.actor_id || '');
-      row = { actor_id: e.actor_id, handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', count: 0, last: 0 };
+      row = { actor_id: e.actor_id, handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', count: 0, last: 0, blue_verified: null };
       byActor.set(e.actor_id, row);
     }
     row.count++;
@@ -173,6 +174,11 @@ export function aggregate(events, windowDays, now = Date.now(), out = []) {
       row.handle = handle;
       row.name = e.actor_name || handle;
       row.avatar = e.actor_avatar || '';
+    }
+    // 蓝 V 状态按最新一条已知布尔值记录为准，不让旧记录的缺省值覆盖已知状态
+    if (typeof e.blue_verified === 'boolean' && e.created_at >= (blueAt.get(e.actor_id) ?? -1)) {
+      row.blue_verified = e.blue_verified;
+      blueAt.set(e.actor_id, e.created_at);
     }
   }
   return byActor;
@@ -205,9 +211,14 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
     for (const e of events) {
       if (!e.actor_id) continue;
       const prev = knownProfile.get(e.actor_id);
+      const nextBlue = typeof e.blue_verified === 'boolean' && (!prev || e.created_at >= prev.blueAt)
+        ? { blue: e.blue_verified, blueAt: e.created_at }
+        : { blue: prev?.blue ?? null, blueAt: prev?.blueAt ?? -1 };
       if (!prev || e.created_at >= prev.last) {
         const handle = String(e.actor_handle || e.actor_id || '');
-        knownProfile.set(e.actor_id, { handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', last: e.created_at });
+        knownProfile.set(e.actor_id, { handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', last: e.created_at, ...nextBlue });
+      } else if (nextBlue.blueAt > prev.blueAt) {
+        knownProfile.set(e.actor_id, { ...prev, ...nextBlue });
       }
     }
     for (const e of out) {
@@ -223,6 +234,7 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
           avatar: prof?.avatar || '',
           count: 0,
           last: e.created_at,
+          blue_verified: prof?.blue ?? null,
         };
         pool.set(e.root_user_id, row);
       } else {

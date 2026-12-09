@@ -143,3 +143,19 @@ test('AI 账号排除榜单：开启 showAiTag 与 aiExcludeBoard 时从榜单�
   assert.deepEqual(ranking(events, rules({ showAiTag: true, aiExcludeBoard: false }), NOW, [], false, excluded).rows.map((r) => r.actor_id), ['bot', 'friend']);
   assert.deepEqual(ranking(events, rules({ showAiTag: false, aiExcludeBoard: true }), NOW, [], false, excluded).rows.map((r) => r.actor_id), ['bot', 'friend']);
 });
+
+test('蓝 V 状态聚合：按最新已知布尔值收敛，旧记录缺省值不覆盖已知状态', () => {
+  const events = [
+    { ...ev(1, 'blue', 3), blue_verified: true },
+    { ...ev(2, 'blue', 1) }, // 最新一条未带字段，保留已知的 true
+    { ...ev(3, 'drop', 3), blue_verified: true },
+    { ...ev(4, 'drop', 1), blue_verified: false }, // 最新一条明确掉蓝 V，更新为 false
+    { ...ev(5, 'old', 2) },
+    { ...ev(6, 'old', 1) },
+  ];
+  const r = ranking(events, rules({ minCount: 2 }), NOW);
+  const byId = Object.fromEntries(r.rows.map((x) => [x.actor_id, x.blue_verified]));
+  assert.equal(byId.blue, true);
+  assert.equal(byId.drop, false);
+  assert.equal(byId.old, null);
+});

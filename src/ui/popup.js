@@ -34,6 +34,7 @@ const view = {
   open: null,
   detail: null,
   outCountable: false,
+  blueOnly: false,
   onboardDismissed: false,
   inlineError: '',
 };
@@ -178,9 +179,9 @@ function renderBoardSummary(q, matchedCount) {
     hint.hidden = true;
     return;
   }
-  const text = q
-    ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人`
-    : `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`;
+  const text = view.blueOnly
+    ? (q ? `蓝 V 匹配 ${matchedCount} 人 · 共 ${view.people} 人` : `蓝 V ${matchedCount} 人 · 共 ${view.people} 人`)
+    : (q ? `匹配 ${matchedCount} 人 · 共 ${view.people} 人` : `${view.people} 人回复 ${view.replies} 次 · 上榜 ${view.rows.length} 人`);
   hint.textContent = text;
   hint.title = text;
   hint.hidden = false;
@@ -190,13 +191,16 @@ function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
   const source = q ? view.allRows : view.rows;
-  const rows = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
+  let rows = view.blueOnly ? source.filter((r) => r.blue_verified === true) : source;
+  rows = q ? rows.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : rows;
   renderBoardSummary(q, rows.length);
   const empty = !eventCount && !view.allRows.length
     ? '还没有数据，去刷一下 X 通知页即可零请求自动收集'
-    : q
-      ? '当前周期内没有匹配的人'
-      : `这个范围内还没有人回复我 ${view.rules.minCount} 次及以上`;
+    : view.blueOnly
+      ? (q ? '当前周期内没有匹配的蓝 V 成员' : '当前范围内暂无已记录蓝 V 的成员（新旁听通知页会自动补齐）')
+      : q
+        ? '当前周期内没有匹配的人'
+        : `这个范围内还没有人回复我 ${view.rules.minCount} 次及以上`;
   $('list').replaceChildren(
     ...(rows.length
       ? rows.flatMap((r) => {
@@ -774,7 +778,23 @@ $('account').addEventListener('change', (e) => {
   view.selected = e.target.value || null;
   view.tab = null;
   view.open = null;
+  view.blueOnly = false;
+  syncBlueFilterBtn();
   render();
+});
+
+function syncBlueFilterBtn() {
+  const btn = $('blueOnly');
+  if (!btn) return;
+  btn.classList.toggle('on', view.blueOnly);
+  btn.setAttribute('aria-pressed', String(view.blueOnly));
+  btn.title = view.blueOnly ? '当前仅显示蓝 V 账号，点击显示全部' : '只看蓝 V 账号';
+}
+
+$('blueOnly').addEventListener('click', () => {
+  view.blueOnly = !view.blueOnly;
+  syncBlueFilterBtn();
+  renderList();
 });
 
 $('keepExport').addEventListener('click', async () => {
