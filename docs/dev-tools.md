@@ -48,7 +48,10 @@
 
 ## 运行排查
 
-- **72 小时按需调试日志**：在弹窗「设置 → 高级设置与说明 → 调试日志」开启「记录调试日志（保留 72 小时）」（默认关闭、零写入），复现问题后点「导出日志」导出脱敏 JSON，排查完可随时关闭开关或点「清空日志」。
+- **AI 本机直查扩展存储（默认优先，不让用户手动导出）**：
+  - 排查线上运行、旁听入库、排期 `lastPostAt` 或榜单异常时，直接只读扫描本机所有 Chromium 系浏览器配置目录（例如 macOS 下 `~/Library/Application Support/Google/Chrome`、`~/Library/Application Support/Citro Labs/ego lite` 等），按 `Preferences` / `Secure Preferences` 定位加载当前仓库的扩展 ID，并按修改时间找出最近活跃的 Profile。
+  - 只读解析对应 Profile 下 `Local Extension Settings/<extension-id>/*.log`（按 LevelDB 32KB block WAL 格式解出最新 WriteBatch，**绝不写入或锁坏浏览器文件**），即可直接查看 `lastPostAt:*`、`scheduled:*`、`cursor:*`、`settings:*`、`diagnostics:*`（72 小时调试日志）的真实运行记录。
+- **72 小时按需调试日志**：在弹窗「设置 → 高级设置与说明 → 调试日志」开启「记录调试日志（保留 72 小时）」（默认关闭、零写入）；外部用户反馈时可通过「导出日志」导出脱敏 JSON，排查完可随时关闭开关或点「清空日志」。
 - **后台控制台**：`chrome://extensions` → XYou →「Service Worker」；执行 `chrome.storage.local.get(null).then(console.log)` 可只读查看当前存储键。
 - **页面控制台**：`x.com` 页面 DevTools 控制台。
 - **核对零请求**：打开 `x.com` DevTools Network 面板确认标签渲染及旁听期间无额外请求；扩展更新后请手动刷新已打开的 X 页面。

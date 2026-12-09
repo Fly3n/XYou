@@ -61,3 +61,4 @@ Chrome 插件 **XYou**（Manifest V3，原生 JS，无构建步骤，零运行�
 - 面向用户的文字与面向开发者的交互叙述用简体中文；代码标识用英文。
 - 出错必须让用户看见（`alert:<账号>` 或任务的 `message`），不允许静默失败或拿旧数据冒充完整。
 - 不确定 X 的行为时写成「待实测」并让代码在不符时报错，不要按猜测静默兜底。
+- **本机排查优先直查扩展存储**（负责人 2026-12-09 纠正）：排查运行问题、核对数据或看调试日志时，AI 必须主动只读扫描本机各 Chromium 浏览器（Chrome / ego lite 等）最近活跃 Profile 下的 `Local Extension Settings/<extension-id>/` 与 `IndexedDB/` 直接取证（详见 [`docs/dev-tools.md`](docs/dev-tools.md)），绝不让用户手动导出日志或反复口头复现。
