@@ -7,12 +7,16 @@
   const SEL = {
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
+    caret: '[data-testid="caret"]',
     statusLink: 'a[href*="/status/"]',
   };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const ICON_VEL_D = 'M9.5 1.5 3.5 9h4l-1 5.5 6-7.5h-4z';
   const TWITTER_EPOCH = 1288834974657n;
   const MIN_VIEWS = 100;
   const MIN_AGE_HOURS = 0.25; // 15 分钟平滑下限
   const MAX_VELOCITY_AGE_HOURS = 72; // 72 小时活跃窗口
+  const TIER_LABEL = { cool: '普通流速', warm: '起量中', hot: '正在火', viral: '爆款破圈' };
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
 
@@ -63,14 +67,24 @@
     if (ageHours > MAX_VELOCITY_AGE_HOURS) return null;
 
     const vph = views / Math.max(ageHours, MIN_AGE_HOURS);
-    const tier = vph >= 10_000 ? 'hot' : vph >= 3_000 ? 'warm' : 'cool';
+    const tier = vph >= 10_000 ? 'viral' : vph >= 3_000 ? 'hot' : vph >= 1_000 ? 'warm' : 'cool';
     const label = `${fmtCompactNum(vph)}/h`;
-    const title = `发布 ${fmtAge(ageHours)} · 浏览 ${fmtCompactNum(views)} · 流速 ${label}`;
+    const title = `发布 ${fmtAge(ageHours)} · 浏览 ${fmtCompactNum(views)} · 流速 ${label}（${TIER_LABEL[tier]}）`;
 
     return { vph, tier, ageHours, label, title };
   }
 
-  // ---------- DOM 渲染（低噪、零主动请求） ----------
+  // ---------- DOM 渲染（推文右上角 · 低噪、零主动请求） ----------
+
+  function makeVelIcon() {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', ICON_VEL_D);
+    svg.appendChild(path);
+    return svg;
+  }
 
   function isInsideQuote(el, article) {
     const mainAuthor = article.querySelector(SEL.userName);
@@ -94,13 +108,38 @@
     return null;
   }
 
+  /**
+   * 找到推文右上角挂载点（主帖 `···` 按钮所在操作组的正左侧），与左侧用户名区“人”的标签物理分离。
+   * 若页面结构异常找不到右上角操作组，回退到 User-Name 末尾。
+   */
+  function findMountTarget(article, nameEl) {
+    const carets = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
+    const caret = carets.find((el) => !isInsideQuote(el, article));
+    if (caret) {
+      let branch = caret;
+      let parent = caret.parentElement;
+      while (parent && parent !== article) {
+        if (parent.contains?.(nameEl)) {
+          if (branch !== nameEl && !branch.contains?.(nameEl)) {
+            return { container: parent, before: branch };
+          }
+          break;
+        }
+        branch = parent;
+        parent = parent.parentElement;
+      }
+    }
+    return { container: nameEl.lastElementChild || nameEl, before: null };
+  }
+
   function renderArticle(article) {
     const nameEl = article.querySelector(SEL.userName);
     if (!nameEl) return;
     const tid = tweetIdOf(article);
     const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
     const res = isActive() && metric ? computeVelocity(metric) : null;
-    let badge = nameEl.querySelector('.xir-vel');
+    const existing = article.querySelectorAll ? [...article.querySelectorAll('.xir-vel')].find((el) => !isInsideQuote(el, article)) : null;
+    let badge = existing || null;
     if (!res) {
       badge?.remove();
       return;
@@ -108,10 +147,20 @@
     if (!badge) {
       badge = document.createElement('span');
       badge.className = 'xir-vel';
+      const textEl = document.createElement('span');
+      textEl.className = 'xir-vel-num';
+      badge.append(makeVelIcon(), textEl);
     }
-    const host = nameEl.lastElementChild || nameEl;
-    if (badge.parentElement !== host) host.appendChild(badge);
-    if (badge.textContent !== res.label) badge.textContent = res.label;
+    const { container, before } = findMountTarget(article, nameEl);
+    if (before) {
+      if (badge.parentElement !== container || badge.nextElementSibling !== before) {
+        container.insertBefore(badge, before);
+      }
+    } else if (badge.parentElement !== container) {
+      container.appendChild(badge);
+    }
+    const numEl = badge.querySelector?.('.xir-vel-num') || badge;
+    if (numEl.textContent !== res.label) numEl.textContent = res.label;
     badge.dataset.xirV = res.tier;
     badge.title = res.title;
   }

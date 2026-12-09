@@ -69,33 +69,52 @@
 article.xir-ai-hidden {
   display: none !important;
 }
-/* 推文流速与破圈倍数角标（低噪，仅超过阈值时展示，三档固定高对比色） */
+/* 推文流速角标（挂载于推文右上角 ··· 按钮左侧，四档低噪配色：灰 / 橙 / 轻红 / 实心红） */
 .xir-vel {
   flex: 0 0 auto;
-  align-self: flex-start;
+  align-self: center;
   display: inline-flex;
   align-items: center;
-  height: 18px;
+  gap: 2px;
+  height: 19px;
   margin-left: 6px;
+  margin-right: 4px;
   padding: 0 6px;
-  border-radius: 9px;
-  font: 700 11px/18px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  border-radius: 999px;
+  font: 600 11px/19px -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
   white-space: nowrap;
   cursor: default;
   font-variant-numeric: tabular-nums;
-  background: rgba(37, 99, 235, 0.14);
-  color: #1d9bf0;
-  border: 1px solid rgba(29, 155, 240, 0.45);
+  background: rgba(113, 118, 123, 0.12);
+  color: #71767b;
+  border: 1px solid transparent;
+}
+.xir-vel svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 .xir-vel[data-xir-v="warm"] {
-  background: rgba(234, 88, 12, 0.15);
+  background: rgba(234, 88, 12, 0.12);
   color: #ea580c;
-  border-color: rgba(234, 88, 12, 0.5);
+  border-color: rgba(234, 88, 12, 0.35);
 }
 .xir-vel[data-xir-v="hot"] {
+  font-weight: 700;
+  background: rgba(225, 29, 72, 0.13);
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.45);
+}
+.xir-vel[data-xir-v="viral"] {
+  font-weight: 700;
   background: #e11d48;
   color: #fff;
   border-color: #e11d48;
+}
+.xir-vel[data-xir-v="viral"] svg {
+  opacity: 1;
 }
 .xir-badge + .xir-chip { margin-left: 6px; }
 

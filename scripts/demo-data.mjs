@@ -238,7 +238,7 @@ export const DEMO_FEED_ITEMS = [
     isMineRoot: false,
     velocity: {
       label: '4.8K/h',
-      tier: 'warm',
+      tier: 'hot',
       title: '发布 2.5 小时 · 浏览 12K · 流速 4.8K/h',
     },
     stats: { reply: 28, repost: 64, like: 312, view: '1.2万' },
