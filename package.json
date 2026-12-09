@@ -1,6 +1,6 @@
 {
   "name": "xyou",
-  "version": "0.56.3",
+  "version": "0.56.4",
   "description": "Chrome 插件 XYou：统计谁最常在你的 X 帖子下回复你",
   "license": "MIT",
   "private": true,
