@@ -423,6 +423,7 @@ function renderAccountPicker(g) {
     $('clearStatus').textContent = '';
     $('backupStatus').textContent = '';
     $('debugLogStatus').textContent = '';
+    resetBackupConfirm();
     view.inlineError = '';
   }
   view.account = view.selected;

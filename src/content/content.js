@@ -343,7 +343,7 @@
 
   let scheduled = false;
   function scheduleScan() {
-    if (scheduled || !alive || !XIRRel.session()) return;
+    if (scheduled || !alive || !XIRRel.session() || !wantsDomBadges()) return;
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;

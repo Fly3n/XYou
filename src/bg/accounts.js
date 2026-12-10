@@ -76,17 +76,12 @@ export async function syncUpdateBadge() {
   return hasStale;
 }
 
-/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新单个目标 X 标签页（优先当前前台 X 页，绝不批量刷新后台草稿页）。 */
+/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新单个目标 X 标签页（优先刷新当前前台旧页，若前台已是新版则刷单个后台旧页，绝不批量刷爆草稿）。 */
 export async function reloadActiveXTab() {
   const [active] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
-  if (active?.id) {
-    await chrome.tabs.reload(active.id);
-    const remaining = (await staleXTabs()).filter((t) => t.id !== active.id);
-    await chrome.action?.setBadgeText?.({ text: remaining.length ? '↻' : '' }).catch(() => {});
-    return { ok: true, reloadedTabId: active.id };
-  }
   const stale = await staleXTabs();
-  const target = stale.find((t) => t.active) || stale[0];
+  const activeIsStale = Boolean(active?.id && stale.some((t) => t.id === active.id));
+  const target = activeIsStale ? active : (stale.find((t) => t.active) || stale[0] || active);
   if (!target?.id) return { error: '没有找到需要刷新的 X 页面。' };
   await chrome.tabs.reload(target.id);
   const remaining = stale.filter((t) => t.id !== target.id);

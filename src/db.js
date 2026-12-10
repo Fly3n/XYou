@@ -69,7 +69,7 @@ function sameRecord(a, b) {
   const kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (const k of ka) {
-    if (a[k] !== b[k]) return false;
+    if (!Object.hasOwn(b, k) || a[k] !== b[k]) return false;
   }
   return true;
 }

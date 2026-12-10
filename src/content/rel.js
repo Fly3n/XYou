@@ -293,9 +293,11 @@ const XIRRel = (() => {
         changed = true;
       }
       tweets.set(t.id, nextTweet);
-      const owner = t.id === t.conv && !t.rtoStatus ? t.uid : t.conv && t.conv === t.rtoStatus ? t.rtoUser : null;
-      if (owner && convOwners.get(t.conv) !== owner) {
-        convOwners.set(t.conv, owner);
+      const owner = nextTweet.id === nextTweet.conv && !nextTweet.rtoStatus
+        ? nextTweet.uid
+        : nextTweet.conv && nextTweet.conv === nextTweet.rtoStatus ? nextTweet.rtoUser : null;
+      if (owner && convOwners.get(nextTweet.conv) !== owner) {
+        convOwners.set(nextTweet.conv, owner);
         changed = true;
       }
       if (t.text) {
