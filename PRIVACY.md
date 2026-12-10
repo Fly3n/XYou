@@ -17,7 +17,7 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
    - **不代用户执行任何写操作**：绝不自动点赞、关注、转发、发帖、发回复或点击排期确认，也不主动打开通知页修改已读状态。
 
 3. **100% 零主动网络请求（纯旁听）**
-   - 本扩展**绝不主动发起任何网络请求**（不发 `fetch` / `XMLHttpRequest`，不读取或发送 `x-csrf-token`，不内置 X Bearer Token），仅在你的浏览器正常浏览 X 通知页、个人回复栏或发回复时，旁听页面自身已加载的响应数据并在本机统计。
+   - 本扩展**绝不主动调用任何 X 接口抓取数据**（不发 `fetch` / `XMLHttpRequest`，不读取或发送 `x-csrf-token`，不内置 X Bearer Token），仅在你的浏览器正常浏览 X 通知页、个人回复栏或发回复时，旁听页面自身已加载的响应数据并在本机统计；弹窗展示榜单时，浏览器会按需加载公开的用户头像图片。
    - 不与任何第三方域名通信。
 
 ---
@@ -28,4 +28,4 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
 
 - **Local-only storage**: Reply statistics, user preferences, and your optional manual AI-account tag list (strictly private, never synced to any community or cloud blocklist) are stored exclusively inside your browser's local storage (`IndexedDB` and `chrome.storage.local`). Optional 72-hour debug logs are **off by default** (zero writes unless explicitly enabled in Settings → Advanced) and can be exported as JSON or cleared at any time. Historical interaction records automatically roll off after 90 days and can be erased at any time from Settings.
 - **Zero external data transmission**: The extension has no backend server, no analytics, no telemetry, no ads, and never transmits user data or credentials to any third party.
-- **Zero active network requests**: The extension never initiates any `fetch` or `XMLHttpRequest` calls on its own, never reads or sends CSRF tokens or Bearer tokens, and never posts, replies, likes, follows, or submits scheduled posts on your behalf. It only passively observes responses already loaded by `x.com` / `twitter.com` during normal browsing.
+- **Zero active X API requests**: The extension never initiates any `fetch` or `XMLHttpRequest` calls to X APIs on its own, never reads or sends CSRF tokens or Bearer tokens, and never posts, replies, likes, follows, or submits scheduled posts on your behalf. It only passively observes responses already loaded by `x.com` / `twitter.com` during normal browsing (when you open the popup leaderboard, your browser loads public user avatar images on demand).
