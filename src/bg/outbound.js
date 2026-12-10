@@ -1,5 +1,5 @@
 // 我回别人：纯旁听浏览器发评论与本人主页回复栏响应，零主动请求入库。
-import { putEvents, kvGet, kvSet, keys, getSettings, OUT } from '../db.js';
+import { putEventsDetailed, kvGet, kvSet, kvRemove, keys, getSettings, OUT } from '../db.js';
 import { record } from '../diagnostics.js';
 import { parseCreatedReply, parseMyReplies, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../x/parser.js';
 import { now, serial, updateCursor, refreshSnapshot } from './runtime.js';
@@ -55,12 +55,20 @@ export async function handleOutboundTap(msg, sender) {
     return { skipped: 'tap_disabled' };
   }
   let added;
+  let updated;
   try {
-    added = await putEvents(account, [parsed.event], OUT);
+    ({ added, updated } = await putEventsDetailed(account, [parsed.event], OUT));
   } catch {
     await record('save_failed', { account, mode: 'outbound_tap', source: 'create_tweet', postId: parsed.event.id });
+    await kvSet(keys.alert(account), {
+      code: 'save_failed',
+      at: now(),
+      message: '本机保存「我回别人」记录失败，请检查浏览器存储空间。',
+    }).catch(() => {});
     return { ok: false };
   }
+  const existingOutAlert = await kvGet(keys.alert(account));
+  if (existingOutAlert?.code === 'save_failed') await kvRemove(keys.alert(account)).catch(() => {});
   const firstOutTap = await updateCursor(account, (cur) => {
     const first = !cur.outLastTapAt;
     cur.outLastTapAt = now();
@@ -73,9 +81,10 @@ export async function handleOutboundTap(msg, sender) {
     own: !!parsed.event.own,
     direct: parsed.event.reply_to_id === parsed.event.conversation_id,
     added,
+    updated,
   });
-  if (added > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
-  return { ok: true, added };
+  if (added > 0 || updated > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
+  return { ok: true, added, updated };
 }
 
 /** 旁听本人个人主页「回复」栏响应，零请求写入 OUT（浏览他人主页静默跳过）。 */
@@ -126,14 +135,29 @@ export async function handleRepliesTap(msg, sender) {
       category: e instanceof ParseError ? 'unexpected_payload' : 'parser_exception',
       reason: String(e?.message || e).slice(0, 200),
     });
+    await kvSet(keys.alert(account), {
+      code: 'outbound_replies_tap_failed',
+      at: now(),
+      message: '个人回复栏返回结构异常，暂未能解析「我回别人」记录（可能是 X 改版）。',
+    }).catch(() => {});
     return { ok: false };
   }
   let added;
+  let updated;
   try {
-    added = await putEvents(account, parsed.events, OUT);
+    ({ added, updated } = await putEventsDetailed(account, parsed.events, OUT));
   } catch {
     await record('save_failed', { account, mode: 'outbound_replies_tap', source: 'replies_tap', tabId });
+    await kvSet(keys.alert(account), {
+      code: 'save_failed',
+      at: now(),
+      message: '本机保存「我回别人」记录失败，请检查浏览器存储空间。',
+    }).catch(() => {});
     return { ok: false };
+  }
+  const existingRepliesAlert = await kvGet(keys.alert(account));
+  if (existingRepliesAlert?.code === 'outbound_replies_tap_failed' || existingRepliesAlert?.code === 'save_failed') {
+    await kvRemove(keys.alert(account)).catch(() => {});
   }
   const ownCount = parsed.events.filter((e) => e.own).length;
   const directCount = parsed.events.filter((e) => !e.own && e.reply_to_id === e.conversation_id).length;
@@ -149,11 +173,12 @@ export async function handleRepliesTap(msg, sender) {
     direct: directCount,
     own: ownCount,
     added,
+    updated,
     deduped: parsed.events.length - added,
     newestAt: parsed.newestTs,
     oldestAt: parsed.oldestTs,
     more: !!parsed.bottomCursor,
   });
-  if (added > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
-  return { ok: true, added, parsed: parsed.events.length };
+  if (added > 0 || updated > 0 || firstOutTap) await refreshSnapshot(account).catch(() => {});
+  return { ok: true, added, updated, parsed: parsed.events.length };
 }

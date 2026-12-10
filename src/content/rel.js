@@ -280,8 +280,19 @@ const XIRRel = (() => {
       rel.set(u.handle, r);
     }
     for (const t of got.tweets) {
-      if (!tweets.has(t.id)) changed = true;
-      tweets.set(t.id, { id: t.id, uid: t.uid, conv: t.conv, rtoStatus: t.rtoStatus, rtoUser: t.rtoUser });
+      const prevTweet = tweets.get(t.id);
+      const nextTweet = {
+        id: t.id,
+        uid: t.uid || prevTweet?.uid || null,
+        conv: t.conv || prevTweet?.conv || null,
+        rtoStatus: t.rtoStatus || prevTweet?.rtoStatus || null,
+        rtoUser: t.rtoUser || prevTweet?.rtoUser || null,
+      };
+      if (!prevTweet || prevTweet.uid !== nextTweet.uid || prevTweet.conv !== nextTweet.conv ||
+          prevTweet.rtoStatus !== nextTweet.rtoStatus || prevTweet.rtoUser !== nextTweet.rtoUser) {
+        changed = true;
+      }
+      tweets.set(t.id, nextTweet);
       const owner = t.id === t.conv && !t.rtoStatus ? t.uid : t.conv && t.conv === t.rtoStatus ? t.rtoUser : null;
       if (owner && convOwners.get(t.conv) !== owner) {
         convOwners.set(t.conv, owner);

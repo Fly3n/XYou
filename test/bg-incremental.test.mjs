@@ -91,6 +91,18 @@ test('通知页与提及页零请求旁听收集：开关控制、All 过滤非�
   // 异常 JSON 记录诊断日志且不崩
   const bad = await pageSend({ type: 'xir:inbound:tap', url: allUrl, status: 200, text: '{bad' });
   assert.equal(bad.ok, false);
+  // 结构解析失败（ParseError）写入账号可见告警，下次正常旁听自动清除
+  const badStruct = await pageSend({ type: 'xir:inbound:tap', url: mentionsUrl, status: 200, text: JSON.stringify({ data: {} }) });
+  assert.equal(badStruct.ok, false);
+  assert.equal(store['alert:me']?.code, 'inbound_tap_failed', '真实结构解析故障向用户弹出可见告警');
+  const recovered = await pageSend({ type: 'xir:inbound:tap', url: mentionsUrl, status: 200, text: JSON.stringify({
+    data: { viewer_v2: { user_results: { result: { notification_timeline: { timeline: { instructions: [{ entries: [
+      gqlNotifReply('7002', '2', 'fan', 'Fan', now - 30_000, '801', '801', '再来一条'),
+    ] }] } } } } } },
+  }) });
+  assert.equal(recovered.ok, true);
+  assert.equal(store['alert:me'], undefined, '旁听恢复正常后自动清除告警');
+
   const logs = await readDiagnostics();
   assert.ok(logs.some((e) => e.event === 'inbound_tap' && e.timeline === 'All'));
   assert.ok(logs.some((e) => e.event === 'inbound_tap_failed' && e.category === 'invalid_json'));

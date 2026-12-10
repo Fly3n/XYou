@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { OUT, clearEvents, getEvents, putEvents } from '../src/db.js';
+import { OUT, clearEvents, getEvents, putEvents, putEventsDetailed } from '../src/db.js';
 
 test('重复抓取同一条：主键去重，并保留已知的根帖归属和正文', async () => {
   const account = 'merge-test';
@@ -57,6 +57,18 @@ test('重复抓取同一条：主键去重，并保留已知的根帖归属和�
     assert.equal(dupBatchAdded, 1, '同批次重复 ID 只计新增 1 条');
     const dupRow = (await getEvents(account)).find((r) => r.id === 'dup-1');
     assert.deepEqual([dupRow.root_mine, dupRow.text], [true, '已知首条正文'], '同批次重复 ID 保留已知事实');
+
+    // putEventsDetailed：完全相同记录跳过写入（updated === 0），补齐新字段时 updated === 1
+    assert.deepEqual(
+      await putEventsDetailed(account, [{ ...inbound, id: 'dup-1', root_mine: true, text: '已知首条正文' }]),
+      { added: 0, updated: 0 },
+      '完全未变化时跳过重复写入',
+    );
+    assert.deepEqual(
+      await putEventsDetailed(account, [{ ...inbound, id: 'dup-1', blue_verified: true }]),
+      { added: 0, updated: 1 },
+      '补齐蓝 V 字段时返回 updated=1',
+    );
   } finally {
     await clearEvents(account);
   }

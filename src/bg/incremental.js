@@ -1,5 +1,5 @@
 // 别人回我：纯旁听浏览器通知页 / 提及页响应，零主动请求入库。
-import { putEvents, kvGet, keys, getSettings } from '../db.js';
+import { putEventsDetailed, kvGet, kvSet, kvRemove, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
 import { parseNotificationsTap, notificationsTapMeta, ParseError, idGt } from '../x/parser.js';
 import { now, updateCursor, refreshSnapshot } from './runtime.js';
@@ -51,14 +51,29 @@ export async function handleInboundTap(msg, sender) {
       reason: String(e?.message || e).slice(0, 200),
       decisions,
     });
+    await kvSet(keys.alert(account), {
+      code: 'inbound_tap_failed',
+      at: now(),
+      message: '通知页返回结构异常，暂未能解析新回复（可能是 X 改版）。',
+    }).catch(() => {});
     return { ok: false };
   }
   let added;
+  let updated;
   try {
-    added = await putEvents(account, parsed.events);
+    ({ added, updated } = await putEventsDetailed(account, parsed.events));
   } catch {
     await record('save_failed', { account, mode: 'inbound_tap', source: 'notifications_tap', tabId, timeline, decisions });
+    await kvSet(keys.alert(account), {
+      code: 'save_failed',
+      at: now(),
+      message: '本机保存互动记录失败，请检查浏览器存储空间。',
+    }).catch(() => {});
     return { ok: false };
+  }
+  const existingAlert = await kvGet(keys.alert(account));
+  if (existingAlert?.code === 'inbound_tap_failed' || existingAlert?.code === 'save_failed') {
+    await kvRemove(keys.alert(account)).catch(() => {});
   }
   const tapAt = now();
   await updateCursor(account, (cur) => {
@@ -74,12 +89,13 @@ export async function handleInboundTap(msg, sender) {
     nonTweetKinds: parsed.nonTweetKinds,
     parsed: parsed.events.length,
     added,
+    updated,
     deduped: parsed.events.length - added,
     newestAt: parsed.newestTs,
     oldestAt: parsed.oldestTs,
     more: !!parsed.bottomCursor,
     decisions,
   });
-  if (added > 0) await refreshSnapshot(account).catch(() => {});
-  return { ok: true, added, parsed: parsed.events.length, timeline };
+  if (added > 0 || updated > 0) await refreshSnapshot(account).catch(() => {});
+  return { ok: true, added, updated, parsed: parsed.events.length, timeline };
 }

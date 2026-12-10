@@ -50,15 +50,28 @@ const cache = new Map(); // `${表名}\n${账号}` -> Promise<rows>
 const cacheKey = (account, name) => `${name}\n${account}`;
 const forget = (account, names) => names.forEach((n) => cache.delete(cacheKey(account, n)));
 
+/** 写入事件，返回 { added, updated }：内容完全未变时跳过写库也不清缓存，补齐新字段时计入 updated。 */
+export async function putEventsDetailed(account, events, name = STORE) {
+  if (!events.length) return { added: 0, updated: 0 };
+  const result = await putRows(account, events, name);
+  if (result.added > 0 || result.updated > 0) forget(account, [name]);
+  return result;
+}
+
 /** 写入事件，返回其中新增（此前不存在）的条数。 */
 export async function putEvents(account, events, name = STORE) {
-  if (!events.length) return 0;
-  forget(account, [name]);
-  try {
-    return await putRows(account, events, name);
-  } finally {
-    forget(account, [name]);
+  return (await putEventsDetailed(account, events, name)).added;
+}
+
+function sameRecord(a, b) {
+  if (!a || !b) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (const k of ka) {
+    if (a[k] !== b[k]) return false;
   }
+  return true;
 }
 
 async function putRows(account, events, name) {
@@ -73,16 +86,25 @@ async function putRows(account, events, name) {
   const tx = db.transaction(name, 'readwrite');
   const store = tx.objectStore(name);
   let added = 0;
+  let updated = 0;
   for (const row of deduped.values()) {
     const get = store.get([account, row.id]);
     get.onsuccess = () => {
       const previous = get.result;
-      if (previous === undefined) added++;
-      store.put(mergeKnown(previous, row));
+      if (previous === undefined) {
+        added++;
+        store.put(row);
+        return;
+      }
+      const merged = mergeKnown(previous, row);
+      if (!sameRecord(previous, merged)) {
+        updated++;
+        store.put(merged);
+      }
     };
   }
   await done(tx);
-  return added;
+  return { added, updated };
 }
 
 /** 重读同一条时保留已知事实，别让新响应里的 null / 空串覆盖掉根帖归属和正文。 */
