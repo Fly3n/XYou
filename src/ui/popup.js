@@ -757,29 +757,32 @@ $('backupImport').addEventListener('click', () => {
   $('backupFile').click();
 });
 
-$('backupFile').addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = '';
-  if (!file) return;
-  const { account } = view;
-  if (!account) return;
+let pendingBackupImport = null;
+
+function resetBackupConfirm() {
+  pendingBackupImport = null;
+  const row = $('backupConfirmRow');
+  if (row) row.hidden = true;
+}
+
+async function runBackupImport(account, parsed, { allowMissingAccountId = false } = {}) {
   const status = $('backupStatus');
   const btn = $('backupImport');
   btn.disabled = true;
   status.textContent = '正在校验并恢复备份…';
   try {
-    let parsed;
-    try {
-      parsed = JSON.parse(await file.text());
-    } catch {
+    if (view.account !== account) return;
+    const res = await call('importBackup', { account, backup: parsed, allowMissingAccountId }).catch((err) => ({ error: String(err?.message || err) }));
+    if (view.account !== account) return;
+    if (res?.needsConfirm) {
       status.textContent = '';
-      view.inlineError = '备份文件不是有效的 JSON，无法恢复。';
-      await render();
+      view.inlineError = '';
+      pendingBackupImport = { account, backup: parsed };
+      $('backupConfirmText').textContent = res.error || '这份备份缺少账号 ID，确认合并到当前账号吗？';
+      $('backupConfirmRow').hidden = false;
       return;
     }
-    if (view.account !== account) return;
-    const res = await call('importBackup', { account, backup: parsed }).catch((err) => ({ error: String(err?.message || err) }));
-    if (view.account !== account) return;
+    resetBackupConfirm();
     if (!res || res.error) {
       status.textContent = '';
       view.inlineError = res?.error || '恢复备份失败，请重试。';
@@ -792,12 +795,45 @@ $('backupFile').addEventListener('change', async (e) => {
   } finally {
     btn.disabled = false;
   }
+}
+
+$('backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  const { account } = view;
+  if (!account) return;
+  resetBackupConfirm();
+  const status = $('backupStatus');
+  let parsed;
+  try {
+    parsed = JSON.parse(await file.text());
+  } catch {
+    status.textContent = '';
+    view.inlineError = '备份文件不是有效的 JSON，无法恢复。';
+    await render();
+    return;
+  }
+  await runBackupImport(account, parsed);
+});
+
+$('backupConfirmOk').addEventListener('click', async () => {
+  const pending = pendingBackupImport;
+  if (!pending || pending.account !== view.account) return resetBackupConfirm();
+  resetBackupConfirm();
+  await runBackupImport(pending.account, pending.backup, { allowMissingAccountId: true });
+});
+
+$('backupConfirmCancel').addEventListener('click', () => {
+  resetBackupConfirm();
+  $('backupStatus').textContent = '已取消恢复备份。';
 });
 
 $('account').addEventListener('change', (e) => {
   view.selected = e.target.value || null;
   view.tab = null;
   view.open = null;
+  resetBackupConfirm();
   view.blueOnly = false;
   syncBlueFilterBtn();
   render();

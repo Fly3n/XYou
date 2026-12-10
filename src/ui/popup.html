@@ -263,6 +263,13 @@
           <button id="backupImport">恢复备份</button>
           <input type="file" id="backupFile" accept=".json,application/json" hidden>
         </div>
+        <div class="row between" id="backupConfirmRow" hidden>
+          <span class="hint warn-text" id="backupConfirmText"></span>
+          <span class="inline-confirm">
+            <button type="button" id="backupConfirmOk" class="primary">仍要合并</button>
+            <button type="button" id="backupConfirmCancel">取消</button>
+          </span>
+        </div>
         <p class="hint" id="backupStatus" role="status"></p>
       </section>
 

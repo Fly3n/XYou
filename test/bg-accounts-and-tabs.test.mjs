@@ -102,9 +102,9 @@ test('扩展重载不静默自动刷新 X 页面，挂图标角标且浏览器�
   assert.equal((await send({ type: 'getState' })).stalePage, false, '非 complete 状态（加载中/未加载）页面不误报旧脚本');
   loadingTabs.delete(1);
 
-  // 用户主动点弹窗「立即刷新」才刷新当前 X 页，并自动清除图标角标
-  assert.deepEqual(await send({ type: 'reloadActiveXTab' }), { ok: true });
-  assert.deepEqual(reloadCalls, [1], '用户主动点击立即刷新后才刷新当前 X 标签页');
-  assert.equal(badgeState.text, '', '刷新后清除工具栏图标角标');
+  // 用户主动点弹窗「立即刷新」只刷新当前前台 X 页，不波及后台草稿页，并按剩余旧页同步角标
+  assert.deepEqual(await send({ type: 'reloadActiveXTab' }), { ok: true, reloadedTabId: 1 });
+  assert.deepEqual(reloadCalls, [1], '用户主动点击立即刷新后只刷新当前 X 标签页');
+  assert.equal(badgeState.text, '', '所有旧页刷新后清除工具栏图标角标');
   assert.equal((await send({ type: 'getState' })).stalePage, false);
 });

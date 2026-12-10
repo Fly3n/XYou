@@ -103,23 +103,26 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   assert.equal(restored.settingsRestored, true);
   assert.equal((await getSettings('me')).minCount, 3);
 
-  // 缺 userId 且混入坏条目时静默跳过坏条、恢复能恢复的
-  const partial = await send({
-    type: 'importBackup',
-    account: 'me',
-    backup: {
-      format: 'xyou-backup',
-      version: 1,
-      inbound: [
-        { bad: true },
-        { id: 'in-partial', actor_id: '5', actor_handle: 'carol', actor_name: 'Carol', created_at: base - 100, target_post_id: '12', conversation_id: '12', root_mine: true, text: '可恢复' },
-      ],
-      out: [{ broken: 1 }],
-    },
-  });
+  // 缺 userId 的备份默认拦下要求二次确认；确认后再静默跳过坏条、恢复合法条目并原样保留 blue_verified
+  const missingUidBackup = {
+    format: 'xyou-backup',
+    version: 1,
+    inbound: [
+      { bad: true },
+      { id: 'in-partial', actor_id: '5', actor_handle: 'carol', actor_name: 'Carol', blue_verified: true, created_at: base - 100, target_post_id: '12', conversation_id: '12', root_mine: true, text: '可恢复' },
+    ],
+    out: [{ broken: 1 }],
+  };
+  const needConfirm = await send({ type: 'importBackup', account: 'me', backup: missingUidBackup });
+  assert.equal(needConfirm.needsConfirm, true, '缺账号 ID 的备份必须二次确认，不静默混入');
+  assert.equal(needConfirm.reason, 'missing_account_id');
+
+  const partial = await send({ type: 'importBackup', account: 'me', backup: missingUidBackup, allowMissingAccountId: true });
   assert.equal(partial.ok, true);
-  assert.equal(partial.inAdded, 1, '坏条静默跳过，合法条目正常恢复');
+  assert.equal(partial.inAdded, 1, '二次确认后跳过坏条，合法条目正常恢复');
   assert.equal(partial.outAdded, 0);
+  const restoredCarol = (await getEvents('me')).find((e) => e.id === 'in-partial');
+  assert.equal(restoredCarol?.blue_verified, true, '恢复备份原样保留蓝 V 字段');
 
   const merged = await send({
     type: 'importBackup',

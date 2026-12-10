@@ -82,6 +82,16 @@
     return session ? send({ ...msg, userId: session.userId, activation: session.activation }) : Promise.resolve(null);
   }
 
+  const wantsDomBadges = () => Boolean(show.rank || show.rel || show.place);
+
+  function syncDomObserver() {
+    if (alive && currentSession && document.body && wantsDomBadges() && document.visibilityState !== 'hidden') {
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    } else {
+      domObserver.disconnect();
+    }
+  }
+
   async function useSession(next) {
     currentSession = next;
     reported = null;
@@ -94,7 +104,6 @@
       domObserver.disconnect();
       return;
     }
-    domObserver.observe(document.body, { childList: true, subtree: true });
     const key = `snap:${next.account}`;
     const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
     if (XIRRel.session() !== next) return;
@@ -109,6 +118,7 @@
     users = snap?.users || {};
     places.clear(); // 本机数据更新了，之前问不出来的可以再问一次
     show = snap ? { rank: true, out: true, rel: true, place: true, schedule: true, ...snap.show } : {};
+    syncDomObserver();
     rescan();
   }
 
@@ -134,13 +144,20 @@
     return false;
   });
 
-  // 切回 X 标签页或独立应用窗口（PWA）时立即同步状态或感知扩展更新
+  // 切回 X 标签页或独立应用窗口（PWA）时立即同步状态或感知扩展更新（合并 500ms 内连续的 visibilitychange + focus）
+  let lastReturnAt = 0;
   const onReturnToPage = () => {
     if (!isContextAlive()) return markDead();
+    syncDomObserver();
+    if (wantsDomBadges()) rescan();
+    const nowTs = Date.now();
+    if (nowTs - lastReturnAt < 500) return;
+    lastReturnAt = nowTs;
     if (alive && XIRRel.session()) sendForSession({ type: 'xir:hello', handle: detectHandle() });
   };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') onReturnToPage();
+    else domObserver.disconnect();
   });
   window.addEventListener('focus', onReturnToPage);
 

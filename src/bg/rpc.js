@@ -6,7 +6,7 @@ import {
   now, accountForUser, tryAcquireBusy, releaseBusy,
   serial, updateCursor, board, refreshSnapshot,
 } from './runtime.js';
-import { senderAccount, activePage, pingPages, hasStaleActiveXTab, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
+import { senderAccount, inspectXTabs, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
 import { handleInboundTap } from './incremental.js';
 import { handleOutboundTap, handleRepliesTap } from './outbound.js';
 import { handleScheduledTap, handlePostEvent, handlePostsTap } from './scheduled.js';
@@ -52,6 +52,7 @@ function sanitizeInboundEvent(e) {
     actor_handle: safeStr(e.actor_handle, 64),
     actor_name: safeStr(e.actor_name, 120),
     actor_avatar: safeStr(e.actor_avatar, 512),
+    ...(typeof e.blue_verified === 'boolean' ? { blue_verified: e.blue_verified } : {}),
     created_at: e.created_at,
     target_post_id: safeStr(e.target_post_id, 64),
     conversation_id: safeStr(e.conversation_id, 64),
@@ -156,7 +157,7 @@ export async function exportBackup(account) {
   };
 }
 
-export async function importBackup(account, backup) {
+export async function importBackup(account, backup, { allowMissingAccountId = false } = {}) {
   const accounts = await kvGet(keys.accounts, {});
   const target = accounts[account];
   if (!target) return { error: '未找到目标账号，请先为此账号开启 XYou。' };
@@ -170,6 +171,13 @@ export async function importBackup(account, backup) {
   if (srcUid && target.userId && srcUid !== String(target.userId)) {
     const who = backup.account?.handle ? `@${backup.account.handle}` : `ID ${srcUid}`;
     return { error: `这份备份属于账号 ${who}，请先切换到对应账号再恢复。` };
+  }
+  if (!srcUid && target.userId && !allowMissingAccountId) {
+    return {
+      needsConfirm: true,
+      reason: 'missing_account_id',
+      error: '这份备份缺少账号 ID，无法核实归属。请确认属于当前账号后再合并。',
+    };
   }
   const cleanIn = (Array.isArray(backup.inbound) ? backup.inbound : []).map(sanitizeInboundEvent).filter(Boolean);
   const cleanOut = (Array.isArray(backup.out) ? backup.out : []).map(sanitizeOutboundEvent).filter(Boolean);
@@ -308,7 +316,7 @@ export const handlers = {
   async getState() {
     const registry = await kvGet(keys.accounts, {});
     const accounts = Object.fromEntries(Object.entries(registry).filter(([, a]) => a.enabled));
-    const [page, pages, stalePage] = await Promise.all([activePage(), pingPages(), hasStaleActiveXTab()]);
+    const { active: page, pages, stalePage } = await inspectXTabs();
     const activeKey = accountForUser(accounts, page?.userId);
     const active = page?.userId ? { userId: page.userId, handle: page.handle, account: activeKey } : null;
     const online = [...new Set(pages.map((p) => accountForUser(accounts, p.userId)).filter(Boolean))];
@@ -330,7 +338,7 @@ export const handlers = {
     return board(account);
   },
   exportBackup: ({ account }) => exportBackup(account),
-  importBackup: ({ account, backup }) => importBackup(account, backup),
+  importBackup: ({ account, backup, allowMissingAccountId }) => importBackup(account, backup, { allowMissingAccountId: allowMissingAccountId === true }),
   exportDebugLogs: ({ account }) => exportDebugLogs(account),
   async clearDebugLogs({ account }) {
     await clearDiagnostics(account);

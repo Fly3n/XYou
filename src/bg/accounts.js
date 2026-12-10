@@ -76,19 +76,22 @@ export async function syncUpdateBadge() {
   return hasStale;
 }
 
-/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新待更新的旧 X 标签页（优先刷新当前前台 X 页）。 */
+/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新单个目标 X 标签页（优先当前前台 X 页，绝不批量刷新后台草稿页）。 */
 export async function reloadActiveXTab() {
-  const stale = await staleXTabs();
-  if (!stale.length) {
-    const [active] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
-    if (!active?.id) return { error: '没有找到需要刷新的 X 页面。' };
+  const [active] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
+  if (active?.id) {
     await chrome.tabs.reload(active.id);
-    await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
-    return { ok: true };
+    const remaining = (await staleXTabs()).filter((t) => t.id !== active.id);
+    await chrome.action?.setBadgeText?.({ text: remaining.length ? '↻' : '' }).catch(() => {});
+    return { ok: true, reloadedTabId: active.id };
   }
-  await Promise.allSettled(stale.map((t) => chrome.tabs.reload(t.id)));
-  await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
-  return { ok: true };
+  const stale = await staleXTabs();
+  const target = stale.find((t) => t.active) || stale[0];
+  if (!target?.id) return { error: '没有找到需要刷新的 X 页面。' };
+  await chrome.tabs.reload(target.id);
+  const remaining = stale.filter((t) => t.id !== target.id);
+  await chrome.action?.setBadgeText?.({ text: remaining.length ? '↻' : '' }).catch(() => {});
+  return { ok: true, reloadedTabId: target.id };
 }
 
 export async function senderAccount(msg, sender) {
@@ -109,6 +112,31 @@ export async function activePage() {
 export async function pingPages() {
   const tabs = await chrome.tabs.query(X_TABS);
   return (await Promise.all(tabs.map(pingTab))).filter(Boolean);
+}
+
+/** 一次遍历全部 X 标签页，合并产出前台页、已连接页列表与是否存在旧版页，避免弹窗 getState 重复探测。 */
+export async function inspectXTabs() {
+  const [allTabs, activeTabs] = await Promise.all([
+    chrome.tabs.query(X_TABS).catch(() => []),
+    chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []),
+  ]);
+  const activeTabId = activeTabs[0]?.id ?? null;
+  const manifestVer = chrome.runtime.getManifest().version;
+  const pages = [];
+  let active = null;
+  let stalePage = false;
+  await Promise.all(allTabs.map(async (tab) => {
+    if (!tab?.id) return;
+    const raw = await probeTab(tab);
+    const isCurrent = Boolean(raw && raw.version === manifestVer);
+    if (isCurrent) {
+      pages.push(raw);
+      if (tab.id === activeTabId) active = raw;
+    } else if (!tab.discarded && tab.status === 'complete') {
+      stalePage = true;
+    }
+  }));
+  return { active, pages, stalePage };
 }
 
 export async function setAccountEnabled({ userId, account, enabled }) {
