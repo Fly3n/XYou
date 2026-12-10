@@ -50,11 +50,16 @@ async function staleXTabs() {
   const tabs = await chrome.tabs.query(X_TABS).catch(() => []);
   const stale = [];
   for (const tab of tabs) {
-    if (!tab?.id || tab.discarded || tab.status === 'loading') continue;
+    if (!tab?.id || tab.discarded || tab.status !== 'complete') continue;
     const page = await probeTab(tab);
     if (!page || page.version !== chrome.runtime.getManifest().version) stale.push(tab);
   }
   return stale;
+}
+
+/** 清除工具栏图标角标（用于浏览器冷启动等不存在旧版残留脚本的场景）。 */
+export async function clearUpdateBadge() {
+  await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
 }
 
 /** 是否存在尚未连上当前版本脚本的旧 X 页面（含后台已打开的 X 标签页）。 */

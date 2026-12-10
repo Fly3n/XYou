@@ -81,18 +81,25 @@ test('多账号启用、排期旁听与切号隔离（全程零主动请求）',
   env.setActiveTab(1);
 });
 
-test('扩展重载不静默自动刷新 X 页面，但挂图标角标、上报 stalePage 并支持用户手动点击立即刷新', async () => {
+test('扩展重载不静默自动刷新 X 页面，挂图标角标且浏览器重启不误挂 ↻ 角标', async () => {
   reloadCalls.length = 0;
   staleTabs.add(1);
   env.setActiveTab(1);
   await listeners.installed();
-  await listeners.startup();
-  assert.deepEqual(reloadCalls, [], '安装/启动绝不静默调用 chrome.tabs.reload');
-  assert.equal(badgeState.text, '↻', '存在旧 X 标签页时工具栏图标挂 ↻ 角标');
+  assert.deepEqual(reloadCalls, [], '安装/重载绝不静默调用 chrome.tabs.reload');
+  assert.equal(badgeState.text, '↻', '扩展重载后存在旧 X 标签页时工具栏图标挂 ↻ 角标');
   assert.equal((await send({ type: 'getState' })).stalePage, true, '前台旧版 X 页通过 stalePage 提示用户手动刷新');
 
+  // 浏览器彻底关闭重启（onStartup）：不存在旧版残留脚本，直接清空角标不误挂 ↻
+  await listeners.startup();
+  assert.equal(badgeState.text, '', '浏览器重启后不误挂 ↻ 角标');
+
+  // 重新触发安装重载恢复角标，验证加载中页面不误报以及手动立即刷新
+  await listeners.installed();
+  assert.equal(badgeState.text, '↻');
+
   loadingTabs.add(1);
-  assert.equal((await send({ type: 'getState' })).stalePage, false, '正在加载中的页面不误报旧脚本');
+  assert.equal((await send({ type: 'getState' })).stalePage, false, '非 complete 状态（加载中/未加载）页面不误报旧脚本');
   loadingTabs.delete(1);
 
   // 用户主动点弹窗「立即刷新」才刷新当前 X 页，并自动清除图标角标

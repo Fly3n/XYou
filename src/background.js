@@ -1,22 +1,23 @@
 // 后台 Service Worker 入口：装配各领域模块并集中注册 Chrome 事件监听（零主动请求）。
 import { record, readDiagnostics } from './diagnostics.js';
 import { TICK_ALARM, enabledAccounts, enabledAccount, refreshSnapshot } from './bg/runtime.js';
-import { migrateAccounts, syncUpdateBadge } from './bg/accounts.js';
+import { migrateAccounts, syncUpdateBadge, clearUpdateBadge } from './bg/accounts.js';
 import { maybePrune, handlers } from './bg/rpc.js';
 
 const TICK_PERIOD_MIN = 720; // 每 12 小时做一次本地 90 天清理与快照校准
 
-async function ensureTick() {
+async function ensureTick({ checkStale = false } = {}) {
   await migrateAccounts();
   const existing = await chrome.alarms.get(TICK_ALARM);
   if (!existing || existing.periodInMinutes !== TICK_PERIOD_MIN) {
     await chrome.alarms.create(TICK_ALARM, { periodInMinutes: TICK_PERIOD_MIN });
   }
-  await syncUpdateBadge();
+  if (checkStale) await syncUpdateBadge();
+  else await clearUpdateBadge();
 }
 
-chrome.runtime.onInstalled.addListener(ensureTick);
-chrome.runtime.onStartup.addListener(ensureTick);
+chrome.runtime.onInstalled.addListener(() => ensureTick({ checkStale: true }));
+chrome.runtime.onStartup.addListener(() => ensureTick({ checkStale: false }));
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   await migrateAccounts();
