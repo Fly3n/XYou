@@ -189,7 +189,7 @@
     return { container: nameEl.lastElementChild || nameEl, before: null };
   }
 
-  function renderArticle(article) {
+  function renderArticle(article, theme) {
     const nameEl = article.querySelector(SEL.userName);
     if (!nameEl) return;
     const tid = tweetIdOf(article);
@@ -224,9 +224,9 @@
     }
     const numEl = badge.querySelector?.('.xir-vel-num') || badge;
     if (numEl.textContent !== res.label) numEl.textContent = res.label;
-    badge.dataset.xirV = res.tier;
-    badge.dataset.xirTheme = isDarkPage() ? 'dark' : 'light';
-    badge.title = res.title;
+    if (badge.dataset.xirV !== res.tier) badge.dataset.xirV = res.tier;
+    if (badge.dataset.xirTheme !== theme) badge.dataset.xirTheme = theme;
+    if (badge.title !== res.title) badge.title = res.title;
   }
 
   function scanPage() {
@@ -235,8 +235,9 @@
       cleanupDom();
       return;
     }
+    const theme = isDarkPage() ? 'dark' : 'light';
     for (const article of document.querySelectorAll(SEL.tweet)) {
-      renderArticle(article);
+      renderArticle(article, theme);
     }
   }
 
@@ -246,7 +247,7 @@
 
   let scanScheduled = false;
   function scheduleScan() {
-    if (scanScheduled || !isActive()) return;
+    if (scanScheduled || !isActive() || document.visibilityState === 'hidden') return;
     scanScheduled = true;
     requestAnimationFrame(() => {
       scanScheduled = false;
@@ -254,18 +255,36 @@
     });
   }
 
-  const domObserver = new MutationObserver(() => scheduleScan());
+  const OURS = '.xir-vel, .xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
+  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
+  const onlyOurs = (r) => Boolean(r?.target?.closest?.(OURS)) || ([...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs));
+  const domObserver = new MutationObserver((records) => {
+    if (records?.length && records.every(onlyOurs)) return;
+    scheduleScan();
+  });
+
+  function syncObserver() {
+    if (isActive() && document.body && document.visibilityState !== 'hidden') {
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    } else {
+      domObserver.disconnect();
+    }
+  }
 
   function applySnap(snap) {
     enabled = snap?.show?.velocity === true;
+    syncObserver();
     if (isActive() && document.body) {
-      domObserver.observe(document.body, { childList: true, subtree: true });
       scheduleScan();
     } else {
-      domObserver.disconnect();
       cleanupDom();
     }
   }
+
+  document.addEventListener?.('visibilitychange', () => {
+    syncObserver();
+    if (document.visibilityState === 'visible' && isActive()) scheduleScan();
+  });
 
   async function useSession(next) {
     account = next?.account || null;

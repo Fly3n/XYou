@@ -474,8 +474,11 @@
   }
 
   function syncObserver() {
-    if (enabled && account) dialogObserver.observe(document.body, { childList: true, subtree: true });
-    else dialogObserver.disconnect();
+    if (enabled && account && document.body && document.visibilityState !== 'hidden') {
+      dialogObserver.observe(document.body, { childList: true, subtree: true });
+    } else {
+      dialogObserver.disconnect();
+    }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -528,9 +531,15 @@
       scanDialogs();
     });
   };
+  const OURS = '.xir-sched, .xir-vel, .xir-badge, .xir-chip, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
+  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
   const dialogObserver = new MutationObserver((records) => {
-    const onlyOurs = records.every((r) => r.target.closest?.('.xir-sched'));
+    const onlyOurs = records.every((r) => Boolean(r.target?.closest?.(OURS)) || ([...(r.addedNodes || [])].every(isOurs) && [...(r.removedNodes || [])].every(isOurs)));
     if (!onlyOurs) scheduleScan();
+  });
+  document.addEventListener?.('visibilitychange', () => {
+    syncObserver();
+    if (document.visibilityState === 'visible' && enabled && XIRRel.session()) scheduleScan();
   });
 
   const session = XIRRel.session();

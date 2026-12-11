@@ -119,23 +119,30 @@
 
   const open = XMLHttpRequest.prototype.open;
   const xhrSend = XMLHttpRequest.prototype.send;
+  const xhrMeta = new WeakMap();
+  const xhrBound = new WeakSet();
+  const onXhrLoad = function () {
+    try {
+      const meta = xhrMeta.get(this);
+      if (!meta || approved() !== meta.session) return;
+      const header = (name) => this.getResponseHeader(name);
+      if (this.responseType === '' || this.responseType === 'text') post(this.responseText, meta, header, this.status);
+      else if (this.responseType === 'json') post(JSON.stringify(this.response), meta, header, this.status);
+    } catch {
+      // 忽略
+    }
+  };
   XMLHttpRequest.prototype.open = function (method, url) {
-    this.__xirMeta = null;
+    xhrMeta.delete(this);
     try {
       const session = API.test(String(url)) && approved();
       if (session) {
         const meta = note(String(url), method, session);
-        this.__xirMeta = meta;
-        this.addEventListener('load', () => {
-          try {
-            if (approved() !== session) return;
-            const header = (name) => this.getResponseHeader(name);
-            if (this.responseType === '' || this.responseType === 'text') post(this.responseText, meta, header, this.status);
-            else if (this.responseType === 'json') post(JSON.stringify(this.response), meta, header, this.status);
-          } catch {
-            // 忽略
-          }
-        });
+        xhrMeta.set(this, meta);
+        if (!xhrBound.has(this)) {
+          xhrBound.add(this);
+          this.addEventListener('load', onXhrLoad);
+        }
       }
     } catch {
       // 忽略
@@ -144,7 +151,7 @@
   };
   XMLHttpRequest.prototype.send = function (body) {
     try {
-      const meta = this.__xirMeta;
+      const meta = xhrMeta.get(this);
       if (meta && meta.upper === 'POST' && POST_OP.test(meta.op) && typeof body === 'string' && body.length < MAX_POST) {
         meta.reqBody = body;
       }

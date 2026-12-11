@@ -220,7 +220,7 @@
 
   let scanScheduled = false;
   function scheduleScan() {
-    if (scanScheduled || !isActive()) return;
+    if (scanScheduled || !isActive() || document.visibilityState === 'hidden') return;
     scanScheduled = true;
     requestAnimationFrame(() => {
       scanScheduled = false;
@@ -228,7 +228,13 @@
     });
   }
 
-  const domObserver = new MutationObserver(() => scheduleScan());
+  const OURS = '.xir-vel, .xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
+  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
+  const onlyOurs = (r) => Boolean(r?.target?.closest?.(OURS)) || ([...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs));
+  const domObserver = new MutationObserver((records) => {
+    if (records?.length && records.every(onlyOurs)) return;
+    scheduleScan();
+  });
 
   // ---------- 原生「···」更多菜单注入「标记为 AI / 取消 AI 标记」 ----------
 
@@ -379,6 +385,14 @@
 
   // ---------- 快照与会话生命周期 ----------
 
+  function syncDomObserver() {
+    if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0) && document.visibilityState !== 'hidden') {
+      domObserver.observe(document.body, { childList: true, subtree: true });
+    } else {
+      domObserver.disconnect();
+    }
+  }
+
   function applySnap(snap) {
     show = {
       aiTag: snap?.show?.aiTag === true,
@@ -389,15 +403,19 @@
     aiIds = new Set(Array.isArray(snap?.aiTags?.ids) ? snap.aiTags.ids : []);
     aiHandles = new Map(Object.entries(snap?.aiTags?.handles || {}));
     aiColor = snap?.aiTags?.color || 'purple';
+    syncDomObserver();
     if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0)) {
-      domObserver.observe(document.body, { childList: true, subtree: true });
       scheduleScan();
     } else {
-      domObserver.disconnect();
       if (!isActive()) stopMenuWatch();
       cleanupDom();
     }
   }
+
+  document.addEventListener?.('visibilitychange', () => {
+    syncDomObserver();
+    if (document.visibilityState === 'visible' && isActive() && (aiIds.size > 0 || aiHandles.size > 0)) scheduleScan();
+  });
 
   async function useSession(next) {
     currentSession = next;

@@ -351,7 +351,7 @@
     });
   }
   // 我们自己插、改标签也会触发这个监听；只动了自家节点的变化不用再扫一遍（含 share-copy.js 的菜单项与提示）
-  const OURS = '.xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-toast, .xir-reload-toast';
+  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
   const isOurs = (n) => n.nodeType === 1 && n.matches(OURS);
   const onlyOurs = (r) => r.target.closest?.(OURS) || ([...r.addedNodes].every(isOurs) && [...r.removedNodes].every(isOurs));
   const domObserver = new MutationObserver((records) => {
