@@ -28,9 +28,9 @@ export async function clearData(account) {
     await serial(() => kvRemove([
       keys.cursor(account), keys.snap(account), keys.alert(account),
       keys.domWarning(account), keys.scheduled(account), keys.lastPostAt(account),
-      keys.aiTags(account),
     ]));
     await clearDiagnostics(account).catch(() => {});
+    await refreshSnapshot(account).catch(() => {});
     return { ok: true };
   } finally {
     releaseBusy();
@@ -41,6 +41,7 @@ const BACKUP_FORMAT = 'xyou-backup';
 const BACKUP_VERSION = 1;
 const safeStr = (v, max = 400) => (typeof v === 'string' ? v.slice(0, max) : '');
 const safeNullableStr = (v, max = 200) => (typeof v === 'string' && v ? v.slice(0, max) : null);
+const safeAvatarUrl = (v) => (typeof v === 'string' && /^https:\/\/(?:pbs|abs)\.twimg\.com\/[^\s"'<>]{1,480}$/.test(v) ? v : '');
 const isValidId = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
 const isValidTs = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
@@ -51,7 +52,7 @@ function sanitizeInboundEvent(e) {
     actor_id: e.actor_id,
     actor_handle: safeStr(e.actor_handle, 64),
     actor_name: safeStr(e.actor_name, 120),
-    actor_avatar: safeStr(e.actor_avatar, 512),
+    actor_avatar: safeAvatarUrl(e.actor_avatar),
     ...(typeof e.blue_verified === 'boolean' ? { blue_verified: e.blue_verified } : {}),
     created_at: e.created_at,
     target_post_id: safeStr(e.target_post_id, 64),

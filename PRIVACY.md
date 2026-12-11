@@ -13,7 +13,7 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
 
 2. **我们不做什么**
    - **不上传任何数据到任何第三方或开发者服务器**，无埋点、无分析 SDK、无广告、无远程代码执行。
-   - **不读取或外传登录凭据**，不申请 `cookies`、`tabs`、`scripting`、`history` 等宽泛权限。
+   - **不读取或外传登录凭据**：仅在本机页面内读取非敏感公开数字账号 ID（`twid`）用于多账号隔离，绝不读取登录凭据（`auth_token`）或 CSRF Token（`ct0`），不申请 `cookies`、`tabs`、`scripting`、`history` 等宽泛权限。
    - **不代用户执行任何写操作**：绝不自动点赞、关注、转发、发帖、发回复或点击排期确认，也不主动打开通知页修改已读状态。
 
 3. **100% 零主动网络请求（纯旁听）**
@@ -28,4 +28,4 @@ XYou（Reply Rank for X）是一款本地运行的开源 Chrome 浏览器扩展�
 
 - **Local-only storage**: Reply statistics, user preferences, and your optional manual AI-account tag list (strictly private, never synced to any community or cloud blocklist) are stored exclusively inside your browser's local storage (`IndexedDB` and `chrome.storage.local`). Optional 72-hour debug logs are **off by default** (zero writes unless explicitly enabled in Settings → Advanced) and can be exported as JSON or cleared at any time. Historical interaction records automatically roll off after 90 days and can be erased at any time from Settings.
 - **Zero external data transmission**: The extension has no backend server, no analytics, no telemetry, no ads, and never transmits user data or credentials to any third party.
-- **Zero active X API requests**: The extension never initiates any `fetch` or `XMLHttpRequest` calls to X APIs on its own, never reads or sends CSRF tokens or Bearer tokens, and never posts, replies, likes, follows, or submits scheduled posts on your behalf. It only passively observes responses already loaded by `x.com` / `twitter.com` during normal browsing (when you open the popup leaderboard, your browser loads public user avatar images on demand).
+- **Zero active X API requests**: The extension never initiates any `fetch` or `XMLHttpRequest` calls to X APIs on its own, never reads or sends login credentials (`auth_token`), CSRF tokens (`ct0`), or Bearer tokens (it only reads the non-sensitive public numeric account ID `twid` locally in-page for multi-account isolation), and never posts, replies, likes, follows, or submits scheduled posts on your behalf. It only passively observes responses already loaded by `x.com` / `twitter.com` during normal browsing (when you open the popup leaderboard, your browser loads public user avatar images on demand).

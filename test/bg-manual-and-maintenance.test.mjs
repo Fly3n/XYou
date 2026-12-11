@@ -109,7 +109,7 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
     version: 1,
     inbound: [
       { bad: true },
-      { id: 'in-partial', actor_id: '5', actor_handle: 'carol', actor_name: 'Carol', blue_verified: true, created_at: base - 100, target_post_id: '12', conversation_id: '12', root_mine: true, text: '可恢复' },
+      { id: 'in-partial', actor_id: '5', actor_handle: 'carol', actor_name: 'Carol', actor_avatar: 'https://evil.example/tracker.png', blue_verified: true, created_at: base - 100, target_post_id: '12', conversation_id: '12', root_mine: true, text: '可恢复' },
     ],
     out: [{ broken: 1 }],
   };
@@ -123,6 +123,7 @@ test('JSON 备份导出与安全合并恢复：校验格式、账号归属、去
   assert.equal(partial.outAdded, 0);
   const restoredCarol = (await getEvents('me')).find((e) => e.id === 'in-partial');
   assert.equal(restoredCarol?.blue_verified, true, '恢复备份原样保留蓝 V 字段');
+  assert.equal(restoredCarol?.actor_avatar, '', '非 twimg.com 域名的头像链接被白名单拦截');
 
   const merged = await send({
     type: 'importBackup',

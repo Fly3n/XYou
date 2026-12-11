@@ -37,12 +37,13 @@ test('后台 AI 账号标记：切换、快照、排除榜单、JSON 备份恢�
     await listeners.alarm({ name: 'tick' });
     assert.ok(store['aiTags:me']['9001'], '手动 AI 标记不受 90 天自动清理影响');
 
-    // 导出备份包含 aiTags；清空后再恢复能够无损还原
+    // 导出备份包含 aiTags；清空回复数据默认保留手工维护的 aiTags，跨设备恢复也能无损还原
     const backup = await send({ type: 'exportBackup', account: 'me' });
     assert.ok(backup.aiTags['9001']);
     await send({ type: 'clearData', account: 'me' });
-    assert.equal(store['aiTags:me'], undefined);
+    assert.ok(store['aiTags:me']['9001'], '清空回复数据默认保留手工标记的 AI 名单');
 
+    delete store['aiTags:me'];
     const restored = await send({ type: 'importBackup', account: 'me', backup });
     assert.equal(restored.ok, true);
     assert.equal(restored.aiTagsAdded, 1);
