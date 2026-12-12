@@ -219,10 +219,11 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   await new Promise((r) => setTimeout(r, 0));
 
   assert.ok(observeCount >= 1);
-  // AI 小标挂在 User-Name 最后一个子节点内部（与 FeedSieve 共存规范），且应用自定义配色
+  // AI 机器人标识挂在 User-Name 最后一个子节点内部（与 FeedSieve 共存规范），直接展示 🤖 且不再设自定义配色
   const aiChip = replyBot.row2.querySelector('.xir-ai-chip');
   assert.ok(aiChip);
-  assert.equal(aiChip.dataset.xirC, 'orange');
+  assert.equal(aiChip.textContent, '🤖');
+  assert.equal(aiChip.dataset.xirC, undefined);
   assert.equal(replyHuman.row2.querySelector('.xir-ai-chip'), null);
 
   // 详情页 /status/100：隐藏 AI 评论 101，但保留主帖 100 与人类评论 102，且不从 DOM 移除节点
@@ -235,7 +236,7 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   sandbox.location.pathname = '/home';
   storageListener({
     'snap:uid-1': {
-      newValue: { show: { aiTag: true, aiHideHome: true, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' }, color: 'orange' } },
+      newValue: { show: { aiTag: true, aiHideHome: true, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' } } },
     },
   }, 'local');
   assert.equal(mainPost.article.classList.contains('xir-ai-hidden'), true, '首页隐藏 AI 推文');
@@ -250,7 +251,9 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   body.appendChild(profileHeader);
   sandbox.location.pathname = '/aibot';
   sandbox.__XIRAiTagTest.scanPage();
-  assert.ok(profileHandleRow.querySelector('.xir-ai-chip'), '个人主页顶部名字旁显示 AI 小标');
+  const profileChip = profileHandleRow.querySelector('.xir-ai-chip');
+  assert.ok(profileChip, '个人主页顶部名字旁显示 AI 机器人标识');
+  assert.equal(profileChip.textContent, '🤖');
   assert.equal(mainPost.article.classList.contains('xir-ai-hidden'), false, '个人主页不隐藏内容');
 
   // 关闭总开关后：断开观察器并彻底清理小标与隐藏类

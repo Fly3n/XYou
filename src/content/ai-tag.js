@@ -26,7 +26,6 @@
   let show = { aiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false };
   let aiIds = new Set();
   let aiHandles = new Map(); // 小写 handle -> userId
-  let aiColor = 'purple';
 
   const isActive = () => alive() && show.aiTag === true && !!account && XIRRel.session?.()?.account === account;
 
@@ -131,12 +130,11 @@
       chip = document.createElement('span');
       chip.className = 'xir-chip xir-ai-chip';
       chip.dataset.xirK = 'ai';
-      chip.textContent = 'AI';
+      chip.textContent = '🤖';
       chip.title = '已手动标记为 AI 账号';
     }
     const host = nameEl.lastElementChild || nameEl;
     if (chip.parentElement !== host) host.appendChild(chip);
-    if (chip.dataset.xirC !== aiColor) chip.dataset.xirC = aiColor;
     return true;
   }
 
@@ -178,12 +176,11 @@
       chip = document.createElement('span');
       chip.className = 'xir-chip xir-ai-chip';
       chip.dataset.xirK = 'ai';
-      chip.textContent = 'AI';
+      chip.textContent = '🤖';
       chip.title = '已手动标记为 AI 账号';
     }
     const host = profileEl.lastElementChild || profileEl;
     if (chip.parentElement !== host) host.appendChild(chip);
-    if (chip.dataset.xirC !== aiColor) chip.dataset.xirC = aiColor;
   }
 
   function scanPage() {
@@ -402,7 +399,6 @@
     };
     aiIds = new Set(Array.isArray(snap?.aiTags?.ids) ? snap.aiTags.ids : []);
     aiHandles = new Map(Object.entries(snap?.aiTags?.handles || {}));
-    aiColor = snap?.aiTags?.color || 'purple';
     syncDomObserver();
     if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0)) {
       scheduleScan();

@@ -88,7 +88,7 @@ export async function refreshSnapshot(account) {
       schedule: rules.showSchedule,
     },
     scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
-    aiTags: { ids: aiIds, handles: aiHandles, color: rules.aiTagColor },
+    aiTags: { ids: aiIds, handles: aiHandles },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags)),
   };
   const prev = await kvGet(keys.snap(account));

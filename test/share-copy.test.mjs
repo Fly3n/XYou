@@ -250,11 +250,11 @@ function createMiniDom() {
       return child;
     }
     insertAdjacentElement(pos, el) {
-      if (pos !== 'afterend' || !this.parentElement) return el;
+      if ((pos !== 'afterend' && pos !== 'beforebegin') || !this.parentElement) return el;
       if (el.parentElement) el.remove();
       el.parentElement = this.parentElement;
       const idx = this.parentElement.childNodes.indexOf(this);
-      this.parentElement.childNodes.splice(idx + 1, 0, el);
+      this.parentElement.childNodes.splice(pos === 'beforebegin' ? idx : idx + 1, 0, el);
       return el;
     }
     remove() {
@@ -543,12 +543,12 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
     return { dropdown, layerWrap };
   };
 
-  // 1. 点击推文 A 的分享按钮 -> 在「复制链接」后插入「复制原文」-> 点击复制拿到旁听完整长文并关闭菜单
+  // 1. 点击推文 A 的分享按钮 -> 在菜单最顶部（「复制链接」之前）插入「复制原文」-> 点击复制拿到旁听完整长文并关闭菜单
   doc.dispatchEvent(new FakeEvent('click', { target: tweetA.shareBtn }));
   const menuA = openMenu('share');
   const itemsA = menuA.dropdown.querySelectorAll('[role="menuitem"]');
-  assert.deepEqual(itemsA.map((x) => x.textContent), ['复制链接', '复制原文', '帖子分享途径…']);
-  itemsA[1].dispatchEvent(new FakeEvent('click', { target: itemsA[1] }));
+  assert.deepEqual(itemsA.map((x) => x.textContent), ['复制原文', '复制链接', '帖子分享途径…']);
+  itemsA[0].dispatchEvent(new FakeEvent('click', { target: itemsA[0] }));
   await new Promise((r) => setImmediate(r));
   flushRaf();
   assert.equal(copied[0], '来自旁听内存的完整长文\nhttps://expanded.example.com/x');

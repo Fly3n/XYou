@@ -186,7 +186,7 @@ function renderDemoFeedHtml(theme = 'dark') {
       ? '<span class="xir-chip" data-xir-k="me" title="回复在你的帖子下">M</span>'
       : '';
     const aiChip = item.isAi
-      ? '<span class="xir-chip xir-ai-chip" data-xir-k="ai" title="已手动标记为 AI 账号">AI</span>'
+      ? '<span class="xir-chip xir-ai-chip" data-xir-k="ai" title="已手动标记为 AI 账号">🤖</span>'
       : '';
     const velIcon = item.velocity?.tier === 'cool'
       ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>'

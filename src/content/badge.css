@@ -57,14 +57,19 @@
   color: #8b98a5;
 }
 .xir-chip[data-xir-k="mutual"] { color: #1d9bf0; }
-.xir-chip[data-xir-k="fan"] { color: #16a34a; }
+.xir-chip[data-xir-k="fan"] { color: #ec4899; }
 .xir-chip[data-xir-k="me"] { color: #ea580c; }
 .xir-chip[data-xir-k="ai"] {
-  padding: 0 5px;
-  border-color: var(--xir-bg, #9333ea);
-  background: var(--xir-bg, #9333ea);
-  color: var(--xir-fg, #fff);
-  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  min-width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
+  line-height: 1;
 }
 article.xir-ai-hidden {
   display: none !important;

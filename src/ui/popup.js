@@ -147,8 +147,7 @@ function detailRow(row) {
       const btn = el('button', {
         type: 'button',
         className: `detail-ai-btn${isAi ? ' is-on' : ''}`,
-        dataset: { xirC: view.rules.aiTagColor || 'purple' },
-        textContent: 'AI',
+        textContent: '🤖',
         title: isAi ? '已标记为 AI 账号，点击取消' : '点击标记为 AI 账号',
         ariaPressed: String(isAi),
       });
@@ -244,7 +243,7 @@ function renderList() {
               el('div', { className: 'who', title: '点开看双方的回复记录' }, [
                 el('div', { className: 'name-line' }, [
                   el('span', { className: 'name', textContent: r.name }),
-                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', dataset: { xirC: view.rules.aiTagColor || 'purple' }, textContent: 'AI', title: '已手动标记为 AI 账号' })] : []),
+                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', textContent: '🤖', title: '已手动标记为 AI 账号' })] : []),
                 ]),
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
@@ -554,7 +553,6 @@ function renderDataSettings(s, rules, { handle }) {
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
 
   $('aiTagOpts').hidden = !rules.showAiTag;
-  $('aiColorSwatches').replaceChildren(swatches(rules.aiTagColor, (c) => saveRules({ aiTagColor: c })));
   $('aiHideHome').checked = !!rules.aiHideHome;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;

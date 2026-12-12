@@ -32,7 +32,6 @@ export const DEFAULT_RULES = {
   showPlace: true, // 通知列表里回复在我的帖子下的标 M
   showShareCopy: true, // 推文分享菜单里显示「复制原文」
   showAiTag: false, // 手动 AI 账号标记总开关（新账号默认关闭）
-  aiTagColor: 'purple', // AI 小标配色（复用 8 色调色板，默认紫）
   aiHideHome: false, // 首页时间线（推荐流/关注流）隐藏已标 AI 账号
   aiHideNotifications: false, // 通知列表隐藏已标 AI 账号
   aiHideReplies: false, // 帖子评论区隐藏已标 AI 账号
@@ -73,7 +72,6 @@ export function cleanRules(raw = {}) {
     showPlace: raw.showPlace !== false,
     showShareCopy: raw.showShareCopy !== false,
     showAiTag: raw.showAiTag === true,
-    aiTagColor: color(raw.aiTagColor, d.aiTagColor),
     aiHideHome: raw.aiHideHome === true,
     aiHideNotifications: raw.aiHideNotifications === true,
     aiHideReplies: raw.aiHideReplies === true,

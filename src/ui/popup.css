@@ -575,38 +575,38 @@ body.is-tab #list { max-height: 420px; }
 #list .detail { position: relative; display: block; padding: 8px 8px 10px 38px; background: var(--card); }
 #list .detail-ai-btn {
   position: absolute;
-  top: 8px;
+  top: 7px;
   left: 6px;
-  min-width: 24px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
   border: 1px solid var(--line);
   background: var(--bg);
-  color: var(--dim);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  letter-spacing: 0.02em;
-  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  filter: grayscale(1);
+  opacity: 0.55;
   cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease, filter 0.12s ease;
 }
 #list .detail-ai-btn:hover {
-  border-color: var(--xir-bg, #9333ea);
-  color: var(--xir-bg, #9333ea);
-  background: var(--bg);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  filter: none;
+  opacity: 1;
 }
 #list .detail-ai-btn.is-on {
-  border-color: var(--xir-bg, #9333ea);
-  background: var(--xir-bg, #9333ea);
-  color: var(--xir-fg, #fff);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  filter: none;
+  opacity: 1;
 }
 #list .detail-ai-btn.is-on:hover {
   opacity: 0.85;
-  border-color: var(--xir-bg, #9333ea);
-  background: var(--xir-bg, #9333ea);
-  color: var(--xir-fg, #fff);
 }
 #list .reply-columns {
   display: grid;
@@ -632,14 +632,11 @@ body.is-tab #list { max-height: 420px; }
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  padding: 0 5px;
-  height: 16px;
-  border-radius: 8px;
-  background: var(--xir-bg, #9333ea);
-  color: var(--xir-fg, #fff);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1;
 }
 
 /* 设置页展开子选项区：与 .sched-opts 统一的柔和左竖线缩进风格，垂直一列排列 */
@@ -650,12 +647,6 @@ body.is-tab #list { max-height: 420px; }
   margin: 4px 0 6px 4px;
   padding: 5px 0 4px 12px;
   border-left: 2px solid var(--line);
-}
-.ai-color-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 .mini-check {
   display: flex;

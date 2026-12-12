@@ -257,7 +257,8 @@
       const source = pendingShare;
       stopShareWatch();
       const item = buildCopyMenuItem(anchor, source, dropdown);
-      anchor.insertAdjacentElement('afterend', item);
+      const firstItem = dropdown.querySelector(SEL.menuItem) || anchor;
+      firstItem.insertAdjacentElement('beforebegin', item);
       return;
     }
   }
