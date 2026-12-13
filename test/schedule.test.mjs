@@ -15,16 +15,49 @@ test('排期档位：07:00–24:00 半小时一档，过去与过近的档跳过
   assert.equal(noon.slots[0].label, '12:30');
   assert.equal(noon.slots[noon.slots.length - 1].label, '24:00');
 
-  // 12:25 打开：距离 12:30 不足 10 分钟，首个档顺延到 13:00
+  // 12:25 打开：距离 12:30 还有 5 分钟，12:30 档保留（不再被旧 10 分钟门槛吞掉）
   const tight = buildDaySlots({ nowTs: at(12, 25), dayOffset: 0 });
-  assert.equal(tight.slots[0].label, '13:00');
+  assert.equal(tight.slots[0].label, '12:30');
 
-  // 12:19 刚发过主帖，12:20 打开：12:19 + 30m = 12:49 > 12:30，跳过 12:30 从 13:00 开始
+  // 12:27 打开：12:30 往后 +3m = 12:33 >= 12:32（now + 5m），12:30 档保留且落点在 12:32–12:33
+  const near = buildDaySlots({ nowTs: at(12, 27), dayOffset: 0 });
+  assert.equal(near.slots[0].label, '12:30');
+  for (const r of [0, 0.5, 0.99]) {
+    const picked = globalThis.XIRSchedule.pickJitteredTime(at(12, 30), { nowTs: at(12, 27), random: () => r, mode: 'slot' });
+    assert.ok(picked >= at(12, 32) && picked <= at(12, 33), `12:27 选 12:30 应落在 12:32–12:33，实际 ${new Date(picked).toTimeString()}`);
+  }
+
+  // 12:29 打开：12:30 + 3m = 12:33 < 12:34（now + 5m），无法满足最小提前量，首档顺延到 13:00
+  const tooLate = buildDaySlots({ nowTs: at(12, 29), dayOffset: 0 });
+  assert.equal(tooLate.slots[0].label, '13:00');
+
+  // 真实场景回归：14:19 发帖、14:52 排档，已满 30 分钟且未过 15:00 -> 首档为 15:00
+  const realCase = buildDaySlots({ nowTs: at(14, 52), dayOffset: 0, lastPostAt: at(14, 19) });
+  assert.equal(realCase.slots[0].label, '15:00');
+  for (const mode of ['slot', 'next']) {
+    for (const r of [0, 0.5, 0.99]) {
+      const picked = globalThis.XIRSchedule.pickJitteredTime(at(15, 0), { nowTs: at(14, 52), lastPostAt: at(14, 19), random: () => r, mode });
+      assert.ok(picked >= at(14, 57), `${mode} 模式填入时间应 >= now + 5m (14:57)`);
+    }
+  }
+
+  // 12:19 刚发过主帖，12:20 打开：12:19 + 30m = 12:49 > 12:33，跳过 12:30 从 13:00 开始
   const justPosted = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 19) });
   assert.equal(justPosted.slots[0].label, '13:00');
-  // 12:05 刚发过主帖，12:20 打开：12:05 + 30m = 12:35 > 12:30，同样跳过 12:30 从 13:00 开始
+  // 12:05 刚发过主帖，12:20 打开：12:05 + 30m = 12:35 > 12:33，同样跳过 12:30 从 13:00 开始
   const postedEarlier = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 5) });
   assert.equal(postedEarlier.slots[0].label, '13:00');
+  // 12:02 刚发过主帖，12:20 打开：12:02 + 30m = 12:32 <= 12:33，12:30 档保留且自动落在 12:32–12:33
+  const postedEdge = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 2) });
+  assert.equal(postedEdge.slots[0].label, '12:30');
+  for (const r of [0, 0.5, 0.99]) {
+    const picked = globalThis.XIRSchedule.pickJitteredTime(at(12, 30), { nowTs: at(12, 20), lastPostAt: at(12, 2), random: () => r, mode: 'slot' });
+    assert.ok(picked >= at(12, 32) && picked <= at(12, 33), '卡边刚发主帖时 12:30 档应落在 12:32–12:33');
+  }
+
+  // 23:56 打开：末档 24:00 不能越出当天窗口，无法满足 now + 5m，自动跳过今天末档
+  const lateNight = buildDaySlots({ nowTs: at(23, 56), dayOffset: 0 });
+  assert.equal(lateNight.slots.length, 0);
 
   // 明天完整覆盖 07:00–24:00（共 35 档）
   const plan = buildSchedulePlan({ nowTs: at(12, 0), days: 7 });
@@ -187,6 +220,23 @@ test('排期可配置窗口与档位间隔：自定义起止小时与 15/60 分�
     config: { startHour: 9, endHour: 12, stepMin: 15 },
   });
   assert.ok(picked15 - at(10, 0) >= 12 * 60_000, '15 分钟档选出的时间满足 12 分钟防撞间距');
+
+  // 3) 15 分钟档在 14:52 打开时，15:00 档正常保留（全档位通用 5 分钟底线，不再被旧 10 分钟提前量吞掉）
+  const day15Near = buildDaySlots({
+    nowTs: at(14, 52),
+    dayOffset: 0,
+    config: { startHour: 7, endHour: 24, stepMin: 15 },
+  });
+  assert.equal(day15Near.slots[0].label, '15:00');
+
+  // 4) 跨午夜窗口（00:00–24:00）：23:50 刚发过帖、23:55 打开，次日 00:00 档同样受 30 分钟缓冲保护，首档为 00:30
+  const crossMidnight = buildDaySlots({
+    nowTs: at(23, 55),
+    dayOffset: 1,
+    lastPostAt: at(23, 50),
+    config: { startHour: 0, endHour: 24, stepMin: 30 },
+  });
+  assert.equal(crossMidnight.slots[0].label, '00:30');
 });
 
 test('排期界面观察器生命周期：关闭或切出账号时必须 disconnect，零空转 MutationObserver', async () => {

@@ -10,9 +10,8 @@ const XIRSchedule = (() => {
   const MIN_GAP_MS = 25 * MIN_MS; // 默认任意两条排期之间硬性最小安全间距 25 分钟
   const IDEAL_MIN_MS = 30 * MIN_MS; // 默认优先贴合最近前/后排期 30–40 分钟区间
   const IDEAL_MAX_MS = 40 * MIN_MS;
-  const LEAD_MS = 10 * MIN_MS; // 首个可选档距当前时间至少 10 分钟（给浮动和 X 原生最小提前量留余地）
-  const POST_BUFFER_MS = 30 * MIN_MS; // 默认刚发过主帖后 30 分钟内的档自动跳过
-  const MIN_FUTURE_MS = 5 * MIN_MS; // 浮动后填入的时间至少在未来 5 分钟
+  const POST_BUFFER_MS = 30 * MIN_MS; // 默认刚发过主帖后 30 分钟内不可发帖
+  const MIN_FUTURE_MS = 5 * MIN_MS; // X 原生最小提前量：实际填入时间至少在未来 5 分钟
   const JITTER_MIN = 5; // 下一空档且无紧邻排期时的自然随机浮动下限（避开整点/半点）
   const JITTER_MAX = 12; // 下一空档且无紧邻排期时的自然随机浮动上限
   const SLOT_JITTER_MIN = 1; // 点击具体档位时的小幅浮动下限（±1–3 分钟，贴近所点时间）
@@ -135,13 +134,13 @@ const XIRSchedule = (() => {
   }
 
   /**
-   * 首个可展示档位的最早时间戳：
-   * - 必须至少晚于 now + 10 分钟（已过去的、过近的档跳过）；
-   * - 若刚发过主帖（lastPostAt）或刚有排期到点发出（recentSent / scheduled 中 executeAt <= nowTs）在近 30 分钟内，
-   *   再顺延到最近一条已发时间 + 30 分钟之后。
+   * 实际允许填入 X 表单的最早时间戳（全档期间隔通用）：
+   * - 必须至少晚于 now + 5 分钟（X 原生最小提前量）；
+   * - 若刚发过主帖（lastPostAt）或刚有排期到点发出（recentSent / scheduled 中 executeAt <= nowTs）在缓冲窗口内，
+   *   再顺延到最近一条已发时间 + postBufferMs 之后。
    */
   function earliestAllowedTs(nowTs, lastPostAt = 0, recentSent = [], scheduled = [], postBufferMs = POST_BUFFER_MS) {
-    const fromNow = nowTs + LEAD_MS;
+    const fromNow = nowTs + MIN_FUTURE_MS;
     let latestSent = lastPostAt && lastPostAt <= nowTs ? lastPostAt : 0;
     for (const list of [recentSent, scheduled]) {
       for (const item of list || []) {
@@ -156,7 +155,8 @@ const XIRSchedule = (() => {
 
   /**
    * 生成某一天（从 dayOffset = 0 今天起）的档位列表。
-   * 今天自动过滤掉早于 earliestAllowedTs 的档位；未来日期展示完整 [startHour, endHour]。
+   * 已到点/已过去的档直接隐藏；未过点的档只要在小幅浮动上限（+3 分钟且不越出当天窗口）内
+   * 仍存在 >= earliestAllowedTs 的合法分钟就保留，否则自动顺延到下一档（跨午夜 00:00 同样适用）。
    */
   function buildDaySlots({ nowTs = Date.now(), dayOffset = 0, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
     const cfg = resolveConfig(config);
@@ -166,16 +166,17 @@ const XIRSchedule = (() => {
     const dayStart = base.getTime();
     const dayMin = dayStart + cfg.startMin * MIN_MS;
     const dayMax = dayStart + cfg.endMin * MIN_MS;
-    const minTs = dayOffset === 0 ? earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs) : 0;
+    const minTs = earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs);
     const slots = [];
     for (let m = cfg.startMin; m <= cfg.endMin; m += cfg.stepMin) {
       const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(m / 60), m % 60, 0, 0);
       const ts = d.getTime();
-      if (dayOffset === 0 && ts < minTs) continue;
+      if (ts <= nowTs) continue;
+      if (Math.min(dayMax, ts + SLOT_JITTER_MAX * MIN_MS) < minTs) continue;
       const items = conflictsFor(ts, combined, cfg.conflictMs);
       let tooClose = false;
       let occupied = items.length > 0;
-      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs: Math.max(nowTs + MIN_FUTURE_MS, minTs), dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs, searchMax: cfg.searchMax })) {
+      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs, dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs, searchMax: cfg.searchMax })) {
         occupied = true;
         tooClose = true;
         for (const item of combined) {
@@ -225,7 +226,7 @@ const XIRSchedule = (() => {
 
   /**
    * 选定某个空档 slotTs 后，计算实际填入 X 原生表单的安全时间（精确到分钟）：
-   * - 硬性保证：>= now + 5m、>= earliestAllowedTs、不越出 07:00–24:00、与前后所有已有排期均相距 >= 25 分钟；
+   * - 硬性保证：>= earliestAllowedTs（至少 now + 5m 且避开刚发主帖/已发排期缓冲）、不越出当天窗口、与前后所有已有排期均相距 >= minGapMs；
    * - mode === 'next'（点「下一空档 →」）：
    *   · 前后均夹着排期且总空隙在 50–80 分钟内（如正好差 1 小时）时，取正中点 ±1–3 分钟均匀居中；
    *   · 否则若前一条参考在 60 分钟内，优先落在前一条之后 30–40 分钟内随机一分钟；
@@ -236,7 +237,7 @@ const XIRSchedule = (() => {
   function pickJitteredTime(slotTs, { nowTs = Date.now(), scheduled = [], recentSent = [], random = Math.random, dayStart = null, lastPostAt = 0, mode = 'slot', config = null } = {}) {
     const cfg = resolveConfig(config);
     const combined = mergeAllItems(scheduled, recentSent);
-    const minTs = Math.max(nowTs + MIN_FUTURE_MS, earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs));
+    const minTs = earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs);
     let slotDay = dayStart;
     if (!Number.isFinite(slotDay)) {
       const d = new Date(slotTs);
@@ -365,7 +366,7 @@ const XIRSchedule = (() => {
     MIN_GAP_MS,
     IDEAL_MIN_MS,
     IDEAL_MAX_MS,
-    LEAD_MS,
+    MIN_FUTURE_MS,
     POST_BUFFER_MS,
     resolveConfig,
     formatSlotLabel,
