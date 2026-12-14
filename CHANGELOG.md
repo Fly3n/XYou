@@ -2,6 +2,15 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.57.9 — 2026-12-14
+
+- **全链路性能、存储与稳健性深度优化**：
+  - **修复快照假判重与切屏风暴**：`refreshSnapshot()` 改用键序无关的深比较，彻底消除 Chromium `storage.local` 字母序重排导致的 `snap:*` 重复落盘与连锁 `places.clear()` 重查；切回 X 标签页不再每次向后台重发 `xir:hello`，且后台仅在挂有 `↻` 角标时才执行全页 `syncUpdateBadge()`；
+  - **算榜与通知归属索引提速**：`rank.js` 合并为单趟扫描、`badgeSnapshot()` 跳过无用的 `allRows` 构建与排序，`replyPlaces()` 按 `db.js` 冻结缓存数组引用懒构建 O(1) 归属索引；
+  - **旁听管线减负**：移除零读取死链路 `XIRRel.ops`，大响应跨通道改用 `meta + '\n' + rawText` 消除二次 JSON 转义序列化，跳过无关高频 `/i/api/2/` 接口，并在 `rel.js` 中按功能开关门控提取与内存维护；
+  - **存储索引、日志小分块与关页不丢包**：IndexedDB 升至 v3（无损增加 `[account, created_at]` 复合索引精准清理过期记录，`putRows` 按 1000 条分批防大备份单事务超时）；调试日志改用每块 25 条小分块写入且 12 小时闹钟零全库读取；移除 `senderAccount()` 反向 `xir:ping`，消除发评论后立刻关页导致的记录丢失；
+  - **页面底座整合与读写分离**：抽出 `src/content/page-core.js` 将 4 个常驻全树 `MutationObserver` 与 5 份 `snap:*` 订阅收敛为单一按需底座，消除重复 DOM 工具函数与引用帖多层嵌套查询；`velocity.js` 实现 Measure → Mutate 读写分离并对已挂载角标跳过 `getComputedStyle` 重定位。
+
 ## 0.57.8 — 2026-12-13
 
 - **发帖排期首档过滤与最小提前量优化**：
