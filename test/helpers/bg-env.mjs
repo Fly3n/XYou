@@ -160,6 +160,7 @@ export async function createBgEnv({
   globalThis.chrome = {
     storage: {
       local: {
+        getKeys: async () => Object.keys(store),
         get: async (k) => Object.fromEntries((k === null ? Object.keys(store) : pick(k)).filter((x) => x in store).map((x) => [x, structuredClone(store[x])])),
         set: async (o) => void Object.assign(store, structuredClone(o)),
         remove: async (k) => void pick(k).forEach((x) => delete store[x]),

@@ -92,10 +92,9 @@ export async function reloadActiveXTab() {
 export async function senderAccount(msg, sender) {
   if (!Number.isInteger(sender?.tab?.id) || (sender.frameId ?? 0) !== 0 ||
       !/^https:\/\/(?:x|twitter)\.com\//.test(sender.url || sender.tab.url || '')) return null;
-  const page = await pingTab(sender.tab);
-  if (!msg.userId || msg.userId !== page?.userId) return null;
+  if (!msg?.userId || typeof msg.userId !== 'string') return null;
   const accounts = await kvGet(keys.accounts, {});
-  const account = accountForUser(accounts, page.userId);
+  const account = accountForUser(accounts, msg.userId);
   return accounts[account]?.enabled && accounts[account].activation === msg.activation ? account : null;
 }
 

@@ -1,6 +1,6 @@
 // 后台 Service Worker 入口：装配各领域模块并集中注册 Chrome 事件监听（零主动请求）。
 import { kvGet, keys } from './db.js';
-import { record, readDiagnostics } from './diagnostics.js';
+import { record, pruneDiagnosticsIfNeeded } from './diagnostics.js';
 import { TICK_ALARM, enabledAccount, refreshSnapshot } from './bg/runtime.js';
 import { migrateAccounts, syncUpdateBadge, clearUpdateBadge } from './bg/accounts.js';
 import { maybePrune, handlers } from './bg/rpc.js';
@@ -23,7 +23,7 @@ chrome.runtime.onStartup.addListener(() => ensureTick({ checkStale: false }));
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   await migrateAccounts();
   if (alarm.name !== TICK_ALARM) return;
-  await readDiagnostics().catch(() => {});
+  await pruneDiagnosticsIfNeeded().catch(() => {});
   // 已停用账号的历史记录仍按 90 天隐私承诺到期清理，但仅已启用账号刷新页面快照
   const registry = await kvGet(keys.accounts, {});
   await Promise.allSettled(Object.entries(registry).map(async ([account, meta]) => {

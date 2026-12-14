@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { OUT, clearEvents, getEvents, putEvents, putEventsDetailed } from '../src/db.js';
+import { OUT, clearEvents, getEvents, pruneEvents, putEvents, putEventsDetailed } from '../src/db.js';
 
 test('重复抓取同一条：主键去重，并保留已知的根帖归属和正文', async () => {
   const account = 'merge-test';
@@ -69,6 +69,16 @@ test('重复抓取同一条：主键去重，并保留已知的根帖归属和�
       { added: 0, updated: 1 },
       '补齐蓝 V 字段时返回 updated=1',
     );
+
+    // 跨分批阈值（> 1000 条）写入与按 [account, created_at] 复合索引精准清理过期记录
+    const bulk = Array.from({ length: 1205 }, (_, i) => ({
+      ...inbound,
+      id: `bulk-${i}`,
+      created_at: i < 5 ? 100 + i : 50_000 + i,
+    }));
+    assert.equal(await putEvents(account, bulk), 1205, '分批写入 > 1000 条全部入库');
+    assert.equal(await pruneEvents(account, 500), 5, '复合索引精准删除 created_at < beforeTs 的 5 条过期记录');
+    assert.equal((await getEvents(account)).some((r) => r.created_at < 500), false);
   } finally {
     await clearEvents(account);
   }

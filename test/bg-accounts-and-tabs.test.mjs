@@ -30,9 +30,21 @@ test('多账号启用、排期旁听与切号隔离（全程零主动请求）',
   await pageSend(native('second'), 9);
   assert.equal(store['scheduled:me'].items[0].id, 'first');
   assert.equal(store['scheduled:uid-9'].items[0].id, 'second');
-  await pageSend(native('wrong-identity'), 9, '1');
+  // 错误 activation 或非 X 来源均被拦截，不会跨账号污染
+  await send({ ...native('wrong-activation'), userId: '1', activation: 999999 }, { tab: { id: 9, url: 'https://x.com/home' }, frameId: 0 });
+  await send({ ...native('wrong-origin'), userId: '1', activation: store.accounts.me.activation }, { tab: { id: 9, url: 'https://evil.example/home' }, frameId: 0 });
   assert.equal(store['scheduled:me'].items[0].id, 'first');
   assert.equal(store['scheduled:uid-9'].items[0].id, 'second');
+
+  // 标签页发帖/排期后立即关闭（无法响应反向 xir:ping）：合法凭证的旁听事件仍应稳稳入库，不静默丢包
+  const closedTabRes = await send(
+    { ...native('closed-tab'), userId: '9', activation: store.accounts['uid-9'].activation },
+    { tab: { id: 999, url: 'https://x.com/home' }, frameId: 0 },
+  );
+  assert.equal(closedTabRes.ok, true);
+  assert.equal(store['scheduled:uid-9'].items[0].id, 'closed-tab');
+  // 还原 scheduled:uid-9 为 'second' 供后续断言衔接
+  await pageSend(native('second'), 9);
 
   // 启动时只安排 tick 本地维护闹钟，不安排任何抓取闹钟
   await listeners.startup();

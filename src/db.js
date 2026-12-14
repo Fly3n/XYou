@@ -3,17 +3,27 @@
 import { DEFAULT_RULES, cleanRules } from './rank.js';
 
 const DB_NAME = 'xir';
+const DB_VERSION = 3; // 3：为 events/out 增加 [account, created_at] 复合索引加速 90 天清理
+const TIME_INDEX = 'by_account_time';
+const PUT_CHUNK_SIZE = 1000;
 const STORE = 'events'; // 别人对我的回复
 export const OUT = 'out'; // 我在别人帖子下的回复
 let dbPromise;
 
 function open() {
   dbPromise ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2); // 2：加了 out
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
+      const db = req.result;
+      const tx = req.transaction;
       // 主键 [account, id]：同一互动 ID 在同一账号下只存一条，去重靠它
       for (const name of [STORE, OUT]) {
-        if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: ['account', 'id'] });
+        const store = db.objectStoreNames.contains(name)
+          ? tx.objectStore(name)
+          : db.createObjectStore(name, { keyPath: ['account', 'id'] });
+        if (!store.indexNames.contains(TIME_INDEX)) {
+          store.createIndex(TIME_INDEX, ['account', 'created_at']);
+        }
       }
     };
     req.onsuccess = () => {
@@ -83,27 +93,32 @@ async function putRows(account, events, name) {
     deduped.set(e.id, prev ? mergeKnown(prev, row) : row);
   }
   const db = await open();
-  const tx = db.transaction(name, 'readwrite');
-  const store = tx.objectStore(name);
+  const rows = [...deduped.values()];
   let added = 0;
   let updated = 0;
-  for (const row of deduped.values()) {
-    const get = store.get([account, row.id]);
-    get.onsuccess = () => {
-      const previous = get.result;
-      if (previous === undefined) {
-        added++;
-        store.put(row);
-        return;
-      }
-      const merged = mergeKnown(previous, row);
-      if (!sameRecord(previous, merged)) {
-        updated++;
-        store.put(merged);
-      }
-    };
+  // 大批量导入（如恢复数万条备份）按 PUT_CHUNK_SIZE 分事务写入，防止单事务内存峰值与超时
+  for (let offset = 0; offset < rows.length; offset += PUT_CHUNK_SIZE) {
+    const chunk = rows.slice(offset, offset + PUT_CHUNK_SIZE);
+    const tx = db.transaction(name, 'readwrite');
+    const store = tx.objectStore(name);
+    for (const row of chunk) {
+      const get = store.get([account, row.id]);
+      get.onsuccess = () => {
+        const previous = get.result;
+        if (previous === undefined) {
+          added++;
+          store.put(row);
+          return;
+        }
+        const merged = mergeKnown(previous, row);
+        if (!sameRecord(previous, merged)) {
+          updated++;
+          store.put(merged);
+        }
+      };
+    }
+    await done(tx);
   }
-  await done(tx);
   return { added, updated };
 }
 
@@ -162,12 +177,16 @@ export async function pruneEvents(account, beforeTs, name = STORE) {
 async function pruneRows(account, beforeTs, name) {
   const db = await open();
   const tx = db.transaction(name, 'readwrite');
+  const store = tx.objectStore(name);
   let removed = 0;
-  const req = tx.objectStore(name).openCursor(accountRange(account));
+  const req = store.indexNames.contains(TIME_INDEX)
+    ? store.index(TIME_INDEX).openCursor(IDBKeyRange.bound([account, -Infinity], [account, beforeTs], false, true))
+    : store.openCursor(accountRange(account));
+  const useIndex = store.indexNames.contains(TIME_INDEX);
   req.onsuccess = () => {
     const c = req.result;
     if (!c) return;
-    if (c.value.created_at < beforeTs) {
+    if (useIndex || c.value.created_at < beforeTs) {
       c.delete();
       removed++;
     }
