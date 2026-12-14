@@ -1,6 +1,6 @@
 // 内容脚本：① 识别当前登录账号 ② 转发页面旁听到的通知/回复/排期数据 ③ 在用户名旁注入小药丸、关系小标（互 / 粉）与通知归属标（M）。
 // 全程零主动网络请求：标签只读本地快照、页面旁听内存和当前 DOM。分享菜单「复制原文」在 share-copy.js。
-/* global XIRRel */
+/* global XIRRel, XIRPage */
 
 (() => {
   // 页面结构相关的选择器集中在这里，X 改版时只改这一处
@@ -29,7 +29,7 @@
   /** 扩展更新后旧标签页上下文失效：仅对曾开启 XYou 的页面在角落弹一次可关闭轻提示，绝不强行刷新。 */
   function markDead() {
     alive = false;
-    domObserver.disconnect();
+    XIRPage.disconnectAll();
     if (reloadShown || !currentSession || !document.body) return;
     reloadShown = true;
     const bar = document.createElement('div');
@@ -86,13 +86,13 @@
 
   function syncDomObserver() {
     if (alive && currentSession && document.body && wantsDomBadges() && document.visibilityState !== 'hidden') {
-      domObserver.observe(document.body, { childList: true, subtree: true });
+      XIRPage.watchDom('badges', rescan);
     } else {
-      domObserver.disconnect();
+      XIRPage.unwatchDom('badges');
     }
   }
 
-  async function useSession(next) {
+  function useSession(next) {
     currentSession = next;
     reported = null;
     account = next?.account || null;
@@ -101,13 +101,9 @@
     askTimer = null;
     useSnap(null);
     if (!next || !alive || !chrome.runtime?.id) {
-      domObserver.disconnect();
+      XIRPage.unwatchDom('badges');
       return;
     }
-    const key = `snap:${next.account}`;
-    const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
-    if (XIRRel.session() !== next) return;
-    useSnap(stored[key]);
     sendForSession({ type: 'xir:hello', handle: detectHandle() });
     for (const item of XIRRel.notificationsTaps.splice(0)) XIRRel.onNotificationsTap(item);
     for (const item of XIRRel.repliesTaps.splice(0)) XIRRel.onRepliesTap(item);
@@ -122,9 +118,9 @@
     rescan();
   }
 
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local') return;
-    if (XIRRel.session() && account && changes[`snap:${account}`]) useSnap(changes[`snap:${account}`].newValue);
+  XIRPage.onSnap((snap, sess) => {
+    if (!sess || sess.account !== account) return;
+    useSnap(snap);
   });
 
   // ---------- 会话探测（纯本地，不发任何 X 请求） ----------
@@ -152,7 +148,6 @@
   };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') onReturnToPage();
-    else domObserver.disconnect();
   });
   window.addEventListener('focus', onReturnToPage);
 
@@ -172,13 +167,7 @@
 
   // ---------- 内联标签 ----------
 
-  function handleOf(nameEl) {
-    for (const a of nameEl.querySelectorAll('a[href^="/"]')) {
-      const m = a.getAttribute('href').match(/^\/([A-Za-z0-9_]{1,15})$/);
-      if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
-    }
-    return null;
-  }
+  const handleOf = (nameEl) => XIRPage.handleOf(nameEl);
 
   // 标签格式：[名次图标]名次 [回复图标]他回我的次数 [发出图标]我回他的次数（最后一段在「我回别人」读过之后才有）
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -195,11 +184,11 @@
   const ICON_REPLY_D = 'M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z';
   const ICON_OUT_D = 'M1.5 2 15 8 1.5 14l2.2-6z';
 
-  function mark(nameEl) {
+  function mark(nameEl, myHandle) {
     const handle = handleOf(nameEl);
     const u = show.rank && handle && users[handle];
     let badge = nameEl.querySelector('.xir-badge');
-    markRel(nameEl, handle);
+    markRel(nameEl, handle, myHandle);
     if (!u) {
       badge?.remove();
       return;
@@ -310,8 +299,8 @@
   }
 
   // 一行里的顺序：名次标签、关系、帖子归属
-  function markRel(nameEl, handle) {
-    const other = handle && handle !== (detectHandle() || currentSession?.handle)?.toLowerCase();
+  function markRel(nameEl, handle, myHandle) {
+    const other = handle && handle !== myHandle;
     const place = other && show.place ? placeFor(nameEl) : null;
     const rel = other && show.rel ? XIRRel.rel.get(handle) : null;
     const placeEl = chip(nameEl, 'xir-place', PLACE[place], place, PLACE_TIP[place], null);
@@ -332,28 +321,14 @@
   }
 
   function rescan() {
-    document.querySelectorAll(SEL.userName).forEach(mark);
+    const myHandle = (detectHandle() || currentSession?.handle)?.toLowerCase() || null;
+    for (const nameEl of document.querySelectorAll(SEL.userName)) mark(nameEl, myHandle);
     checkDomStructure();
   }
 
-  let scheduled = false;
-  function scheduleScan() {
-    if (scheduled || !alive || !XIRRel.session() || !wantsDomBadges()) return;
-    scheduled = true;
-    requestAnimationFrame(() => {
-      scheduled = false;
-      rescan();
-    });
-  }
-  // 我们自己插、改标签也会触发这个监听；只动了自家节点的变化不用再扫一遍（含 share-copy.js 的菜单项与提示）
-  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
-  const isOurs = (n) => n.nodeType === 1 && n.matches(OURS);
-  const onlyOurs = (r) => r.target.closest?.(OURS) || ([...r.addedNodes].every(isOurs) && [...r.removedNodes].every(isOurs));
-  const domObserver = new MutationObserver((records) => {
-    if (records.every(onlyOurs)) return;
-    if (XIRRel.session()) scheduleScan();
-  });
-  XIRRel.onChange = scheduleScan; // 页面又加载了一批数据，关系可能有新的
+  XIRRel.onChange = () => {
+    if (alive && XIRRel.session() && wantsDomBadges()) XIRPage.scheduleFlush();
+  }; // 页面又加载了一批数据，关系可能有新的
 
   const session = XIRRel.session();
   XIRRel.onSession(useSession);

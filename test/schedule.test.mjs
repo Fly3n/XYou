@@ -240,6 +240,7 @@ test('排期可配置窗口与档位间隔：自定义起止小时与 15/60 分�
 });
 
 test('排期界面观察器生命周期：关闭或切出账号时必须 disconnect，零空转 MutationObserver', async () => {
+  const pageCoreCode = readFileSync(new URL('../src/content/page-core.js', import.meta.url), 'utf8');
   const code = readFileSync(new URL('../src/content/schedule-ui.js', import.meta.url), 'utf8');
   let observing = false;
   let disconnectCount = 0;
@@ -294,6 +295,7 @@ test('排期界面观察器生命周期：关闭或切出账号时必须 disconn
     clearTimeout,
   };
   ctx.globalThis = ctx;
+  runInNewContext(pageCoreCode, ctx);
   runInNewContext(code, ctx);
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(observing, true, '启用账号且开启排期时应挂载 dialogObserver');

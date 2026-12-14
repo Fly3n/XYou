@@ -1,6 +1,6 @@
 // 内容脚本：在推文分享菜单注入「复制原文」（零请求，受设置页独立开关与账号启用状态控制）。
 // 原文优先读 rel.js 旁听内存里的完整文本（长文、外链展开、媒体直链），没有时退回纯 DOM 解析；不发任何网络请求。
-/* global XIRRel */
+/* global XIRRel, XIRPage */
 
 (() => {
   // 本功能用到的页面结构选择器集中在这里，X 改版时只改这一处
@@ -30,27 +30,10 @@
 
   // ---------- 定位帖子与读 DOM 原文 ----------
 
-  function isInsideQuote(el, article) {
-    const mainAuthor = article.querySelector(SEL.userName);
-    let cur = el.parentElement;
-    while (cur && cur !== article) {
-      const names = cur.querySelectorAll(SEL.userName);
-      if (names.length && (!mainAuthor || ![...names].includes(mainAuthor))) return true;
-      cur = cur.parentElement;
-    }
-    return false;
-  }
-
-  function tweetIdOf(article) {
-    if (!article) return null;
-    const links = [...article.querySelectorAll(SEL.statusLink)].filter((a) => !isInsideQuote(a, article));
-    const timeLink = links.find((a) => a.querySelector('time'));
-    const hit = (timeLink || links[0])?.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1];
-    if (hit) return hit;
-    const pathId = location.pathname.match(/\/status\/(\d+)/)?.[1];
-    if (pathId && document.querySelector(SEL.tweet) === article) return pathId;
-    return null;
-  }
+  const isInsideQuote = (el, article) => XIRPage.isInsideQuote(el, article);
+  const tweetIdOf = (article) => XIRPage.tweetIdOf(article);
+  const showToast = (message, isError = false) => XIRPage.showToast(message, isError);
+  const closeShareMenu = (dropdown) => XIRPage.closeMenu(dropdown);
 
   function readTweetTextNode(node) {
     if (node.nodeType === 3) return node.nodeValue || '';
@@ -125,54 +108,7 @@
     }
   }
 
-  let toastTimer = null;
-  let toastHideTimer = null;
-  function showToast(message, isError = false) {
-    clearTimeout(toastTimer);
-    clearTimeout(toastHideTimer);
-    let el = document.querySelector('.xir-toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'xir-toast';
-      el.setAttribute('role', 'status');
-      document.body.appendChild(el);
-    }
-    el.textContent = message;
-    el.classList.toggle('is-error', isError);
-    el.classList.remove('is-show');
-    requestAnimationFrame(() => el.classList.add('is-show'));
-    toastTimer = setTimeout(() => {
-      el.classList.remove('is-show');
-      toastHideTimer = setTimeout(() => el.remove(), 220);
-    }, 2_000);
-  }
-
   // ---------- 分享菜单注入 ----------
-
-  function closeShareMenu(dropdown) {
-    const menu = dropdown?.closest(SEL.menu) || dropdown;
-    const layers = document.getElementById('layers');
-    if (menu && layers?.contains(menu)) {
-      let cur = menu;
-      while (cur && cur.parentElement && cur.parentElement !== layers) {
-        const siblings = [...cur.parentElement.children].filter((c) => c !== cur && !c.contains(menu));
-        const backdrop = siblings.find((c) => {
-          const r = c.getBoundingClientRect?.();
-          return r && r.width >= window.innerWidth * 0.5 && r.height >= window.innerHeight * 0.5;
-        }) || siblings[0];
-        if (backdrop) {
-          for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
-            const Ctor = type === 'pointerdown' && typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-            backdrop.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true }));
-          }
-          return;
-        }
-        cur = cur.parentElement;
-      }
-    }
-    const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
-    (document.activeElement || document).dispatchEvent(esc);
-  }
 
   function findShareMenuAnchor(dropdown) {
     const items = [...dropdown.querySelectorAll(SEL.menuItem)];
@@ -278,6 +214,10 @@
     const btn = target.closest('button');
     const article = btn?.closest(SEL.tweet);
     if (btn && article && isShareButton(btn, article)) {
+      if (pendingShare && pendingShare.article === article && Date.now() - pendingShare.at < 300) {
+        scheduleShareMenu();
+        return;
+      }
       pendingShare = { article, tweetId: tweetIdOf(article), at: Date.now() };
       shareObserver.observe(document.body, { childList: true, subtree: true });
       clearTimeout(shareWatchTimer);
@@ -288,24 +228,10 @@
     }
   }
 
-  async function useSession(session) {
-    stopShareWatch();
+  XIRPage.onSnap((snap, session) => {
     account = session?.account || null;
-    enabled = false;
-    if (!account || !alive()) return;
-    const snapKey = `snap:${account}`;
-    const stored = await Promise.resolve().then(() => chrome.storage?.local?.get?.(snapKey)).catch(() => ({}));
-    if (XIRRel.session?.() !== session) return;
-    enabled = stored?.[snapKey]?.show?.shareCopy !== false;
-  }
-
-  chrome.storage?.onChanged?.addListener?.((changes, area) => {
-    if (area !== 'local' || !account || XIRRel.session?.()?.account !== account) return;
-    const snapKey = `snap:${account}`;
-    if (changes[snapKey]) {
-      enabled = changes[snapKey].newValue?.show?.shareCopy !== false;
-      if (!enabled) stopShareWatch();
-    }
+    enabled = Boolean(account && alive() && snap?.show?.shareCopy !== false);
+    if (!enabled) stopShareWatch();
   });
 
   document.addEventListener('pointerdown', (e) => trackShareTrigger(e.target), true);
@@ -313,8 +239,4 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') trackShareTrigger(e.target);
   }, true);
-
-  const session = XIRRel.session?.() || null;
-  XIRRel.onSession?.(useSession);
-  useSession(session);
 })();

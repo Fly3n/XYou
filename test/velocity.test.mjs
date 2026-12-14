@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import '../src/content/rel.js';
 
+const pageCoreCode = readFileSync(new URL('../src/content/page-core.js', import.meta.url), 'utf8');
 const velocityCode = readFileSync(new URL('../src/content/velocity.js', import.meta.url), 'utf8');
 
 function createVelocitySandbox(opts = {}) {
@@ -46,6 +47,7 @@ function createVelocitySandbox(opts = {}) {
     },
   };
   sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
   runInNewContext(velocityCode, sandbox);
   return {
     api: sandbox.XIRVelocity,
@@ -230,6 +232,7 @@ test('velocity.js 挂载位置：跳过纵向 flex 容器与第三方占位节�
     },
   };
   sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
   runInNewContext(velocityCode, sandbox);
   await new Promise((r) => setTimeout(r, 0));
 

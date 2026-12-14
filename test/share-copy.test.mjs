@@ -5,6 +5,7 @@ import test from 'node:test';
 import '../src/content/rel.js';
 
 const { extract, formatTweetText, tweetTexts, tweetText } = globalThis.XIRRel;
+const pageCoreCode = readFileSync(new URL('../src/content/page-core.js', import.meta.url), 'utf8');
 const shareCopyCode = readFileSync(new URL('../src/content/share-copy.js', import.meta.url), 'utf8');
 
 test('rel.js 原文提取：外链展开、HTML 转义还原、码点安全跳过回复前缀、多图与视频最高码率直链', () => {
@@ -509,6 +510,7 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
       tweetText: (id) => relMem.get(String(id)) || null,
     },
   };
+  runInNewContext(pageCoreCode, ctx);
   runInNewContext(shareCopyCode, ctx);
   await new Promise((r) => setImmediate(r));
 

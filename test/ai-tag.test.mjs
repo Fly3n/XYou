@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { putEvents } from '../src/db.js';
 import { createBgEnv } from './helpers/bg-env.mjs';
 
+const pageCoreCode = readFileSync(new URL('../src/content/page-core.js', import.meta.url), 'utf8');
 const aiTagCode = readFileSync(new URL('../src/content/ai-tag.js', import.meta.url), 'utf8');
 
 test('后台 AI 账号标记：切换、快照、排除榜单、JSON 备份恢复与 90 天清理豁免', async () => {
@@ -215,6 +216,7 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   };
   sandbox.globalThis = sandbox;
 
+  runInNewContext(pageCoreCode, sandbox);
   runInNewContext(aiTagCode, sandbox);
   await new Promise((r) => setTimeout(r, 0));
 

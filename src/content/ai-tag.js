@@ -1,7 +1,7 @@
 // 内容脚本：手动 AI 账号标记与可选隐藏（纯本地、零请求、受设置页独立开关与账号启用状态控制）。
 // - 点击任意推文右上角原生「···」更多菜单时，短窗口注入「标记为 AI / 取消 AI 标记」；
 // - 已标 AI 账号在用户名旁展示醒目 AI 小标，并可按开关在通知列表或帖子评论区隐藏其条目（纯 CSS，不删除 React 节点）。
-/* global XIRRel */
+/* global XIRRel, XIRPage */
 
 (() => {
   const SEL = {
@@ -41,40 +41,16 @@
 
   // ---------- 推文与用户识别 ----------
 
-  function isInsideQuote(el, article) {
-    const mainAuthor = article.querySelector(SEL.userName);
-    let cur = el.parentElement;
-    while (cur && cur !== article) {
-      const names = cur.querySelectorAll(SEL.userName);
-      if (names.length && (!mainAuthor || ![...names].includes(mainAuthor))) return true;
-      cur = cur.parentElement;
-    }
-    return false;
-  }
+  const handleOf = (nameEl) => XIRPage.handleOf(nameEl);
+  const tweetIdOf = (article, mainAuthor) => XIRPage.tweetIdOf(article, mainAuthor);
+  const showToast = (message, isError = false) => XIRPage.showToast(message, isError);
+  const closeMenu = (dropdown) => XIRPage.closeMenu(dropdown);
 
-  function handleOf(nameEl) {
-    if (!nameEl) return null;
-    for (const a of nameEl.querySelectorAll('a[href^="/"]')) {
-      const m = a.getAttribute('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
-      if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
-    }
-    return null;
-  }
-
-  function tweetIdOf(article) {
-    if (!article) return null;
-    const links = [...article.querySelectorAll(SEL.statusLink)].filter((a) => !isInsideQuote(a, article));
-    const timeLink = links.find((a) => a.querySelector('time'));
-    const hit = (timeLink || links[0])?.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1];
-    if (hit) return hit;
-    const pathId = location.pathname.match(/\/status\/(\d+)/)?.[1];
-    if (pathId && document.querySelector(SEL.tweet) === article) return pathId;
-    return null;
-  }
-
-  function resolveUser(nameEl, article = null) {
+  function resolveUser(nameEl, article = null, precomputedTid = undefined) {
     const handle = handleOf(nameEl);
-    const tid = article && article.querySelector(SEL.userName) === nameEl ? tweetIdOf(article) : null;
+    const tid = precomputedTid !== undefined
+      ? precomputedTid
+      : (article && article.querySelector(SEL.userName) === nameEl ? tweetIdOf(article, nameEl) : null);
     const tweetUid = tid ? XIRRel.tweets?.get(tid)?.uid || null : null;
     const prof = (tweetUid && XIRRel.userById?.(tweetUid)) || (handle && XIRRel.userByHandle?.(handle)) || null;
     const userId = tweetUid || prof?.id || (handle && aiHandles.get(handle)) || null;
@@ -92,34 +68,10 @@
     return false;
   }
 
-  // ---------- 轻提示（复用 .xir-toast） ----------
-
-  let toastTimer = null;
-  let toastHideTimer = null;
-  function showToast(message, isError = false) {
-    clearTimeout(toastTimer);
-    clearTimeout(toastHideTimer);
-    let el = document.querySelector('.xir-toast');
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'xir-toast';
-      el.setAttribute('role', 'status');
-      document.body.appendChild(el);
-    }
-    el.textContent = message;
-    el.classList.toggle('is-error', isError);
-    el.classList.remove('is-show');
-    requestAnimationFrame(() => el.classList.add('is-show'));
-    toastTimer = setTimeout(() => {
-      el.classList.remove('is-show');
-      toastHideTimer = setTimeout(() => el.remove(), 220);
-    }, 2_000);
-  }
-
   // ---------- 用户名旁 AI 小标 & 通知/评论区隐藏 ----------
 
-  function markNameEl(nameEl, article) {
-    const info = resolveUser(nameEl, article);
+  function markNameEl(nameEl, article, precomputedTid = undefined) {
+    const info = resolveUser(nameEl, article, precomputedTid);
     const tagged = isActive() && isTaggedUser(info);
     let chip = nameEl.querySelector('.xir-ai-chip');
     if (!tagged) {
@@ -192,11 +144,11 @@
     const ctx = shouldHideContext();
     for (const article of document.querySelectorAll(SEL.tweet)) {
       const mainName = article.querySelector(SEL.userName);
-      const mainTagged = mainName ? markNameEl(mainName, article) : false;
+      const tid = mainName ? tweetIdOf(article, mainName) : null;
+      const mainTagged = mainName ? markNameEl(mainName, article, tid) : false;
       for (const nameEl of article.querySelectorAll(SEL.userName)) {
-        if (nameEl !== mainName) markNameEl(nameEl, article);
+        if (nameEl !== mainName) markNameEl(nameEl, article, null);
       }
-      const tid = ctx.mainStatusId ? tweetIdOf(article) : null;
       const isMainPost = !!(ctx.mainStatusId && tid === ctx.mainStatusId);
       const hideThis = ctx.hide && mainTagged && !isMainPost;
       article.classList.toggle('xir-ai-hidden', hideThis);
@@ -215,50 +167,7 @@
     for (const el of document.querySelectorAll('.xir-ai-hidden')) el.classList.remove('xir-ai-hidden');
   }
 
-  let scanScheduled = false;
-  function scheduleScan() {
-    if (scanScheduled || !isActive() || document.visibilityState === 'hidden') return;
-    scanScheduled = true;
-    requestAnimationFrame(() => {
-      scanScheduled = false;
-      scanPage();
-    });
-  }
-
-  const OURS = '.xir-vel, .xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
-  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
-  const onlyOurs = (r) => Boolean(r?.target?.closest?.(OURS)) || ([...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs));
-  const domObserver = new MutationObserver((records) => {
-    if (records?.length && records.every(onlyOurs)) return;
-    scheduleScan();
-  });
-
   // ---------- 原生「···」更多菜单注入「标记为 AI / 取消 AI 标记」 ----------
-
-  function closeMenu(dropdown) {
-    const menu = dropdown?.closest(SEL.menu) || dropdown;
-    const layers = document.getElementById('layers');
-    if (menu && layers?.contains(menu)) {
-      let cur = menu;
-      while (cur && cur.parentElement && cur.parentElement !== layers) {
-        const siblings = [...cur.parentElement.children].filter((c) => c !== cur && !c.contains(menu));
-        const backdrop = siblings.find((c) => {
-          const r = c.getBoundingClientRect?.();
-          return r && r.width >= window.innerWidth * 0.5 && r.height >= window.innerHeight * 0.5;
-        }) || siblings[0];
-        if (backdrop) {
-          for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
-            const Ctor = type === 'pointerdown' && typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;
-            backdrop.dispatchEvent(new Ctor(type, { bubbles: true, cancelable: true }));
-          }
-          return;
-        }
-        cur = cur.parentElement;
-      }
-    }
-    const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
-    (document.activeElement || document).dispatchEvent(esc);
-  }
 
   function buildAiMenuItem(anchor, target, dropdown) {
     const tagged = isTaggedUser(target);
@@ -384,13 +293,16 @@
 
   function syncDomObserver() {
     if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0) && document.visibilityState !== 'hidden') {
-      domObserver.observe(document.body, { childList: true, subtree: true });
+      XIRPage.watchDom('ai-tag', scanPage);
     } else {
-      domObserver.disconnect();
+      XIRPage.unwatchDom('ai-tag');
     }
   }
 
-  function applySnap(snap) {
+  function applySnap(snap, sess) {
+    currentSession = sess || null;
+    account = sess?.account || null;
+    if (!sess || !alive()) stopMenuWatch();
     show = {
       aiTag: snap?.show?.aiTag === true,
       aiHideHome: snap?.show?.aiHideHome === true,
@@ -401,45 +313,17 @@
     aiHandles = new Map(Object.entries(snap?.aiTags?.handles || {}));
     syncDomObserver();
     if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0)) {
-      scheduleScan();
+      XIRPage.scheduleFlush();
     } else {
       if (!isActive()) stopMenuWatch();
       cleanupDom();
     }
   }
 
-  document.addEventListener?.('visibilitychange', () => {
-    syncDomObserver();
-    if (document.visibilityState === 'visible' && isActive() && (aiIds.size > 0 || aiHandles.size > 0)) scheduleScan();
-  });
-
-  async function useSession(next) {
-    currentSession = next;
-    account = next?.account || null;
-    stopMenuWatch();
-    if (!next || !alive()) {
-      applySnap(null);
-      return;
-    }
-    const key = `snap:${next.account}`;
-    const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
-    if (XIRRel.session?.() !== next) return;
-    applySnap(stored?.[key] || null);
-  }
-
-  chrome.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== 'local' || !alive()) return;
-    if (XIRRel.session?.() && account && changes[`snap:${account}`]) {
-      applySnap(changes[`snap:${account}`].newValue || null);
-    }
-  });
-
+  XIRPage.onSnap(applySnap);
   XIRRel.onDataChange?.(() => {
-    if (isActive()) scheduleScan();
+    if (isActive() && (aiIds.size > 0 || aiHandles.size > 0)) XIRPage.scheduleFlush();
   });
-
-  XIRRel.onSession?.(useSession);
-  if (XIRRel.session?.()) useSession(XIRRel.session());
 
   globalThis.__XIRAiTagTest = { scanPage, injectAiMenuItem, cleanupDom };
 })();

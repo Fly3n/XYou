@@ -25,6 +25,7 @@ X 页面自身网络响应
 | `src/x/parser.js` | 解析层：`parseMentions`、`parseNotificationsTap`、`parseMyReplies`、`parseCreatedReply`、`parseMyLatestPost`、`parseScheduledTweets`、`parseScheduledCreate`、`parseScheduledDelete`、`notificationsTapMeta` / `repliesTapTargetUserId` / `repliesTapHasCursor`；结构不符抛 `ParseError` | X 改返回结构 |
 | `src/content/tap.js` | 页面脚本环境（`world: MAIN`、`document_start`）旁听层：缓存原生事件与 JSON 引用，包住 XHR / `fetch`，经页面加载时协商的随机通道通过 `document` `CustomEvent` 传给 `rel.js`（握手完成后发 `{ ack: 1 }` 摘除引导监听，不走全局 `window.postMessage`），附带通知页 / 个人回复栏 / 本人主页帖子栏旁听元数据；吞掉全部异常，不改请求与返回 | X 改页面请求方式或接口名 |
 | `src/content/rel.js` | 解析旁听数据里的关注关系、帖子归属、推文完整原文（`note_tweet` / 外链展开 / 媒体直链）、通知页 / 个人回复栏 / 本人主页帖子栏 / `CreateTweet` / `CreateNoteTweet` / 排期旁听数据（含加载期短缓冲）；仅放页面内存（`rel` / `tweets` / `convOwners` 各最多 8000 条、`tweetTexts` 最多 2000 条），纯事件驱动切号（`cookieStore` / `focus` / `visibilitychange`），不落盘、不发请求 | 改旁听字段、关系判断或原文提取 |
+| `src/content/page-core.js` | 页面共享轻量底座（`document_idle` 首个加载）：单次订阅分发 `snap:<account>`、合并常驻 `MutationObserver` 为单一按需观察器（无活跃模块或后台时 `disconnect`，不跨帧缓存 `article` 归属防虚拟滚动复用错人），收敛 `isInsideQuote` / `handleOf` / `tweetIdOf` / `isDarkPage` / `showToast` / `closeMenu` 公共工具 | 改共享页面工具或 DOM 观察调度 |
 | `src/content/schedule.js` | 发帖排期纯逻辑：可配置时间窗口与档位间隔（默认 `07:00–24:00` / 30 分钟档）、归档区间、硬防撞间距、中点均分 / 顺排、具体档 ±1–3 分钟微调与前后参考时间差；无 DOM / Chrome 依赖 | 改档位规则 |
 | `src/content/schedule-ui.js` | X 原生排期弹窗快捷档期条：按需挂载观察器，识别原生表单（`data-testid` 优先、语义兜底）、上下空档切换、三段式时间轴、点击填入日期/时间，绝不代点确认或发布 | X 改排期弹窗结构 |
 | `src/content/content.js` | 账号识别、转发旁听响应、注入名次小药丸 / 关系（互 / 粉）/ 通知归属（`M`）标签（纯 DOM `createElementNS` 构造 SVG）、一次性 DOM 结构自检与扩展更新后旧页右下角轻提示；未启用账号断开观察器；X DOM 选择器集中在顶部 `SEL` | X 改页面结构 |
@@ -51,7 +52,7 @@ X 页面自身网络响应
 
 1. **接口 / DOM 隔离红线**（由 `scripts/check-contracts.mjs` 自动校验）：
    - X 接口字段与路径只能出现在 `src/x/parser.js`，旁听层 `src/content/tap.js` 与 `src/content/rel.js` 为明确例外，仅做旁听路由与内存解析，不得发请求或落盘候选数据。
-   - X 页面 DOM 选择器只能出现在 `src/content/content.js`、`src/content/schedule-ui.js`、`src/content/share-copy.js`、`src/content/ai-tag.js` 与 `src/content/velocity.js`，各自在顶部 `SEL` 集中维护。
+   - X 页面 DOM 选择器只能出现在 `src/content/page-core.js`、`src/content/content.js`、`src/content/schedule-ui.js`、`src/content/share-copy.js`、`src/content/ai-tag.js` 与 `src/content/velocity.js`，各自在顶部 `SEL` 集中维护。
 2. **零主动请求与零轮询红线**（同样受契约校验）：
    - `src/` 下除 `tap.js` 拦截包裹 `window.fetch` 外，禁止出现 `fetch(`；全仓 `src/` 禁止出现 `x-csrf-token`、内置 Bearer Token、`xir:fetch` 与 `setInterval(`。
 3. **后台模块化红线**（同样受契约校验）：

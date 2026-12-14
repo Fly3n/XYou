@@ -1,6 +1,6 @@
 // X 原生排期弹窗辅助界面：在排期日期/时间选择器上方嵌入快捷半小时档期条 + 「更多档期」下拉列表。
 // 只负责展示档期占用状态、点击后将带随机浮动的时间填入 X 原生表单，绝不代点确认或发布。
-/* global XIRSchedule, XIRRel */
+/* global XIRSchedule, XIRRel, XIRPage */
 
 (() => {
   if (typeof XIRSchedule === 'undefined') return;
@@ -184,12 +184,7 @@
 
   // ---------- 渲染与交互 ----------
 
-  function isDarkPage() {
-    const bg = getComputedStyle(document.body).backgroundColor || '';
-    const m = bg.match(/\d+/g);
-    if (!m || m.length < 3) return false;
-    return (Number(m[0]) * 299 + Number(m[1]) * 587 + Number(m[2]) * 114) / 1000 < 128;
-  }
+  const isDarkPage = () => XIRPage.isDarkPage();
 
   function slotTooltip(slot) {
     const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
@@ -454,57 +449,51 @@
     state.lastPostAt = r[keys[1]] || 0;
   }
 
-  async function useSession(session) {
-    unmount();
-    account = session?.account || null;
-    enabled = false;
-    scheduleConfig = null;
-    state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
-    syncObserver();
-    if (!account || !alive()) return;
-    const snapKey = `snap:${account}`;
-    const stored = await Promise.resolve().then(() => chrome.storage.local.get(snapKey)).catch(() => ({}));
-    if (XIRRel.session() !== session) return;
-    enabled = stored[snapKey]?.show?.schedule === true;
-    scheduleConfig = stored[snapKey]?.scheduleConfig || null;
-    syncObserver();
-    if (!enabled) return;
-    await loadLocalCache();
-    scanDialogs();
-  }
-
   function syncObserver() {
     if (enabled && account && document.body && document.visibilityState !== 'hidden') {
-      dialogObserver.observe(document.body, { childList: true, subtree: true });
+      XIRPage.watchDom('schedule', scanDialogs);
     } else {
-      dialogObserver.disconnect();
+      XIRPage.unwatchDom('schedule');
+    }
+  }
+
+  function applySnap(snapVal, session) {
+    const nextAcc = session?.account || null;
+    if (nextAcc !== account) {
+      unmount();
+      account = nextAcc;
+      enabled = false;
+      scheduleConfig = null;
+      state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
+    }
+    if (!account || !alive()) {
+      enabled = false;
+      syncObserver();
+      unmount();
+      return;
+    }
+    const next = snapVal?.show?.schedule === true;
+    const nextCfg = snapVal?.scheduleConfig || null;
+    const cfgChanged = JSON.stringify(nextCfg) !== JSON.stringify(scheduleConfig);
+    scheduleConfig = nextCfg;
+    if (next !== enabled) {
+      enabled = next;
+      syncObserver();
+      if (enabled) {
+        loadLocalCache().then(() => {
+          if (enabled && XIRRel.session()?.account === account) scanDialogs();
+        });
+      } else {
+        unmount();
+      }
+    } else if (enabled && cfgChanged && activeDialog && document.contains(activeDialog)) {
+      const form = findScheduleForm(activeDialog);
+      if (form) renderPanel(form);
     }
   }
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || XIRRel.session()?.account !== account) return;
-    if (account && changes[`snap:${account}`]) {
-      const snapVal = changes[`snap:${account}`].newValue;
-      const next = snapVal?.show?.schedule === true;
-      const nextCfg = snapVal?.scheduleConfig || null;
-      const cfgChanged = JSON.stringify(nextCfg) !== JSON.stringify(scheduleConfig);
-      scheduleConfig = nextCfg;
-      if (next !== enabled) {
-        enabled = next;
-        syncObserver();
-        if (enabled) {
-          loadLocalCache().then(() => {
-            if (enabled && XIRRel.session()?.account === account) scanDialogs();
-          });
-        } else {
-          unmount();
-        }
-      } else if (enabled && cfgChanged && activeDialog && document.contains(activeDialog)) {
-        const form = findScheduleForm(activeDialog);
-        if (form) renderPanel(form);
-      }
-    }
-    if (!enabled) return;
+    if (area !== 'local' || !enabled || XIRRel.session()?.account !== account) return;
     if (account && (changes[`scheduled:${account}`] || changes[`lastPostAt:${account}`])) {
       if (changes[`scheduled:${account}`]) {
         const v = changes[`scheduled:${account}`].newValue || {};
@@ -522,27 +511,5 @@
     }
   });
 
-  let pending = false;
-  const scheduleScan = () => {
-    if (pending || !enabled || !XIRRel.session()) return;
-    pending = true;
-    requestAnimationFrame(() => {
-      pending = false;
-      scanDialogs();
-    });
-  };
-  const OURS = '.xir-sched, .xir-vel, .xir-badge, .xir-chip, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
-  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
-  const dialogObserver = new MutationObserver((records) => {
-    const onlyOurs = records.every((r) => Boolean(r.target?.closest?.(OURS)) || ([...(r.addedNodes || [])].every(isOurs) && [...(r.removedNodes || [])].every(isOurs)));
-    if (!onlyOurs) scheduleScan();
-  });
-  document.addEventListener?.('visibilitychange', () => {
-    syncObserver();
-    if (document.visibilityState === 'visible' && enabled && XIRRel.session()) scheduleScan();
-  });
-
-  const session = XIRRel.session();
-  XIRRel.onSession(useSession);
-  useSession(session);
+  XIRPage.onSnap(applySnap);
 })();

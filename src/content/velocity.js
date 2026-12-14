@@ -1,7 +1,7 @@
 // 内容脚本：推文流速角标（纯旁听、零主动请求、受设置页独立开关控制）。
 // - 流速：views / max(ageHours, 0.25)，15 分钟平滑防止刚发帖虚高，仅展示 72 小时活跃窗内且浏览 >= 100 的非回复主帖；
 // - 关闭开关立刻 disconnect() 并清理角标，零空转。
-/* global XIRRel */
+/* global XIRRel, XIRPage */
 
 (() => {
   const SEL = {
@@ -75,16 +75,9 @@
 
   // ---------- DOM 渲染（推文右上角横向并列 · 灵动三档、零主动请求） ----------
 
-  function isDarkPage() {
-    try {
-      const bg = globalThis.getComputedStyle?.(document.body)?.backgroundColor || '';
-      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      if (!m) return false;
-      return (Number(m[1]) * 299 + Number(m[2]) * 587 + Number(m[3]) * 114) < 128_000;
-    } catch {
-      return false;
-    }
-  }
+  const isInsideQuote = (el, article, mainAuthor) => XIRPage.isInsideQuote(el, article, mainAuthor);
+  const tweetIdOf = (article, mainAuthor) => XIRPage.tweetIdOf(article, mainAuthor);
+  const isDarkPage = () => XIRPage.isDarkPage();
 
   function makeIcon(kind) {
     const svg = document.createElementNS(SVG_NS, 'svg');
@@ -131,35 +124,13 @@
     });
   }
 
-  function isInsideQuote(el, article) {
-    const mainAuthor = article.querySelector(SEL.userName);
-    let cur = el.parentElement;
-    while (cur && cur !== article) {
-      const names = cur.querySelectorAll(SEL.userName);
-      if (names.length && (!mainAuthor || ![...names].includes(mainAuthor))) return true;
-      cur = cur.parentElement;
-    }
-    return false;
-  }
-
-  function tweetIdOf(article) {
-    if (!article) return null;
-    const links = [...article.querySelectorAll(SEL.statusLink)].filter((a) => !isInsideQuote(a, article));
-    const timeLink = links.find((a) => a.querySelector('time'));
-    const hit = (timeLink || links[0])?.getAttribute('href')?.match(/\/status\/(\d+)/)?.[1];
-    if (hit) return hit;
-    const pathId = location.pathname.match(/\/status\/(\d+)/)?.[1];
-    if (pathId && document.querySelector(SEL.tweet) === article) return pathId;
-    return null;
-  }
-
   /**
    * 定位推文右上角横向并列挂载点（紧贴 Grok / ··· 按钮组最前面，跳过纵向 flex 容器与第三方空占位节点，
    * 绝不把原生按钮挤到下一行）；找不到时回退 User-Name 末尾。
    */
   function findMountTarget(article, nameEl) {
     const carets = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
-    const caret = carets.find((el) => !isInsideQuote(el, article));
+    const caret = carets.find((el) => !isInsideQuote(el, article, nameEl));
     if (caret) {
       let branch = caret;
       let rowFallback = null;
@@ -189,46 +160,11 @@
     return { container: nameEl.lastElementChild || nameEl, before: null };
   }
 
-  function renderArticle(article, theme) {
-    const nameEl = article.querySelector(SEL.userName);
-    if (!nameEl) return;
-    const tid = tweetIdOf(article);
-    const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
-    const res = isActive() && metric ? computeVelocity(metric) : null;
-    const existing = article.querySelectorAll ? [...article.querySelectorAll('.xir-vel')].find((el) => !isInsideQuote(el, article)) : null;
-    let badge = existing || null;
-    if (!res) {
-      badge?.remove();
-      return;
-    }
-    const iconKind = res.tier === 'cool' ? 'trending' : 'flame';
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'xir-vel';
-      const numEl = document.createElement('span');
-      numEl.className = 'xir-vel-num';
-      badge.append(makeIcon(iconKind), numEl);
-    } else {
-      const curSvg = badge.querySelector?.('svg');
-      if (curSvg && curSvg.dataset?.xirIcon !== iconKind) {
-        curSvg.replaceWith(makeIcon(iconKind));
-      }
-    }
-    const { container, before } = findMountTarget(article, nameEl);
-    if (before) {
-      if (badge.parentElement !== container || badge.nextElementSibling !== before) {
-        container.insertBefore(badge, before);
-      }
-    } else if (badge.parentElement !== container) {
-      container.appendChild(badge);
-    }
-    const numEl = badge.querySelector?.('.xir-vel-num') || badge;
-    if (numEl.textContent !== res.label) numEl.textContent = res.label;
-    if (badge.dataset.xirV !== res.tier) badge.dataset.xirV = res.tier;
-    if (badge.dataset.xirTheme !== theme) badge.dataset.xirTheme = theme;
-    if (badge.title !== res.title) badge.title = res.title;
-  }
-
+  /**
+   * 读写分离批处理：
+   * 1) Measure 阶段：一次性读取 theme 与所有需要首次定位的挂载点（已挂载角标直接跳过 findMountTarget / getComputedStyle）；
+   * 2) Mutate 阶段：统一执行全部 DOM 写入，避免读写交替触发强制同步样式计算。
+   */
   function scanPage() {
     if (!document.body) return;
     if (!isActive()) {
@@ -236,8 +172,57 @@
       return;
     }
     const theme = isDarkPage() ? 'dark' : 'light';
+    const plans = [];
     for (const article of document.querySelectorAll(SEL.tweet)) {
-      renderArticle(article, theme);
+      const nameEl = article.querySelector(SEL.userName);
+      if (!nameEl) continue;
+      const tid = tweetIdOf(article, nameEl);
+      const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
+      const res = metric ? computeVelocity(metric) : null;
+      const existing = article.querySelectorAll ? [...article.querySelectorAll('.xir-vel')].find((el) => !isInsideQuote(el, article, nameEl)) : null;
+      if (!res) {
+        if (existing) plans.push({ remove: existing });
+        continue;
+      }
+      // 已在推文内的角标无需重复走祖先链 + getComputedStyle 重定位
+      const mount = existing?.parentElement ? null : findMountTarget(article, nameEl);
+      plans.push({ badge: existing || null, res, mount, theme });
+    }
+    for (const p of plans) {
+      if (p.remove) {
+        p.remove.remove();
+        continue;
+      }
+      const { res, mount } = p;
+      let badge = p.badge;
+      const iconKind = res.tier === 'cool' ? 'trending' : 'flame';
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'xir-vel';
+        const numEl = document.createElement('span');
+        numEl.className = 'xir-vel-num';
+        badge.append(makeIcon(iconKind), numEl);
+      } else {
+        const curSvg = badge.querySelector?.('svg');
+        if (curSvg && curSvg.dataset?.xirIcon !== iconKind) {
+          curSvg.replaceWith(makeIcon(iconKind));
+        }
+      }
+      if (mount) {
+        const { container, before } = mount;
+        if (before) {
+          if (badge.parentElement !== container || badge.nextElementSibling !== before) {
+            container.insertBefore(badge, before);
+          }
+        } else if (badge.parentElement !== container) {
+          container.appendChild(badge);
+        }
+      }
+      const numEl = badge.querySelector?.('.xir-vel-num') || badge;
+      if (numEl.textContent !== res.label) numEl.textContent = res.label;
+      if (badge.dataset.xirV !== res.tier) badge.dataset.xirV = res.tier;
+      if (badge.dataset.xirTheme !== p.theme) badge.dataset.xirTheme = p.theme;
+      if (badge.title !== res.title) badge.title = res.title;
     }
   }
 
@@ -245,72 +230,29 @@
     for (const el of document.querySelectorAll('.xir-vel')) el.remove();
   }
 
-  let scanScheduled = false;
-  function scheduleScan() {
-    if (scanScheduled || !isActive() || document.visibilityState === 'hidden') return;
-    scanScheduled = true;
-    requestAnimationFrame(() => {
-      scanScheduled = false;
-      scanPage();
-    });
-  }
-
-  const OURS = '.xir-vel, .xir-badge, .xir-chip, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
-  const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
-  const onlyOurs = (r) => Boolean(r?.target?.closest?.(OURS)) || ([...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs));
-  const domObserver = new MutationObserver((records) => {
-    if (records?.length && records.every(onlyOurs)) return;
-    scheduleScan();
-  });
-
   function syncObserver() {
     if (isActive() && document.body && document.visibilityState !== 'hidden') {
-      domObserver.observe(document.body, { childList: true, subtree: true });
+      XIRPage.watchDom('velocity', scanPage);
     } else {
-      domObserver.disconnect();
+      XIRPage.unwatchDom('velocity');
     }
   }
 
-  function applySnap(snap) {
-    enabled = snap?.show?.velocity === true;
+  function applySnap(snap, sess) {
+    account = sess?.account || null;
+    enabled = Boolean(account && snap?.show?.velocity === true);
     syncObserver();
     if (isActive() && document.body) {
-      scheduleScan();
+      XIRPage.scheduleFlush();
     } else {
       cleanupDom();
     }
   }
 
-  document.addEventListener?.('visibilitychange', () => {
-    syncObserver();
-    if (document.visibilityState === 'visible' && isActive()) scheduleScan();
-  });
-
-  async function useSession(next) {
-    account = next?.account || null;
-    if (!next || !alive()) {
-      applySnap(null);
-      return;
-    }
-    const key = `snap:${next.account}`;
-    const stored = await Promise.resolve().then(() => chrome.storage.local.get(key)).catch(() => ({}));
-    if (XIRRel.session?.() !== next) return;
-    applySnap(stored?.[key] || null);
-  }
-
-  chrome.storage?.onChanged?.addListener((changes, area) => {
-    if (area !== 'local' || !alive()) return;
-    if (XIRRel.session?.() && account && changes[`snap:${account}`]) {
-      applySnap(changes[`snap:${account}`].newValue || null);
-    }
-  });
-
+  XIRPage.onSnap(applySnap);
   XIRRel.onDataChange?.(() => {
-    if (isActive()) scheduleScan();
+    if (isActive()) XIRPage.scheduleFlush();
   });
-
-  XIRRel.onSession?.(useSession);
-  if (XIRRel.session?.()) useSession(XIRRel.session());
 
   globalThis.XIRVelocity = { computeVelocity, fmtCompactNum, snowflakeToTs, scanPage, cleanupDom };
 })();
