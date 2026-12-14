@@ -60,6 +60,27 @@ export const board = async (account) => {
   return ranking(await getEvents(account), settings, now(), out, hasOutData, aiExcludedSet(settings, aiTags));
 };
 
+function deepEqual(a, b) {
+  if (Object.is(a, b)) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  if (ka.length !== kb.length) return false;
+  for (let i = 0; i < ka.length; i++) {
+    const k = ka[i];
+    if (!Object.hasOwn(b, k) || !deepEqual(a[k], b[k])) return false;
+  }
+  return true;
+}
+
 export async function refreshSnapshot(account) {
   const rules = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
@@ -92,12 +113,12 @@ export async function refreshSnapshot(account) {
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags)),
   };
   const prev = await kvGet(keys.snap(account));
-  if (prev && JSON.stringify({
+  if (prev && deepEqual({
     windowDays: prev.windowDays,
     show: prev.show,
     scheduleConfig: prev.scheduleConfig,
     aiTags: prev.aiTags,
     users: prev.users,
-  }) === JSON.stringify(snap)) return;
+  }, snap)) return;
   await kvSet(keys.snap(account), { at: now(), ...snap });
 }

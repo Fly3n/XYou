@@ -107,4 +107,12 @@ test('扩展重载不静默自动刷新 X 页面，挂图标角标且浏览器�
   assert.deepEqual(reloadCalls, [1], '用户主动点击立即刷新后只刷新当前 X 标签页');
   assert.equal(badgeState.text, '', '所有旧页刷新后清除工具栏图标角标');
   assert.equal((await send({ type: 'getState' })).stalePage, false);
+
+  // 用户通过页面右下角提示条或 Cmd+R 手动刷新旧页：新脚本重连发 xir:hello 后仍能自动清除 ↻ 角标
+  staleTabs.add(1);
+  await listeners.installed();
+  assert.equal(badgeState.text, '↻');
+  staleTabs.delete(1);
+  await pageSend({ type: 'xir:hello' }, 1);
+  assert.equal(badgeState.text, '', '手动刷新旧页重连 xir:hello 后自动清除 ↻ 角标');
 });

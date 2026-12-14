@@ -22,6 +22,17 @@ test('快照补齐、双向明细、全量导出、清空数据与 90 天自动�
 
   await pageSend({ type: 'xir:hello', handle: 'Me', userId: '1' });
   assert.ok(store['snap:me'].users.fan);
+  // 模拟真实 Chromium storage.local (base::Value::Dict) 将所有对象键按字母序重排后读回，refreshSnapshot 不应误判变更重复写盘
+  const sortKeysDeep = (v) => (
+    !v || typeof v !== 'object' ? v
+      : Array.isArray(v) ? v.map(sortKeysDeep)
+        : Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeysDeep(v[k])]))
+  );
+  store['snap:me'] = sortKeysDeep(store['snap:me']);
+  const snapAtBefore = store['snap:me'].at;
+  env.advanceNow(5_000);
+  await pageSend({ type: 'xir:hello', handle: 'Me', userId: '1' });
+  assert.equal(store['snap:me'].at, snapAtBefore, '键序重排但内容未变时不应重写 snap:*');
   delete store['snap:me'].users.fan.color;
   await pageSend({ type: 'xir:hello', handle: 'Me', userId: '1' });
   assert.equal(store['snap:me'].users.fan.color, 'gray');

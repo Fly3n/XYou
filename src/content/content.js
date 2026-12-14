@@ -144,16 +144,11 @@
     return false;
   });
 
-  // 切回 X 标签页或独立应用窗口（PWA）时立即同步状态或感知扩展更新（合并 500ms 内连续的 visibilitychange + focus）
-  let lastReturnAt = 0;
+  // 切回 X 标签页或独立应用窗口（PWA）时立即同步观察器状态或感知扩展更新（不再每次切屏都向后台重发 xir:hello）
   const onReturnToPage = () => {
     if (!isContextAlive()) return markDead();
     syncDomObserver();
     if (wantsDomBadges()) rescan();
-    const nowTs = Date.now();
-    if (nowTs - lastReturnAt < 500) return;
-    lastReturnAt = nowTs;
-    if (alive && XIRRel.session()) sendForSession({ type: 'xir:hello', handle: detectHandle() });
   };
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') onReturnToPage();

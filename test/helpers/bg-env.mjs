@@ -185,6 +185,7 @@ export async function createBgEnv({
       onMessage: hook('message'),
     },
     action: {
+      getBadgeText: async () => badgeState.text,
       setBadgeText: async ({ text }) => { badgeState.text = text; },
       setBadgeBackgroundColor: async ({ color }) => { badgeState.color = color; },
     },

@@ -277,7 +277,8 @@ export const handlers = {
       });
     }
     await refreshSnapshot(account);
-    await syncUpdateBadge();
+    const badgeText = await chrome.action?.getBadgeText?.({}).catch(() => '');
+    if (badgeText === '↻') await syncUpdateBadge();
     return { account };
   },
   'xir:inbound:tap': handleInboundTap,
