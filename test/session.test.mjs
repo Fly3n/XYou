@@ -96,6 +96,13 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
 
     doc.cookie = 'twid="u%3D1"';
     assert.equal(isolated.XIRRel.session().account, 'uid-1');
+    // 无关的高频 /i/api/2/ 打点或未读角标接口直接跳过，不 clone 也不跨通道传递
+    pending = window.fetch(origin + '/i/api/2/badge_count/badge_count.json?supports_ntab_urt=1');
+    h.settle(fetchResponse);
+    await pending;
+    await flush();
+    assert.equal(cloned, 0, `${order}: 忽略 badge_count.json 等无关接口`);
+
     pending = window.fetch(url);
     h.settle(fetchResponse);
     await pending;

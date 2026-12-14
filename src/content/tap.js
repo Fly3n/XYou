@@ -3,6 +3,7 @@
 // 不走全局 window.postMessage 广播，不发任何请求，不改请求，也不改返回给页面的内容。出任何错都吞掉，不能影响 X 页面本身。
 (() => {
   const API = /\/i\/api\/(graphql|2)\//;
+  const IGNORE_API = /\/i\/api\/2\/(?:badge_count|client_event|ces|live_pipeline|onboarding|guide|search\/typeahead|grok)/i;
   const OP = /\/i\/api\/graphql\/[\w-]+\/(\w+)/;
   const TAP_URL_OP = /^User\w*Replies|^UserTweets$|^NotificationsTimeline$/;
   const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet)$/;
@@ -28,6 +29,15 @@
     if (!toIso) return;
     try {
       docDispatch(new CE(toIso, { detail: jsonStringify(payload) }));
+    } catch {
+      // 忽略
+    }
+  };
+  // 大响应文本不包进 JSON 字段，改用 "单行元数据JSON\n原始响应文本" 拼接，避免对几百 KB 报文做二次转义序列化
+  const emitTap = (metaPayload, rawText) => {
+    if (!toIso) return;
+    try {
+      docDispatch(new CE(toIso, { detail: `${jsonStringify(metaPayload)}\n${rawText}` }));
     } catch {
       // 忽略
     }
@@ -73,13 +83,11 @@
       const op = opOf(url);
       if (!op) return { session };
       const upper = String(method || 'GET').toUpperCase();
-      const msg = { s: session, op: `${op}${upper === 'GET' ? '' : '(POST)'}` };
       let sameOriginUrl = null;
       if (TAP_URL_OP.test(op)) {
         const urlObject = new URL(url, location.href);
         if (urlObject.origin === location.origin) sameOriginUrl = urlObject.href;
       }
-      emit(msg);
       const notifUrl = op === 'NotificationsTimeline' && upper === 'GET' ? sameOriginUrl : null;
       const repliesUrl = /^User\w*Replies/.test(op) && upper === 'GET' ? sameOriginUrl : null;
       const postsUrl = op === 'UserTweets' && upper === 'GET' ? sameOriginUrl : null;
@@ -99,7 +107,7 @@
         const ev = meta?.notifUrl ? { url: meta.notifUrl, status } : undefined;
         const rv = meta?.repliesUrl ? { url: meta.repliesUrl, status } : undefined;
         const pv = meta?.postsUrl ? { url: meta.postsUrl, status } : undefined;
-        emit({ s: current, tap: text, ...(meta?.op ? { top: meta.op } : {}), ...(ev ? { ev } : {}), ...(rv ? { rv } : {}), ...(pv ? { pv } : {}) });
+        emitTap({ s: current, ...(meta?.op ? { top: meta.op } : {}), ...(ev ? { ev } : {}), ...(rv ? { rv } : {}), ...(pv ? { pv } : {}) }, text);
       }
       if (meta.upper === 'POST' && POST_OP.test(meta.op) && status >= 200 && status < 300) {
         emit({
@@ -135,9 +143,10 @@
   XMLHttpRequest.prototype.open = function (method, url) {
     xhrMeta.delete(this);
     try {
-      const session = API.test(String(url)) && approved();
+      const urlStr = String(url);
+      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && approved();
       if (session) {
-        const meta = note(String(url), method, session);
+        const meta = note(urlStr, method, session);
         xhrMeta.set(this, meta);
         if (!xhrBound.has(this)) {
           xhrBound.add(this);
@@ -166,9 +175,10 @@
     const p = origFetch.apply(this, arguments);
     try {
       const url = typeof input === 'string' ? input : input?.url;
-      const session = API.test(String(url)) && approved();
+      const urlStr = String(url);
+      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && approved();
       if (session) {
-        const meta = note(String(url), init?.method || input?.method, session);
+        const meta = note(urlStr, init?.method || input?.method, session);
         if (meta.upper === 'POST' && POST_OP.test(meta.op) && typeof init?.body === 'string' && init.body.length < MAX_POST) {
           meta.reqBody = init.body;
         }

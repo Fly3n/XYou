@@ -122,11 +122,23 @@ const XIRRel = (() => {
     return text ? { text, isNote } : null;
   }
 
+  // 跳过与关系/帖子/原文/指标完全无关的巨型子树，降低全树 DFS 开销
+  const SKIP_KEYS = new Set([
+    'clientEventInfo', 'ext_media_color', 'birdwatch_pivot', 'richtext',
+    'card', 'unified_card', 'promotedMetadata', 'feedbackInfo',
+    'quick_promote_eligibility', 'edit_control', 'professional', 'affiliates_highlighted_label',
+  ]);
+
   /**
    * 从一份接口返回里挑出用户关系和帖子。
+   * @param {object} body
+   * @param {{ needRel?: boolean, needText?: boolean, needMetrics?: boolean }} [opts]
    * @returns {{ users: Array<{id, handle, following, followedBy}>, tweets: Array<{id, uid, conv, rtoStatus, rtoUser, text, isNote}> }}
    */
-  function extract(body) {
+  function extract(body, opts = null) {
+    const needRel = opts ? opts.needRel !== false : true;
+    const needText = opts ? opts.needText !== false : true;
+    const needMetrics = opts ? opts.needMetrics !== false : true;
     const users = [];
     const profiles = [];
     const tweets = [];
@@ -136,7 +148,10 @@ const XIRRel = (() => {
       const o = stack.pop();
       if (!o || typeof o !== 'object') continue;
       if (Array.isArray(o)) {
-        for (const x of o) if (x && typeof x === 'object') stack.push(x);
+        for (let i = 0; i < o.length; i++) {
+          const x = o[i];
+          if (x && typeof x === 'object') stack.push(x);
+        }
         continue;
       }
       // 用户：新结构是 { rest_id, core: { screen_name }, relationship_perspectives: { following, followed_by } }，
@@ -147,12 +162,14 @@ const XIRRel = (() => {
       if (handle && typeof handle === 'string' && uid && !o.conversation_id_str && !lg?.conversation_id_str) {
         const lower = handle.toLowerCase();
         const name = o.core?.name || lg?.name || o.name || handle;
-        const rawFollowers = lg?.followers_count ?? o.followers_count;
-        const followers = Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
+        const rawFollowers = needMetrics ? (lg?.followers_count ?? o.followers_count) : null;
+        const followers = rawFollowers != null && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
         profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
         // 关系字段只在为真时出现的情况也有，所以：这几个地方只要出现过其中一个字段，就认为关系是已知的
-        const src = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
-        if (src) users.push({ id: uid, handle: lower, following: src.following === true, followedBy: src.followed_by === true });
+        if (needRel) {
+          const src = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
+          if (src) users.push({ id: uid, handle: lower, following: src.following === true, followedBy: src.followed_by === true });
+        }
       }
       // 帖子：GraphQL 是 { rest_id, legacy: { conversation_id_str, ... } }，REST 是帖子对象本身；
       // GraphQL 外层已合入 legacy 后标记 seenLegacy，避免再次把内层 legacy 当独立帖子重提、丢失外层 note_tweet/quoted_status_permalink
@@ -160,14 +177,19 @@ const XIRRel = (() => {
       const tid = t && (t === lg ? o.rest_id || t.id_str : t.id_str);
       if (t && tid) {
         if (t === lg) seenLegacy.add(lg);
-        const formatted = formatTweetText(o, t);
-        const rawViews = o.views?.count ?? t.views?.count;
-        const views = rawViews != null && /^\d+$/.test(String(rawViews)) ? Number(rawViews) : null;
-        const parsedTs = typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN;
-        const createdAt = Number.isFinite(parsedTs) ? parsedTs : null;
-        const authorLeg = o.core?.user_results?.result?.legacy;
-        const rawAuthorFollowers = authorLeg?.followers_count;
-        const followers = Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
+        const formatted = needText ? formatTweetText(o, t) : null;
+        let views = null;
+        let createdAt = null;
+        let followers = null;
+        if (needMetrics) {
+          const rawViews = o.views?.count ?? t.views?.count;
+          views = rawViews != null && /^\d+$/.test(String(rawViews)) ? Number(rawViews) : null;
+          const parsedTs = typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN;
+          createdAt = Number.isFinite(parsedTs) ? parsedTs : null;
+          const authorLeg = o.core?.user_results?.result?.legacy;
+          const rawAuthorFollowers = authorLeg?.followers_count;
+          followers = rawAuthorFollowers != null && Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
+        }
         tweets.push({
           id: tid,
           uid: t.user_id_str || o.core?.user_results?.result?.rest_id || null,
@@ -182,7 +204,11 @@ const XIRRel = (() => {
           isRetweet: Boolean(o.retweeted_status_result || t.retweeted_status_id_str),
         });
       }
-      for (const k in o) if (o[k] && typeof o[k] === 'object') stack.push(o[k]);
+      for (const k in o) {
+        if (SKIP_KEYS.has(k)) continue;
+        const v = o[k];
+        if (v && typeof v === 'object') stack.push(v);
+      }
     }
     return { users, profiles, tweets };
   }
@@ -232,11 +258,26 @@ const XIRRel = (() => {
     const followers = m.followers ?? (m.uid ? usersById.get(m.uid)?.followers ?? null : null);
     return { ...m, followers };
   };
-  const ops = new Set(); // 这个页面发过的接口请求的名字，只留最近 40 个（诊断用）
+  // 按当前账号 snap:<account>.show 门控提取项，关闭某功能时跳过无用计算与内存填充（默认首屏加载前全开）
+  let collectFlags = { needRel: true, needText: true, needMetrics: false };
+  const applyShowFlags = (show) => {
+    if (!show || typeof show !== 'object') {
+      collectFlags = { needRel: true, needText: true, needMetrics: false };
+      return;
+    }
+    collectFlags = {
+      needRel: show.rel !== false,
+      needText: show.shareCopy !== false,
+      needMetrics: show.velocity === true,
+    };
+    if (!collectFlags.needRel) rel.clear();
+    if (!collectFlags.needText) tweetTexts.clear();
+    if (!collectFlags.needMetrics) tweetMetrics.clear();
+  };
   // notificationsTaps / repliesTaps / postsTaps：content.js 就绪之前来的先短缓冲，就绪后由对应回调接手
   const dataListeners = new Set();
   const api = {
-    extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, tweetMetrics, tweetMetric, ops,
+    extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, tweetMetrics, tweetMetric,
     notificationsTaps: [], repliesTaps: [], postsTaps: [],
     onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
     onChange: null, onDataChange: (fn) => dataListeners.add(fn), onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
@@ -259,7 +300,7 @@ const XIRRel = (() => {
     } catch {
       return;
     }
-    const got = extract(body);
+    const got = extract(body, collectFlags);
     let changed = false;
     for (const p of got.profiles) {
       const prev = usersById.get(p.id);
@@ -394,10 +435,17 @@ const XIRRel = (() => {
     convOwners.clear();
     tweetTexts.clear();
     tweetMetrics.clear();
-    ops.clear();
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;
     api.postsTaps.length = 0;
+    if (session && typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
+      const snapKey = `snap:${session.account}`;
+      Promise.resolve().then(() => chrome.storage.local.get(snapKey)).then((stored) => {
+        if (api.session() === session) applyShowFlags(stored?.[snapKey]?.show);
+      }).catch(() => {});
+    } else {
+      applyShowFlags(null);
+    }
     pushSession(session && { userId, activation: session.activation });
     for (const fn of listeners) fn(session);
     return session;
@@ -417,8 +465,19 @@ const XIRRel = (() => {
     };
     document.addEventListener(toIso, (e) => {
       if (typeof e?.detail !== 'string') return;
+      const raw = e.detail;
+      const nl = raw.indexOf('\n');
       let data;
-      try { data = JSON.parse(e.detail); } catch { return; }
+      let tapText = null;
+      try {
+        if (nl >= 0) {
+          data = JSON.parse(raw.slice(0, nl));
+          tapText = raw.slice(nl + 1);
+        } else {
+          data = JSON.parse(raw);
+          if (typeof data?.tap === 'string') tapText = data.tap;
+        }
+      } catch { return; }
       if (data?.ack === 1) {
         disarmReady();
         return;
@@ -426,33 +485,28 @@ const XIRRel = (() => {
       if (!data?.s) return;
       const current = api.session();
       if (!current || data.s.userId !== current.userId || data.s.activation !== current.activation) return;
-      if (typeof data.op === 'string' && data.op.length < 80) {
-        ops.delete(data.op);
-        ops.add(data.op);
-        if (ops.size > 40) ops.delete(ops.values().next().value);
-      }
       if (data.pe && typeof data.pe.op === 'string') {
         api.onPostEvent?.(data.pe);
       }
-      if (typeof data.tap !== 'string') return;
-      if (data.ev && data.tap.length < 8_000_000) {
-        const item = { ...data.ev, text: data.tap };
+      if (typeof tapText !== 'string') return;
+      if (data.ev && tapText.length < 8_000_000) {
+        const item = { ...data.ev, text: tapText };
         if (api.onNotificationsTap) api.onNotificationsTap(item);
         else {
           api.notificationsTaps.push(item);
           if (api.notificationsTaps.length > 4) api.notificationsTaps.shift();
         }
       }
-      if (data.rv && data.tap.length < 8_000_000) {
-        const item = { ...data.rv, text: data.tap };
+      if (data.rv && tapText.length < 8_000_000) {
+        const item = { ...data.rv, text: tapText };
         if (api.onRepliesTap) api.onRepliesTap(item);
         else {
           api.repliesTaps.push(item);
           if (api.repliesTaps.length > 4) api.repliesTaps.shift();
         }
       }
-      if (data.pv && data.tap.length < 8_000_000) {
-        const item = { ...data.pv, text: data.tap };
+      if (data.pv && tapText.length < 8_000_000) {
+        const item = { ...data.pv, text: tapText };
         if (api.onPostsTap) api.onPostsTap(item);
         else {
           api.postsTaps.push(item);
@@ -461,20 +515,20 @@ const XIRRel = (() => {
       }
       if (data.top === 'FetchScheduledTweets') {
         try {
-          api.onScheduledTap?.(data.tap);
+          api.onScheduledTap?.(tapText);
         } catch {
           // 忽略
         }
       }
       if (data.top === 'CreateTweet' || data.top === 'CreateNoteTweet') {
         try {
-          api.onCreateTweetTap?.(data.tap);
+          api.onCreateTweetTap?.(tapText);
         } catch {
           // 忽略
         }
       }
       try {
-        take(data.tap);
+        take(tapText);
       } catch {
         // 结构对不上就当没看到
       }
@@ -484,10 +538,15 @@ const XIRRel = (() => {
 
     let registryChanged = false;
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.accounts) return;
-      registryChanged = true;
-      accounts = changes.accounts.newValue || {};
-      api.session();
+      if (area !== 'local') return;
+      if (changes.accounts) {
+        registryChanged = true;
+        accounts = changes.accounts.newValue || {};
+        api.session();
+      }
+      if (session && changes[`snap:${session.account}`]) {
+        applyShowFlags(changes[`snap:${session.account}`].newValue?.show);
+      }
     });
     chrome.storage.local.get('accounts').then((stored) => {
       if (registryChanged) return;
