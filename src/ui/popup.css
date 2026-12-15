@@ -59,9 +59,12 @@ body.is-tab {
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
 }
 header, #banners, .tabs { flex: 0 0 auto; }
+#banners { max-height: 112px; overflow-y: auto; scrollbar-width: thin; }
 #main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #view-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 #view-board > :not(#list) { flex: 0 0 auto; }
+#view-board > .tip { max-height: 140px; overflow-y: auto; scrollbar-width: thin; }
+#view-board > #list { min-height: 140px; }
 #view-settings { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; padding-right: 2px; }
 body.is-tab #main, body.is-tab #view-board, body.is-tab #view-settings { overflow: visible; }
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

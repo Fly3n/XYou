@@ -181,7 +181,7 @@ function renderBoardSummary(q, matchedCount, stats) {
     return;
   }
   const text = q
-    ? `匹配 ${matchedCount} 人 · 共 ${stats.people} 人`
+    ? `找到 ${matchedCount} 位互动成员`
     : `${stats.people} 人回复 ${stats.replies} 次 · 上榜 ${stats.ranked} 人`;
   hint.textContent = text;
   hint.title = text;
@@ -252,12 +252,21 @@ function renderList() {
           const isOpen = view.open === r.actor_id;
           const isRanked = r.rank != null;
           const rankClass = !isRanked ? 'rank unranked' : r.rank <= 3 ? `rank top${r.rank}` : 'rank';
+          const unrankedReason = isRanked
+            ? ''
+            : (excludeAi && view.aiTags?.[r.actor_id])
+              ? '已标记为 AI 账号，不计入榜单'
+              : r.count <= 0
+                ? '仅有我回复对方的记录'
+                : r.count < view.rules.minCount
+                  ? `未达到上榜最少次数（${view.rules.minCount} 次）`
+                  : `超出榜单前 ${view.rules.topN} 名`;
           const subId = displayHandle(r.actor_id, r.handle);
           const outText = view.outCountable ? String(r.replied) : '—';
           const outTipText = view.outCountable ? `${r.replied} 次` : '—';
           return [
             el('li', { className: 'person', dataset: { actor: r.actor_id } }, [
-              el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: '未进入当前榜单（回复次数不足或超出前 N 名）' }) }),
+              el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: unrankedReason }) }),
               // 只有头像是去他主页的链接，这一行其他地方点了都是展开回复列表
               el('a', {
                 className: 'avatar',
@@ -305,7 +314,7 @@ function swatches(current, onPick) {
   );
 }
 
-const saveRules = (patch) => act('setSettings', { patch });
+const saveRules = (patch, account = view.account) => act('setSettings', { patch }, account);
 
 function renderTiers(rules) {
   const key = JSON.stringify([rules.tiers, rules.baseColor, rules.minCount]);
@@ -346,21 +355,39 @@ function renderTiers(rules) {
   );
 }
 
-// ---------- 内联二次确认（彻底取代原生 confirm / alert） ----------
+// ---------- 内联二次确认（彻底取代原生 confirm / alert，强制绑定发起时的账号） ----------
 
-function bindInlineConfirm(triggerId, confirmId, cancelId, onConfirm) {
+const inlineConfirmResets = [];
+function resetAllInlineConfirms() {
+  for (const fn of inlineConfirmResets) fn();
+}
+
+function accountDisplayName() {
+  if (view.handle) return `@${view.handle}`;
+  return view.account ? String(view.account) : '当前账号';
+}
+
+function bindInlineConfirm(triggerId, confirmId, cancelId, onConfirm, { formatConfirmLabel = null } = {}) {
   const trigger = $(triggerId);
   const okBtn = $(confirmId);
   const cancelBtn = $(cancelId);
+  const defaultOkLabel = okBtn.textContent;
   let timer = null;
+  let armedAccount = null;
   const reset = () => {
     clearTimeout(timer);
     timer = null;
+    armedAccount = null;
+    okBtn.textContent = defaultOkLabel;
     trigger.hidden = false;
     okBtn.hidden = true;
     cancelBtn.hidden = true;
   };
+  inlineConfirmResets.push(reset);
   trigger.addEventListener('click', () => {
+    if (!view.account) return;
+    armedAccount = view.account;
+    if (formatConfirmLabel) okBtn.textContent = formatConfirmLabel(accountDisplayName());
     trigger.hidden = true;
     okBtn.hidden = false;
     cancelBtn.hidden = false;
@@ -369,8 +396,10 @@ function bindInlineConfirm(triggerId, confirmId, cancelId, onConfirm) {
   });
   cancelBtn.addEventListener('click', reset);
   okBtn.addEventListener('click', async () => {
+    const targetAccount = armedAccount;
     reset();
-    await onConfirm();
+    if (!targetAccount || targetAccount !== view.account) return;
+    await onConfirm(targetAccount);
   });
 }
 
@@ -416,25 +445,61 @@ async function draw() {
     return banners(items);
   }
 
-  const { handle, userId } = g.accounts[view.account];
+  const targetAccount = view.account;
+  const { handle, userId } = g.accounts[targetAccount];
+  view.handle = handle || '';
   const disableAccount = $('disableAccount');
   disableAccount.textContent = `关闭 ${handle ? `@${handle}` : `用户 ID ${userId}`} 的 XYou`;
-  disableAccount.dataset.account = view.account;
+  disableAccount.dataset.account = targetAccount;
 
-  const s = await call('getAccountState', { account: view.account }).catch((e) => ({ error: String(e?.message || e) }));
-  if (!s || s.error) return banners([{ kind: 'warn', text: s?.error || '读取账号状态失败，请稍后重试。' }]);
+  const s = await call('getAccountState', { account: targetAccount }).catch((e) => ({ error: String(e?.message || e) }));
+  if (view.account !== targetAccount) return;
+  if (!s || s.error) {
+    $('list').replaceChildren(el('li', { className: 'empty', textContent: s?.error || '读取账号状态失败，请稍后重试。' }));
+    return banners([{ kind: 'warn', text: s?.error || '读取账号状态失败，请稍后重试。' }]);
+  }
   const rules = s.settings;
   view.rules = rules;
   view.aiTags = s.aiTags || {};
-  const isSession = g.online.includes(view.account);
+  const isSession = g.online.includes(targetAccount);
   const bannerCtx = { isSession, stalePage: !!g.stalePage };
   renderBanners(s, bannerCtx);
   renderTabs(s);
 
-  const boardOk = await renderBoardPage(s, rules, { handle });
+  const boardOk = await renderBoardPage(s, rules, { handle, targetAccount });
+  if (view.account !== targetAccount) return;
   if (!boardOk) renderBanners(s, bannerCtx);
   renderDataSettings(s, rules, { handle });
   renderRuleSettings(rules);
+}
+
+function resetAccountViewState() {
+  Object.assign(view, {
+    rows: [],
+    allRows: [],
+    aiTags: {},
+    rules: null,
+    eventCount: 0,
+    people: 0,
+    replies: 0,
+    tiersKey: '',
+    open: null,
+    detail: null,
+    outCountable: false,
+    handle: '',
+    inlineError: '',
+  });
+  $('search').value = '';
+  if ($('aiListSearch')) $('aiListSearch').value = '';
+  $('list').replaceChildren();
+  $('boardHint').hidden = true;
+  $('keepWarn').hidden = true;
+  $('onboardCard').hidden = true;
+  $('clearStatus').textContent = '';
+  $('backupStatus').textContent = '';
+  $('debugLogStatus').textContent = '';
+  resetBackupConfirm();
+  resetAllInlineConfirms();
 }
 
 /** 账号下拉与「开启 X 友」引导；决定 view.account。 */
@@ -445,11 +510,7 @@ function renderAccountPicker(g) {
     view.selected = g.active?.account || (inactivePage ? null : handles[0] || null);
   }
   if (view.account !== view.selected) {
-    $('clearStatus').textContent = '';
-    $('backupStatus').textContent = '';
-    $('debugLogStatus').textContent = '';
-    resetBackupConfirm();
-    view.inlineError = '';
+    resetAccountViewState();
   }
   view.account = view.selected;
   view.activationUserId = inactivePage ? g.active.userId : null;
@@ -514,10 +575,18 @@ function renderTabs(s) {
 }
 
 /** 榜单页：引导卡、汇总条、保存期限提示与名单。 */
-async function renderBoardPage(s, rules, { handle }) {
-  const b = await call('getBoard', { account: view.account }).catch((e) => ({ error: String(e?.message || e) }));
+async function renderBoardPage(s, rules, { handle, targetAccount = view.account }) {
+  const b = await call('getBoard', { account: targetAccount }).catch((e) => ({ error: String(e?.message || e) }));
+  if (view.account !== targetAccount) return false;
   if (!b || b.error || !Array.isArray(b.rows)) {
-    view.inlineError = b?.error || '读取榜单失败，请稍后重试。';
+    const msg = b?.error || '读取榜单失败，请稍后重试。';
+    view.rows = [];
+    view.allRows = [];
+    view.open = null;
+    view.detail = null;
+    view.inlineError = msg;
+    $('boardHint').hidden = true;
+    $('list').replaceChildren(el('li', { className: 'empty', textContent: msg }));
     return false;
   }
   const { rows, allRows, people, replies } = b;
@@ -642,9 +711,10 @@ function renderFields(id, fields) {
   ]));
 }
 
-async function act(type, extra) {
-  const r = await call(type, { account: view.account, ...extra }).catch((e) => ({ error: String(e?.message || e) }));
-  view.inlineError = r?.error || '';
+async function act(type, extra, targetAccount = view.account) {
+  if (!targetAccount) return { error: '未选择有效账号。' };
+  const r = await call(type, { account: targetAccount, ...extra }).catch((e) => ({ error: String(e?.message || e) }));
+  if (view.account === targetAccount) view.inlineError = r?.error || '';
   await render();
   return r;
 }
@@ -708,25 +778,26 @@ $('addTier').addEventListener('click', () => {
   saveRules({ tiers: [{ min, color: COLORS.find((c) => !used.has(c)) || 'red' }, ...tiers] });
 });
 
-bindInlineConfirm('reset', 'resetConfirm', 'resetCancel', async () => {
+bindInlineConfirm('reset', 'resetConfirm', 'resetCancel', async (account) => {
   const { topN, minCount, tiers, baseColor } = DEFAULT_RULES;
-  await saveRules({ topN, minCount, tiers, baseColor });
+  await saveRules({ topN, minCount, tiers, baseColor }, account);
 });
 
-bindInlineConfirm('clear', 'clearConfirm', 'clearCancel', async () => {
-  const r = await act('clearData');
-  $('clearStatus').textContent = r?.error ? '' : '已清空该账号的本机数据。';
-});
+bindInlineConfirm('clear', 'clearConfirm', 'clearCancel', async (account) => {
+  const r = await act('clearData', {}, account);
+  if (view.account === account) {
+    $('clearStatus').textContent = r?.error ? '' : '已清空该账号的本机数据。';
+  }
+}, { formatConfirmLabel: (who) => `确认清空 ${who}` });
 
-bindInlineConfirm('disableAccount', 'disableConfirm', 'disableCancel', async () => {
+bindInlineConfirm('disableAccount', 'disableConfirm', 'disableCancel', async (account) => {
   const button = $('disableAccount');
-  const { account } = button.dataset;
   if (!account) return;
   button.disabled = true;
   try {
     const result = await call('setAccountEnabled', { enabled: false, account }).catch((e) => ({ error: String(e?.message || e) }));
     if (!result || result.error) {
-      view.inlineError = result?.error || '关闭账号失败，请重试。';
+      if (view.account === account) view.inlineError = result?.error || '关闭账号失败，请重试。';
       await render();
       return;
     }
@@ -735,7 +806,7 @@ bindInlineConfirm('disableAccount', 'disableConfirm', 'disableCancel', async () 
   } finally {
     button.disabled = false;
   }
-});
+}, { formatConfirmLabel: (who) => `确认关闭 ${who}` });
 
 function triggerDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
@@ -862,7 +933,7 @@ $('account').addEventListener('change', (e) => {
   view.selected = e.target.value || null;
   view.tab = null;
   view.open = null;
-  resetBackupConfirm();
+  resetAccountViewState();
   view.blueOnly = false;
   view.relMutual = false;
   view.relFan = false;
