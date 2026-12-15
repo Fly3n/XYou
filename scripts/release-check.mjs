@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runContracts } from './check-contracts.mjs';
@@ -15,7 +15,11 @@ try {
 }
 
 try {
-  execFileSync(process.execPath, ['--test', 'test/*.test.mjs'], { cwd: ROOT, stdio: 'pipe', shell: true });
+  const testFiles = readdirSync(join(ROOT, 'test'))
+    .filter((name) => name.endsWith('.test.mjs'))
+    .sort()
+    .map((name) => join('test', name));
+  execFileSync(process.execPath, ['--test', ...testFiles], { cwd: ROOT, stdio: 'pipe' });
 } catch (err) {
   failures.push(`单元测试未通过: ${err?.stdout || err?.stderr || err?.message || err}`);
 }
