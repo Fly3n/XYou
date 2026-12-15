@@ -261,9 +261,7 @@
   // 用户名旁的单字小标，两个各自独立：
   //   关系：互（互关）、粉（他关注我、我没关注他）；通知列表里回复我的那条：M（这条回复在我的帖子下）。
   const REL = { mutual: '互', fan: '粉' };
-  const REL_TIP = { mutual: '互关：你们互相关注', fan: '粉丝：他关注了你，你没有关注他' };
   const PLACE = { me: 'M' };
-  const PLACE_TIP = { me: 'M：这条回复在我的帖子下' };
   const places = new Map(); // 帖子 ID -> 'me' | 'him' | 'other' | null（问过后台、本机数据也看不出来）
   let asking = new Set();
   let askTimer = null;
@@ -311,7 +309,7 @@
   }
 
   /** 在用户名那一行放一个单字小标（cls 区分是哪种）；text 为空就去掉。before：要排在它前面的那个节点。 */
-  function chip(nameEl, cls, text, kind, title, before) {
+  function chip(nameEl, cls, text, kind, before) {
     let el = nameEl.querySelector(`.${cls}`);
     if (!text) {
       el?.remove();
@@ -325,7 +323,6 @@
     if (el.parentElement !== host || (before && el.nextElementSibling !== before)) host.insertBefore(el, before?.parentElement === host ? before : null);
     if (el.textContent !== text) el.textContent = text;
     el.dataset.xirK = kind;
-    el.title = title;
     return el;
   }
 
@@ -334,8 +331,8 @@
     const other = handle && handle !== myHandle;
     const place = other && show.place ? placeFor(nameEl) : null;
     const rel = other && show.rel ? XIRRel.rel.get(handle) : null;
-    const placeEl = chip(nameEl, 'xir-place', PLACE[place], place, PLACE_TIP[place], null);
-    chip(nameEl, 'xir-rel', REL[rel], rel, REL_TIP[rel], placeEl);
+    const placeEl = chip(nameEl, 'xir-place', PLACE[place], place, null);
+    chip(nameEl, 'xir-rel', REL[rel], rel, placeEl);
   }
 
   // 页面结构自检：仅在首次扫到帖子时一次性校验，确认正常后不再重复查 DOM（零 setInterval）

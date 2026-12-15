@@ -55,6 +55,7 @@ function createEl(tag, attrs = {}) {
         const s = part.trim();
         if (s === '.xir-views') return this.className.split(/\s+/).includes('xir-views');
         if (s === '.xir-views-num') return this.className.split(/\s+/).includes('xir-views-num');
+        if (s === '.xir-views-tip') return this.className.split(/\s+/).includes('xir-views-tip');
         if (s === 'article[data-testid="tweet"]') return this.tagName === 'ARTICLE' && this.attrs['data-testid'] === 'tweet';
         if (s === '[data-testid="User-Name"]') return this.attrs['data-testid'] === 'User-Name';
         if (s === '[data-testid="like"]') return this.attrs['data-testid'] === 'like';
@@ -234,7 +235,9 @@ test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，�
   assert.equal(t1.group.children.indexOf(viewsEl), idxLike + 1, '应紧跟点赞槽位之后');
   assert.equal(idxBm, idxLike + 2, '应在书签槽位之前');
   assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '12.3K');
-  assert.equal(viewsEl.title, '12,345 次查看');
+  assert.equal(viewsEl.querySelector('.xir-views-tip').textContent, '12,345 次查看');
+  assert.equal(viewsEl.getAttribute('aria-label'), '12,345 次查看');
+  assert.equal(viewsEl.title, '', '改用即时 CSS 浮层，不挂延迟原生 title');
   assert.equal(viewsEl.dataset.xirTheme, 'dark');
 
   // t2：原生已有 /analytics 入口，绝不重复插入

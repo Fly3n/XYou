@@ -127,7 +127,11 @@
     const numEl = document.createElement('span');
     numEl.className = 'xir-views-num';
 
-    inner.append(iconWrap, numEl);
+    const tipEl = document.createElement('span');
+    tipEl.className = 'xir-views-tip';
+    tipEl.setAttribute('role', 'tooltip');
+
+    inner.append(iconWrap, numEl, tipEl);
     wrap.appendChild(inner);
     return wrap;
   }
@@ -192,7 +196,8 @@
       }
       const numEl = node.querySelector?.('.xir-views-num') || node;
       if (numEl.textContent !== p.formatted.label) numEl.textContent = p.formatted.label;
-      if (node.title !== p.formatted.title) node.title = p.formatted.title;
+      const tipEl = node.querySelector?.('.xir-views-tip');
+      if (tipEl && tipEl.textContent !== p.formatted.title) tipEl.textContent = p.formatted.title;
       if (node.getAttribute('aria-label') !== p.formatted.title) node.setAttribute('aria-label', p.formatted.title);
       if (node.dataset.xirTheme !== p.theme) node.dataset.xirTheme = p.theme;
     }

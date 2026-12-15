@@ -487,6 +487,7 @@ article.xir-ai-hidden {
   color: rgb(113, 118, 123);
 }
 .xir-views-inner {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 20px;
@@ -497,6 +498,36 @@ article.xir-ai-hidden {
 }
 .xir-views-inner:hover {
   color: rgb(29, 155, 240);
+}
+.xir-views-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%) translateY(2px);
+  z-index: 20;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(15, 20, 25, 0.92);
+  color: #fff;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease, transform 0.1s ease;
+}
+.xir-views[data-xir-theme="dark"] .xir-views-tip {
+  background: rgba(39, 44, 48, 0.96);
+  color: #e7e9ea;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.xir-views-inner:hover .xir-views-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
 }
 .xir-views-icon {
   position: relative;

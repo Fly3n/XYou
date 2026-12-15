@@ -64,26 +64,44 @@ X 页面自身网络响应
 
 - **账号识别与会话隔离**：新账号数据键为 `uid-<用户 ID>`，升级旧账号沿用原键；启用状态独立于 `tapInEnabled` / `tapOutEnabled` 旁听开关。页面层仅旁听已启用会话，切号清空页面内存缓存；每次旁听上报均经 `senderAccount` 核验 `userId` 与 `activation`。
 - **规则校验单点化**：默认值、上下限与合法化集中在 `src/rank.js`（`DEFAULT_RULES`、`LIMITS`、`SCHEDULE_STEPS`、`cleanRules`）；读出与写入时统一走 `cleanRules`，「恢复默认」只重置 `topN`、`minCount`、`tiers`、`baseColor`。
-- **标签渲染与显示开关**：`rank.js` `COLORS` 对应 `src/content/badge.css` `[data-xir-c]`（实心底色+固定字色，不随 X 主题变；弹窗复用该 CSS）。名次标签不带自定义悬浮详情，关系/`M` 小标保留原生 `title`。`show`（`rank` / `out` / `rel` / `place` / `shareCopy` / `schedule`）与 `scheduleConfig` 随快照下发。
+- **标签渲染与显示开关**：`rank.js` `COLORS` 对应 `src/content/badge.css` `[data-xir-c]`（实心底色+固定字色，不随 X 主题变；弹窗复用该 CSS）。名次小药丸、关系小标（`互`/`粉`）与归属标（`M`）均不显示悬浮提示（规则说明集中在弹窗设置页 `?`）；推文浏览量使用纯 CSS 即时浮层显示精确查看数。`show`（`rank` / `out` / `rel` / `place` / `shareCopy` / `aiTag` / `views` / `velocity` / `schedule`）与 `scheduleConfig` 随快照下发。
 - **弹窗交互约定**：小问号使用 `<button class="q" data-tip="id">` + `<div class="tip" id="id" hidden>`，由 `popup.js` 单一事件委托处理；列表行仅头像是外链，点击行其余区域展开双方最近 50 条互动明细；搜索基于当前周期全库（`allRows`），未上榜项标注「未上榜」；全部危险操作改用内联二次确认，零原生 `alert`/`confirm`。
 - **扩展更新后的三处刷新提示**：不再静默调用 `chrome.tabs.reload()` 刷新用户页面，改由旧 X 页面右下角可关闭轻提示、弹窗顶部「立即刷新」按钮与扩展工具栏 `↻` 角标三处联动，仅在用户主动点击时刷新。
 - **发帖排期辅助（纯旁听、零主动请求）**：由 `showSchedule` 总开关控制（新账号默认关闭），旁听 `FetchScheduledTweets` / `CreateScheduledTweet` / `DeleteScheduledTweet` 维护本地排期缓存与 24 小时已发留存；短帖 `CreateTweet`、长文 `CreateNoteTweet` 与本人主页 `UserTweets` 共同以「只进不退」方式校准 `lastPostAt`。纯档位计算在 `schedule.js`，原生表单填入在 `schedule-ui.js`。
 
-## X.com 页面 DOM 实测记录（2026-12-15）
+## X.com 多页面展示矩阵与 DOM 实测基线（2026-12-15）
 
-供内容脚本（`content.js` / `velocity.js` / `views.js` / `ai-tag.js` / `share-copy.js`）做最小侵入式挂载与排障核对，X 改版后优先更新此处再动代码：
+所有页面增强均基于真实浏览器的官方 DOM 实测，坚持**顺应官方布局做最小侵入式挂载**。X 改版时优先核对本节再修改对应内容脚本：
+
+### 1. 各页面展示矩阵（显示什么 / 不显示什么 / 对应脚本）
+
+| 页面场景 | 名次小药丸 (`content.js`) | 关系 `互`/`粉` (`content.js`) | 归属 `M` (`content.js`) | AI `🤖` / 隐藏 (`ai-tag.js`) | 流速胶囊 (`velocity.js`) | 浏览量 (`views.js`) |
+|---|---|---|---|---|---|---|
+| **首页时间线 / 搜索 / 个人主页推文流** | ✅ 用户名行末尾（无悬浮） | ✅ 用户名行末尾（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`；`/home` 可选 CSS 隐藏 | ✅ 右上角 `···` 左侧（72h 内、≥100、非回复） | ✅ 底部操作栏点赞右侧（即时浮层看精确数） |
+| **帖子详情页焦点主帖** (`/status/<id>`) | ✅ `@handle` 旁（官方分行布局） | ✅ `@handle` 旁（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`（**永不隐藏主帖**） | ✅ 右上角 Grok/`···` 左侧 | ❌ **跳过**（官方时间行自带「XXX 查看」） |
+| **帖子详情页评论区** (`/status/<id>`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`；可选 CSS 隐藏回复 | ❌ 不显示（仅非回复主帖） | ✅ 底部操作栏点赞右侧（原生无浏览量时补显） |
+| **通知页** (`/notifications`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ✅ 我帖子下全层级回复（无悬浮） | ✅ 显示 `🤖`；可选 CSS 隐藏条目 | ❌ 通知页多为回复 | ✅ 含操作栏的推文且原生无浏览量时补显 |
+| **个人主页资料卡** (`/<handle>`) | ❌ | ❌ | ❌ | ✅ 顶部资料卡用户名旁显示 `🤖`（不隐藏主页） | ❌ | ❌ |
+| **原生菜单与弹窗** | — | — | — | `···` 菜单插入「标记/取消 AI」 | — | 分享菜单顶部插入「复制原文」(`share-copy.js`)；排期弹窗插入快捷档期(`schedule-ui.js`) |
+
+### 2. 官方 DOM 实测结构与页面差异
 
 - **推文头部行（`article[data-testid="tweet"]` 内）**：
-  - 整行容器为横向 `div`（`display: flex; flex-direction: row; justify-content: space-between`），下含 **2 个直接子块**：
-    1. 左侧：`User-Name` 容器（`display: flex; flex-direction: row`），内含昵称、`@handle`、时间链接及我们的名次小药丸 / 关系小标 / AI 标；
-    2. 右侧：操作按钮容器（`display: flex; flex-direction: column; flex-shrink: 0; margin-left: 8px`）。**Grok 按钮已从右上角迁至底部操作栏**，当前右上角通常仅剩 `button[data-testid="caret"]`（`···`）单个按钮，其外层逐级包裹多层单子节点 `row` / `column` `flex-shrink: 0` 容器。
-  - **流速角标挂载约定**：直接挂载在 `caret` 向上最近的不含 `User-Name` 且非纵向 flex 的横向容器内（插在 `caret` 分支之前），绝不依赖 `children.length >= 2`；确保无论右上角是否只有 `···` 一个按钮，流速角标都稳定贴在右上角 `···` 左侧，不漂移到 `User-Name` 末尾。
+  - **时间线 / 推文流**：整行容器为横向 `div`（`display: flex; flex-direction: row; justify-content: space-between`），左侧为 `User-Name` 单行容器（昵称 + `@handle` + 时间），右侧为 `···` 单按钮容器（`display: flex; flex-direction: column; flex-shrink: 0; margin-left: 8px`，**Grok 已迁至底部操作栏**，右上角仅剩 `button[data-testid="caret"]` 及其外层多层单子节点 `row`/`column` 容器）。
+  - **帖子详情页焦点主帖**：官方将头像右侧的昵称与 `@handle` 分成两行，且**详情页主帖右上角仍保留 Grok + `···` 双按钮组**。因此名次/关系标签挂在 `User-Name` 末尾（`@handle` 旁），流速胶囊挂在右上角 Grok/`···` 左侧，属顺应官方差异的正常表现。
+  - **流速挂载规则**：`velocity.js` 从 `caret` 向上查找不含 `User-Name` 且非纵向 flex 的横向容器（有多个按钮时插在首按钮前，仅有 `···` 时插在 `caret` 分支前），绝不依赖 `children.length >= 2`，也不再回退塞进 `User-Name` 末尾。
 - **推文底部操作栏（`[role="group"]`）**：
-  - 容器为横向 `div[role="group"]`（`display: flex; flex-direction: row; justify-content: space-between`），原生依次包含 **6 个直接子槽位**：
+  - 容器为横向 `div[role="group"]`（`display: flex; flex-direction: row; justify-content: space-between`），时间线原生依次包含 **6 个直接子槽位**：
     1. `reply`（`flex-grow: 1`）
     2. `retweet`（`flex-grow: 1`）
     3. `like` / `unlike`（`flex-grow: 1`）
     4. **Grok 操作**（`flex-shrink: 0; margin-right: 8px`，从原右上角迁入）
     5. `bookmark` / `removeBookmark`（`flex-shrink: 0; margin-right: 8px`）
     6. 分享帖子（`flex-shrink: 0`）
-  - **浏览量挂载约定**：在 `like` 槽位之后、Grok/书签槽位之前插入 `div.xir-views`（`display: flex; flex: 1 1 0%`），与 `reply`/`retweet`/`like` 四槽精确等宽；帖子详情页（`/status/<id>`）焦点主帖已在官方时间行自带「XXX 查看」，直接跳过不注入。
+  - **浏览量挂载规则**：`views.js` 在 `like` 槽位之后、Grok/书签槽位之前插入 `div.xir-views`（`display: flex; flex: 1 1 0%`），与 `reply`/`retweet`/`like` 四槽精确等宽；`< 10,000` 显示千分位整数、过万显示 `K`、百万起显示 `M`，悬停通过纯 CSS `.xir-views-tip` 即时展示精确数。
+
+### 3. 官方 UI 变动时的最小排查与应对规范
+
+1. **先用浏览器核对真实 DOM 再改代码**：每次发现挂载偏移或重复渲染，先采集 `article[data-testid="tweet"]` 的 `headerChain` 与 `[role="group"]` 槽位快照并更新本节，绝不凭旧记忆猜测。
+2. **严禁 `.remove()` 删除 React 管理的原生节点**：隐藏类能力一律走 CSS 类（如 `article.xir-ai-hidden`），注入节点一律带 `.xir-*` 前缀并登记进 `page-core.js` 的 `OURS` 列表（防 `MutationObserver` 死循环）。
+3. **防插件冲突与 SPA 切页残留**：用户名行标签始终挂在 `User-Name` 最后一个子节点内部；每次 `scanPage` 均按当前 `location.pathname` 与当前 `article` 实时校验（不跨帧缓存 DOM 归属），SPA 从时间线切入详情页时自动移除不再适用的节点（如焦点主帖的 `.xir-views`）。
