@@ -329,6 +329,21 @@ test('解析排期增删旁听：提取 ID/执行时间/正文，并输出不含
   assert.equal(createErr.item, null);
   assert.equal(createErr.reason, 'api_error');
 
+  // X GraphQL 失败时常返回 { data: { create_scheduled_tweet: null }, errors: [...] }，绝不能从 req 误判成功
+  const createNullDataErr = parseScheduledCreate(
+    JSON.stringify({ variables: { execute_at: sec, post_tweet_request: { status: '失败的排期' } } }),
+    JSON.stringify({ data: { create_scheduled_tweet: null }, errors: [{ message: 'invalid time' }] }),
+  );
+  assert.equal(createNullDataErr.item, null);
+  assert.equal(createNullDataErr.reason, 'api_error');
+
+  const delNullDataErr = parseScheduledDelete(
+    JSON.stringify({ variables: { scheduled_tweet_id: 's-99' } }),
+    JSON.stringify({ data: { scheduledtweet_delete: null }, errors: [{ message: 'not found' }] }),
+  );
+  assert.equal(delNullDataErr.id, null);
+  assert.equal(delNullDataErr.reason, 'api_error');
+
   const deleted = parseScheduledDelete(
     JSON.stringify({ variables: { scheduled_tweet_id: 's-99' } }),
     JSON.stringify({ data: { scheduledtweet_delete: 'Done' } }),

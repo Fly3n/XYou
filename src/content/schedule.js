@@ -207,8 +207,11 @@ const XIRSchedule = (() => {
    */
   function buildSchedulePlan({ nowTs = Date.now(), days = 7, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
     const groups = [];
+    const seenTs = new Set();
     for (let i = 0; i < days; i++) {
       const g = buildDaySlots({ nowTs, dayOffset: i, scheduled, recentSent, lastPostAt, config });
+      // 全天 00:00–24:00 时，今天的 24:00 与明天的 00:00 是同一时间戳，跨天去重防止「下一空档」卡死在午夜
+      g.slots = g.slots.filter((s) => !seenTs.has(s.ts) && seenTs.add(s.ts));
       if (g.slots.length) groups.push(g);
     }
     const primary = groups[0] || buildDaySlots({ nowTs, dayOffset: 1, scheduled, recentSent, lastPostAt, config });
@@ -298,8 +301,7 @@ const XIRSchedule = (() => {
     const nonZero = safeAll.filter((c) => c.d !== 0);
     if (nonZero.length) return pickRandom(nonZero).ts;
     if (safeAll.length) return pickRandom(safeAll).ts;
-    const fallback = Math.ceil(minTs / MIN_MS) * MIN_MS;
-    return Math.max(slotTs, fallback);
+    return null;
   }
 
   /** 格式化时间差（精确到分钟），供选定档期后展示与前后排期间隔。 */

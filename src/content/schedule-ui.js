@@ -160,11 +160,12 @@
     await stepWait();
     if (stale()) return null;
     let okH = false;
+    let okAmPm = true;
     f = current();
     if (f.ampm) {
       const isPm = h24 >= 12;
       const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-      setSelectValue(f.ampm, isPm ? ['pm', 'PM', '下午'] : ['am', 'AM', '上午']);
+      okAmPm = setSelectValue(f.ampm, isPm ? ['pm', 'PM', '下午'] : ['am', 'AM', '上午']);
       await nextFrame();
       await stepWait();
       if (stale()) return null;
@@ -179,7 +180,7 @@
     f = current();
     const okMin = await setSelectWhenReady(f.minute, [min, String(min).padStart(2, '0')]);
     if (stale()) return null;
-    return okY && okM && okD && okH && okMin;
+    return okY && okM && okD && okAmPm && okH && okMin;
   }
 
   // ---------- 渲染与交互 ----------
@@ -204,6 +205,12 @@
     const filledTs = XIRSchedule.pickJitteredTime(slot.ts, {
       nowTs: Date.now(), scheduled: state.items, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode, config: scheduleConfig,
     });
+    if (!Number.isFinite(filledTs)) {
+      lastPicked = null;
+      XIRPage.showToast('该档位已过或与相邻排期不足安全间距，请重选', true);
+      renderPanel((activeDialog && findScheduleForm(activeDialog)) || form);
+      return;
+    }
     const ok = await fillNativeForm(form, filledTs);
     if (ok === null || XIRRel.session()?.account !== account || !enabled) return;
     lastPicked = { slotTs: slot.ts, filledTs, label: slot.label, ok };

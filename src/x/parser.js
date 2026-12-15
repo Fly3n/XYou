@@ -619,12 +619,18 @@ const normalizeExecTs = (v) => {
   return n < 1e12 ? n * 1000 : n;
 };
 
+/** 判断 GraphQL data 是否包含有效非空结果（排除 { create_scheduled_tweet: null } 等失败骨架）。 */
+function hasValidDataPayload(data) {
+  if (!data || typeof data !== 'object') return false;
+  return Object.values(data).some((v) => v !== null && v !== undefined && v !== false);
+}
+
 /** 解析 CreateScheduledTweet 旁听请求体与响应体，返回新增排期条目与脱敏结构诊断。 */
 export function parseScheduledCreate(reqRaw, resRaw) {
   const req = safeJson(reqRaw);
   const res = safeJson(resRaw);
   const diag = { reqKeys: shapeKeys(req), resKeys: shapeKeys(res) };
-  if (Array.isArray(res?.errors) && res.errors.length && !res?.data) {
+  if (Array.isArray(res?.errors) && res.errors.length && !hasValidDataPayload(res?.data)) {
     return { item: null, reason: 'api_error', diag };
   }
   let executeAt = normalizeExecTs(req?.variables?.execute_at ?? req?.execute_at);
@@ -652,7 +658,7 @@ export function parseScheduledDelete(reqRaw, resRaw) {
   const req = safeJson(reqRaw);
   const res = safeJson(resRaw);
   const diag = { reqKeys: shapeKeys(req), resKeys: shapeKeys(res) };
-  if (Array.isArray(res?.errors) && res.errors.length && !res?.data) {
+  if (Array.isArray(res?.errors) && res.errors.length && !hasValidDataPayload(res?.data)) {
     return { id: null, reason: 'api_error', diag };
   }
   let id = req?.variables?.scheduled_tweet_id ?? req?.variables?.id ?? req?.variables?.rest_id ?? null;

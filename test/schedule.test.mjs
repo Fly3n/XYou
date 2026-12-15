@@ -128,6 +128,23 @@ test('排期冲突与安全间距：硬性 25 分钟防撞、优先贴合 30–4
   assert.equal(free[0].label, '20:30');
   assert.ok(!free.some((s) => s.ts === at(21, 0) || s.ts === at(21, 30)));
 
+  // 窗口停留超时导致无安全分钟时：pickJitteredTime 必须返回 null，绝不绕过 25 分钟防撞
+  const latePick = pickJitteredTime(at(9, 30), {
+    nowTs: at(9, 29),
+    scheduled: [{ id: 'next', executeAt: at(9, 55), text: '下一条' }],
+    mode: 'slot',
+  });
+  assert.equal(latePick, null, '找不到安全分钟时应返回 null 拒绝越界填写');
+
+  // 全天 00:00–24:00 跨天去重：今天 24:00 与明天 00:00 不得产生重复时间戳
+  const fullDayPlan = buildSchedulePlan({
+    nowTs: at(23, 0),
+    days: 2,
+    config: { startHour: 0, endHour: 24, stepMin: 30 },
+  });
+  const allTs = fullDayPlan.groups.flatMap((g) => g.slots.map((s) => s.ts));
+  assert.equal(allTs.length, new Set(allTs).size, '全天排期不得出现重复午夜时间戳');
+
   // 无紧邻排期时：点具体档位做 ±1–3 分钟小幅浮动；点「下一空档」做 ±5–12 分钟自然浮动
   for (const r of [0, 0.25, 0.5, 0.75, 0.99]) {
     const pickedSlot = pickJitteredTime(at(15, 0), { nowTs: at(14, 0), scheduled: [], random: () => r, mode: 'slot' });
