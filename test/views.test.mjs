@@ -126,7 +126,7 @@ function createViewsSandbox(opts = {}) {
     addEventListener: () => {},
   };
   const sandbox = {
-    location: { pathname: '/home' },
+    location: { pathname: opts.pathname || '/home' },
     document: doc,
     getComputedStyle: () => ({ backgroundColor: opts.dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)' }),
     requestAnimationFrame: (fn) => fn(),
@@ -186,14 +186,14 @@ function makeTweetArticle(tid, { withNativeAnalytics = false } = {}) {
   return { article, group, likeSlot, bmSlot };
 }
 
-test('formatViews：中文与英文按 X 原生习惯格式化并带精确查看数提示', () => {
+test('formatViews：统一按 K/M 紧凑格式化（不用汉字万）并带精确查看数提示', () => {
   const { api } = createViewsSandbox();
   assert.deepEqual({ ...api.formatViews(0, 'zh-CN') }, { label: '0', title: '0 次查看' });
   assert.deepEqual({ ...api.formatViews(426, 'zh-CN') }, { label: '426', title: '426 次查看' });
-  assert.deepEqual({ ...api.formatViews(1280, 'zh-CN') }, { label: '1,280', title: '1,280 次查看' });
-  assert.deepEqual({ ...api.formatViews(12500, 'zh-CN') }, { label: '1.3万', title: '12,500 次查看' });
-  assert.deepEqual({ ...api.formatViews(10000, 'zh-CN') }, { label: '1万', title: '10,000 次查看' });
-  assert.deepEqual({ ...api.formatViews(12500, 'en') }, { label: '12K', title: '12,500 views' });
+  assert.deepEqual({ ...api.formatViews(1280, 'zh-CN') }, { label: '1.3K', title: '1,280 次查看' });
+  assert.deepEqual({ ...api.formatViews(10000, 'zh-CN') }, { label: '10K', title: '10,000 次查看' });
+  assert.deepEqual({ ...api.formatViews(12500, 'zh-CN') }, { label: '12.5K', title: '12,500 次查看' });
+  assert.deepEqual({ ...api.formatViews(125000, 'zh-CN') }, { label: '125K', title: '125,000 次查看' });
   assert.deepEqual({ ...api.formatViews(1500, 'en') }, { label: '1.5K', title: '1,500 views' });
   assert.deepEqual({ ...api.formatViews(2400000, 'en') }, { label: '2.4M', title: '2,400,000 views' });
   assert.equal(api.formatViews(null, 'zh-CN'), null);
@@ -232,7 +232,7 @@ test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，�
   assert.ok(viewsEl, '正常推文应插入 .xir-views');
   assert.equal(t1.group.children.indexOf(viewsEl), idxLike + 1, '应紧跟点赞槽位之后');
   assert.equal(idxBm, idxLike + 2, '应在书签槽位之前');
-  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '1.2万');
+  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '12.3K');
   assert.equal(viewsEl.title, '12,345 次查看');
   assert.equal(viewsEl.dataset.xirTheme, 'dark');
 
@@ -244,4 +244,35 @@ test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，�
   triggerSnap({ show: { views: false } });
   assert.ok(getCounts().disconnectCount > beforeDis, '关闭开关应断开观察器');
   assert.equal(t1.group.querySelector('.xir-views'), null, '关闭开关应清理已注入节点');
+});
+
+test('views.js 帖子详情页焦点主帖跳过：官方时间行自带查看数，不在主帖底部重复添加，但评论区回复仍正常显示', async () => {
+  const metrics = {
+    '2001': { id: '2001', views: 10500 },
+    '2002': { id: '2002', views: 320 },
+  };
+  const body = createEl('body');
+  const focal = makeTweetArticle('2001'); // 详情页焦点主帖（不含 group 内 analytics）
+  const reply = makeTweetArticle('2002'); // 评论区回复
+  body.append(focal.article, reply.article);
+
+  const stableSession = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const { api } = createViewsSandbox({
+    body,
+    pathname: '/alice/status/2001',
+    session: stableSession,
+    XIRRel: {
+      session: () => stableSession,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: (id) => metrics[id] || null,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  api.scanPage();
+
+  assert.equal(focal.group.querySelector('.xir-views'), null, '帖子详情页焦点主帖不应重复插入浏览量');
+  const replyViews = reply.group.querySelector('.xir-views');
+  assert.ok(replyViews, '详情页下方评论仍应正常显示浏览量');
+  assert.equal(replyViews.querySelector('.xir-views-num').textContent, '320');
 });

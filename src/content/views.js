@@ -35,7 +35,7 @@
   }
 
   /**
-   * 按 X 原生习惯格式化浏览量：中文页 <1万 显示千分位整数、>=1万 显示「万/亿」；英文页 <1K 显示原数、>=1K 显示「K/M」。
+   * 统一按 K / M 紧凑格式化浏览量（不显示汉字「万」），悬浮 title 显示精确千分位数字。
    * @param {number|null|undefined} rawViews
    * @param {string} [lang]
    * @returns {{ label: string, title: string } | null}
@@ -48,14 +48,10 @@
     const exact = n.toLocaleString('en-US');
     const zh = isZhLang(lang);
     let label;
-    if (zh) {
-      if (n >= 100_000_000) label = `${n >= 1_000_000_000 ? Math.floor(n / 100_000_000) : trimFixed1(n / 100_000_000)}亿`;
-      else if (n >= 10_000) label = `${n >= 1_000_000 ? Math.floor(n / 10_000) : trimFixed1(n / 10_000)}万`;
-      else label = exact;
-    } else if (n >= 1_000_000) {
+    if (n >= 1_000_000) {
       label = `${n >= 10_000_000 ? Math.floor(n / 1_000_000) : trimFixed1(n / 1_000_000)}M`;
     } else if (n >= 1_000) {
-      label = `${n >= 10_000 ? Math.floor(n / 1_000) : trimFixed1(n / 1_000)}K`;
+      label = `${n >= 100_000 ? Math.floor(n / 1_000) : trimFixed1(n / 1_000)}K`;
     } else {
       label = String(n);
     }
@@ -75,14 +71,17 @@
     return cur && cur.parentElement === parent ? cur : null;
   }
 
-  function hasNativeViews(group) {
-    if (!group?.querySelectorAll) return false;
-    for (const a of group.querySelectorAll(SEL.nativeAnalytics)) {
-      if (!a.closest?.('.xir-views')) return true;
+  function hasNativeViews(article, group, nameEl) {
+    if (article?.querySelectorAll) {
+      for (const a of article.querySelectorAll(SEL.nativeAnalytics)) {
+        if (!a.closest?.('.xir-views') && !isInsideQuote(a, article, nameEl)) return true;
+      }
     }
-    for (const path of group.querySelectorAll('svg path')) {
-      if (path.closest?.('.xir-views')) continue;
-      if (path.getAttribute?.('d')?.startsWith('M8.75 21V3h2v18h-2z')) return true;
+    if (group?.querySelectorAll) {
+      for (const path of group.querySelectorAll('svg path')) {
+        if (path.closest?.('.xir-views')) continue;
+        if (path.getAttribute?.('d')?.startsWith('M8.75 21V3h2v18h-2z')) return true;
+      }
     }
     return false;
   }
@@ -92,7 +91,7 @@
     const groups = article.querySelectorAll ? [...article.querySelectorAll(SEL.group)] : [];
     const group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (g.querySelector?.(SEL.like) || g.querySelector?.(SEL.reply)));
     if (!group) return null;
-    if (hasNativeViews(group)) return { skip: true, group };
+    if (hasNativeViews(article, group, nameEl)) return { skip: true, group };
     const likeEl = group.querySelector?.(SEL.like);
     const likeSlot = likeEl ? directChildOf(likeEl, group) : null;
     if (likeSlot) return { group, before: likeSlot.nextElementSibling || null };
@@ -141,6 +140,7 @@
     }
     const theme = isDarkPage() ? 'dark' : 'light';
     const lang = document.documentElement?.lang || 'zh-CN';
+    const focalId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1] || null;
     const plans = [];
     for (const article of document.querySelectorAll(SEL.tweet)) {
       const nameEl = article.querySelector(SEL.userName);
@@ -149,6 +149,11 @@
         ? [...article.querySelectorAll('.xir-views')].find((el) => !isInsideQuote(el, article, nameEl))
         : null;
       const tid = tweetIdOf(article, nameEl);
+      // 帖子详情页的焦点主帖已在官方时间行自带「XXX 查看」，绝不在底部操作栏重复添加
+      if (focalId && tid === focalId) {
+        if (existing) plans.push({ remove: existing });
+        continue;
+      }
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
       const formatted = metric && metric.views != null ? formatViews(metric.views, lang) : null;
       if (!formatted) {
@@ -156,7 +161,7 @@
         continue;
       }
       if (existing?.parentElement) {
-        if (hasNativeViews(existing.parentElement)) {
+        if (hasNativeViews(article, existing.parentElement, nameEl)) {
           plans.push({ remove: existing });
         } else {
           plans.push({ node: existing, formatted, mount: null, theme });
