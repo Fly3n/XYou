@@ -458,7 +458,7 @@ async function draw() {
   disableAccount.dataset.account = targetAccount;
 
   const s = await call('getAccountState', { account: targetAccount }).catch((e) => ({ error: String(e?.message || e) }));
-  if (view.account !== targetAccount) return;
+  if (view.account !== targetAccount || view.selected !== targetAccount) return;
   if (!s || s.error) {
     $('list').replaceChildren(el('li', { className: 'empty', textContent: s?.error || '读取账号状态失败，请稍后重试。' }));
     return banners([{ kind: 'warn', text: s?.error || '读取账号状态失败，请稍后重试。' }]);
@@ -472,9 +472,9 @@ async function draw() {
   renderTabs(s);
 
   const boardOk = await renderBoardPage(s, rules, { handle, targetAccount });
-  if (view.account !== targetAccount) return;
+  if (view.account !== targetAccount || view.selected !== targetAccount) return;
   if (!boardOk) renderBanners(s, bannerCtx);
-  renderDataSettings(s, rules, { handle });
+  renderDataSettings(s, rules, { handle, targetAccount });
   renderRuleSettings(rules);
 }
 
@@ -587,7 +587,7 @@ function renderTabs(s) {
 /** 榜单页：引导卡、汇总条、保存期限提示与名单。 */
 async function renderBoardPage(s, rules, { handle, targetAccount = view.account }) {
   const b = await call('getBoard', { account: targetAccount }).catch((e) => ({ error: String(e?.message || e) }));
-  if (view.account !== targetAccount) return false;
+  if (view.account !== targetAccount || view.selected !== targetAccount) return false;
   if (!b || b.error || !Array.isArray(b.rows)) {
     const msg = b?.error || '读取榜单失败，请稍后重试。';
     view.rows = [];
@@ -627,7 +627,7 @@ async function renderBoardPage(s, rules, { handle, targetAccount = view.account 
 }
 
 /** 设置页「旁听收集」与「页面显示」区。 */
-function renderDataSettings(s, rules, { handle }) {
+function renderDataSettings(s, rules, { handle, targetAccount = view.account }) {
   const inboundTapAt = s.cursor.inLastTapAt || null;
   const outboundTapAt = s.cursor.outLastTapAt || null;
   $('inLastAt').textContent = fmtTapInline(inboundTapAt, s.cursor.inLastTapCounts);
@@ -640,7 +640,10 @@ function renderDataSettings(s, rules, { handle }) {
   renderDataStatus('outStatus', s.db.out, outboundTapAt, s.cursor.outLastTapCounts);
 
   navigator.storage?.estimate?.().then(
-    (e) => ($('storage').textContent = `本机共存 ${s.db.in.count + s.db.out.count} 条回复，插件数据约占 ${((e?.usage || 0) / 1048576).toFixed(1)} MB。只保留最近 3 个月。`),
+    (e) => {
+      if (view.account !== targetAccount || view.selected !== targetAccount) return;
+      $('storage').textContent = `本机共存 ${s.db.in.count + s.db.out.count} 条回复，插件数据约占 ${((e?.usage || 0) / 1048576).toFixed(1)} MB。只保留最近 3 个月。`;
+    },
     () => {},
   );
 
