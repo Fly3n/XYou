@@ -450,7 +450,7 @@
   }
 
   function syncObserver() {
-    if (enabled && account && document.body && document.visibilityState !== 'hidden') {
+    if (enabled && account && document.body) {
       XIRPage.watchDom('schedule', scanDialogs);
     } else {
       XIRPage.unwatchDom('schedule');

@@ -235,7 +235,7 @@
   }
 
   function syncObserver() {
-    if (isActive() && document.body && document.visibilityState !== 'hidden') {
+    if (isActive() && document.body) {
       XIRPage.watchDom('views', scanPage);
     } else {
       XIRPage.unwatchDom('views');

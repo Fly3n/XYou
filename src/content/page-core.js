@@ -17,9 +17,11 @@ const XIRPage = (() => {
   const alive = () => !!globalThis.chrome?.runtime?.id;
 
   const isOurs = (n) => n?.nodeType === 1 && Boolean(n.matches?.(OURS));
-  const onlyOurs = (r) => Boolean(r?.target?.closest?.(OURS)) || (
-    [...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs)
-  );
+  const onlyOurs = (r) => {
+    if (r?.target?.closest?.(OURS)) return true;
+    if (r?.type === 'attributes') return false;
+    return [...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs);
+  };
 
   /** 判断 el 是否位于引用帖内部：向上回溯一旦包含主作者节点立即早停，避免每层重复 querySelectorAll。 */
   function isInsideQuote(el, article, mainAuthor = null) {
@@ -100,7 +102,7 @@ const XIRPage = (() => {
         const backdrop = siblings.find((c) => {
           const r = c.getBoundingClientRect?.();
           return r && r.width >= window.innerWidth * 0.5 && r.height >= window.innerHeight * 0.5;
-        }) || siblings[0];
+        });
         if (backdrop) {
           for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click']) {
             const Ctor = type === 'pointerdown' && typeof PointerEvent === 'function' ? PointerEvent : MouseEvent;

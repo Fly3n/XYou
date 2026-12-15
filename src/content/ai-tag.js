@@ -292,7 +292,7 @@
   // ---------- 快照与会话生命周期 ----------
 
   function syncDomObserver() {
-    if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0) && document.visibilityState !== 'hidden') {
+    if (isActive() && document.body && (aiIds.size > 0 || aiHandles.size > 0)) {
       XIRPage.watchDom('ai-tag', scanPage);
     } else {
       XIRPage.unwatchDom('ai-tag');

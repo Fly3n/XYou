@@ -240,7 +240,7 @@
   }
 
   function syncObserver() {
-    if (isActive() && document.body && document.visibilityState !== 'hidden') {
+    if (isActive() && document.body) {
       XIRPage.watchDom('velocity', scanPage);
     } else {
       XIRPage.unwatchDom('velocity');

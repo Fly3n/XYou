@@ -295,3 +295,96 @@ test('views.js 帖子详情页焦点主帖跳过：官方时间行自带查看�
   assert.ok(replyViews, '详情页下方评论仍应正常显示浏览量');
   assert.equal(replyViews.querySelector('.xir-views-num').textContent, '320');
 });
+
+test('page-core.js：后台页收到快照切回前台自动恢复观察器、onlyOurs 不吞 href 变化、closeMenu 不误点无关兄弟节点', async () => {
+  const listeners = new Map();
+  let observeCount = 0;
+  let disconnectCount = 0;
+  let visibilityState = 'hidden';
+  let siblingClicked = 0;
+  let escDispatched = 0;
+
+  const layers = {
+    children: [],
+    contains(n) { return n === menu || n === wrapper; },
+  };
+  const unrelatedBtn = {
+    contains: () => false,
+    getBoundingClientRect: () => ({ width: 80, height: 32 }),
+    dispatchEvent: () => { siblingClicked++; return true; },
+  };
+  const menu = {
+    closest: () => menu,
+    contains: (n) => n === menu,
+    parentElement: null,
+  };
+  const wrapper = {
+    children: [unrelatedBtn, menu],
+    parentElement: layers,
+  };
+  menu.parentElement = wrapper;
+  layers.children = [wrapper];
+
+  const doc = {
+    body: createEl('body'),
+    get visibilityState() { return visibilityState; },
+    getElementById: (id) => (id === 'layers' ? layers : null),
+    activeElement: { dispatchEvent: (e) => { if (e.key === 'Escape') escDispatched++; return true; } },
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    querySelectorAll: () => [],
+    querySelector: () => null,
+  };
+
+  let snapCb = null;
+  const stableSession = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const ctx = {
+    console,
+    document: doc,
+    window: { innerWidth: 1280, innerHeight: 800, getComputedStyle: () => ({ backgroundColor: 'rgb(255, 255, 255)' }) },
+    location: { pathname: '/home' },
+    KeyboardEvent: class KeyboardEvent { constructor(t, opts = {}) { this.type = t; Object.assign(this, opts); } },
+    MouseEvent: class MouseEvent { constructor(t, opts = {}) { this.type = t; Object.assign(this, opts); } },
+    PointerEvent: class PointerEvent { constructor(t, opts = {}) { this.type = t; Object.assign(this, opts); } },
+    requestAnimationFrame: (fn) => fn(),
+    MutationObserver: class MutationObserver {
+      observe() { observeCount++; }
+      disconnect() { disconnectCount++; }
+    },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: { get: async () => ({ 'snap:uid-1': { show: { views: true } } }) },
+        onChanged: { addListener: (fn) => { snapCb = fn; } },
+      },
+    },
+    XIRRel: {
+      session: () => stableSession,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: () => null,
+    },
+  };
+  ctx.globalThis = ctx;
+  runInNewContext(pageCoreCode, ctx);
+  runInNewContext(viewsCode, ctx);
+  await new Promise((r) => setTimeout(r, 10));
+
+  // 1) 后台态收到新快照：当前不应启动观察器，但 views watcher 保持登记；切回前台后必须自动恢复 observe
+  snapCb({ 'snap:uid-1': { newValue: { show: { views: true, viewsFormat: 'en' } } } }, 'local');
+  assert.equal(observeCount, 0, '后台标签页不应启动观察器');
+  visibilityState = 'visible';
+  for (const fn of listeners.get('visibilitychange') || []) fn();
+  assert.equal(observeCount, 1, '切回前台后应自动恢复观察器');
+
+  // 2) onlyOurs 不得把非插件节点的 href 属性变更误判为插件自身变更
+  const externalLink = { closest: () => null };
+  assert.equal(ctx.XIRPage.onlyOurs({ type: 'attributes', target: externalLink, addedNodes: [], removedNodes: [] }), false);
+
+  // 3) closeMenu 找不到全屏遮罩时绝不能点击无关兄弟按钮，应安全走 Escape
+  ctx.XIRPage.closeMenu(menu);
+  assert.equal(siblingClicked, 0, '无遮罩时不得误触无关兄弟按钮');
+  assert.equal(escDispatched, 1, '无遮罩时应回退发送 Escape');
+});

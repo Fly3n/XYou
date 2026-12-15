@@ -85,7 +85,7 @@
   const wantsDomBadges = () => Boolean(show.rank || show.rel || show.place);
 
   function syncDomObserver() {
-    if (alive && currentSession && document.body && wantsDomBadges() && document.visibilityState !== 'hidden') {
+    if (alive && currentSession && document.body && wantsDomBadges()) {
       XIRPage.watchDom('badges', rescan);
     } else {
       XIRPage.unwatchDom('badges');
@@ -163,9 +163,10 @@
       pendingMeta.clear();
       return;
     }
-    const items = [...pendingMeta.values()].slice(0, 200);
-    pendingMeta.clear();
-    sendForSession({ type: 'xir:userMeta', items });
+    const batch = [...pendingMeta.entries()].slice(0, 200);
+    for (const [id] of batch) pendingMeta.delete(id);
+    sendForSession({ type: 'xir:userMeta', items: batch.map(([, v]) => v) });
+    if (pendingMeta.size) metaTimer = setTimeout(flushUserMeta, 1500);
   }
   XIRRel.onUserMeta = (batch) => {
     if (!alive || !Array.isArray(batch) || !batch.length || !XIRRel.session()) return;
