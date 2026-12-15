@@ -14,9 +14,9 @@ An open-source, local-first Chrome extension (Manifest V3, vanilla JS, zero buil
 
 | Bidirectional Leaderboard & Period Search | Inline Badges (Pill · Mutual/Fan · M) |
 | :---: | :---: |
-| ![Leaderboard](docs/assets/01-leaderboard.jpg) | ![Inline Badges](docs/assets/02-inline-badges.jpg) |
+| ![Leaderboard](docs/assets/01-leaderboard.png) | ![Inline Badges](docs/assets/02-inline-badges.png) |
 | **100% Passive Observation & Granular Toggles** | **Configurable Posting Schedule Helper** |
-| ![Settings](docs/assets/03-settings-privacy.jpg) | ![Schedule Helper](docs/assets/04-schedule.jpg) |
+| ![Settings](docs/assets/03-settings-privacy.png) | ![Schedule Helper](docs/assets/04-schedule.png) |
 
 ---
 
