@@ -9,15 +9,52 @@ import {
 import { senderAccount, inspectXTabs, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
 import { handleInboundTap } from './incremental.js';
 import { handleOutboundTap, handleRepliesTap } from './outbound.js';
-import { handleScheduledTap, handlePostEvent, handlePostsTap } from './scheduled.js';
+import { handleScheduledTap, handlePostEvent, handlePostsTap, reconcileScheduled } from './scheduled.js';
 
-export async function maybePrune(account) {
+export async function maybePrune(account, { enabled = true } = {}) {
   const cur = await kvGet(keys.cursor(account), {});
-  if (now() - (cur.lastPruneAt || 0) < DAY_MS) return; // 一天最多清一次
-  const removed = (await pruneEvents(account, now() - KEEP_DAYS * DAY_MS)) + (await pruneEvents(account, now() - KEEP_DAYS * DAY_MS, OUT));
+  const ts = now();
+  if (ts - (cur.lastPruneAt || 0) < DAY_MS) return; // 一天最多清一次
+  const cutoff = ts - KEEP_DAYS * DAY_MS;
+  const removed = (await pruneEvents(account, cutoff)) + (await pruneEvents(account, cutoff, OUT));
+  await serial(async () => {
+    // 清理超 90 天的关系/蓝 V 缓存
+    const meta = await kvGet(keys.userMeta(account));
+    if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+      let metaChanged = false;
+      const nextMeta = {};
+      for (const [uid, entry] of Object.entries(meta)) {
+        if (entry && typeof entry === 'object' && (!entry.at || entry.at >= cutoff)) {
+          nextMeta[uid] = entry;
+        } else {
+          metaChanged = true;
+        }
+      }
+      if (metaChanged) {
+        if (Object.keys(nextMeta).length) await kvSet(keys.userMeta(account), nextMeta);
+        else await kvRemove(keys.userMeta(account));
+      }
+    }
+    // 清理超 24 小时的过期排期历史摘要
+    const sched = await kvGet(keys.scheduled(account));
+    if (sched && typeof sched === 'object') {
+      const reconciled = reconcileScheduled(sched, null, ts, { full: false });
+      const prevItems = Array.isArray(sched.items) ? sched.items : [];
+      const prevSent = Array.isArray(sched.recentSent) ? sched.recentSent : [];
+      if (!reconciled.items.length && !reconciled.recentSent.length && (!sched.syncedAt || sched.syncedAt < cutoff)) {
+        await kvRemove(keys.scheduled(account));
+      } else if (reconciled.items.length !== prevItems.length || reconciled.recentSent.length !== prevSent.length) {
+        await kvSet(keys.scheduled(account), { ...reconciled, syncedAt: sched.syncedAt || 0 });
+      }
+    }
+    // 已停用账号不再需要页面快照，清理避免长期残留旧排行信息
+    if (!enabled) {
+      await kvRemove(keys.snap(account));
+    }
+  });
   await updateCursor(account, (c) => {
-    c.lastPruneAt = now();
-    if (removed) c.prunedAt = now();
+    c.lastPruneAt = ts;
+    if (removed) c.prunedAt = ts;
   });
 }
 

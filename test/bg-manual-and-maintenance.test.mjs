@@ -45,12 +45,24 @@ test('快照补齐、双向明细、全量导出、清空数据与 90 天自动�
   const st = await send({ type: 'getAccountState', account: 'me' });
   assert.deepEqual([st.db.in.count, st.db.out.count], [3, 1]);
 
-  // 90 天过期数据滚动清理（通过 tick 闹钟触发）
+  // 90 天过期数据滚动清理（通过 tick 闹钟触发：同步清理过期 userMeta 与过期排期历史摘要）
   await putEvents('me', [
     { id: 'old-1', actor_id: '2', actor_handle: 'fan', actor_name: 'Fan', created_at: now - 95 * DAY, target_post_id: '1', conversation_id: '1', root_mine: true, text: '过期' },
   ]);
+  store['userMeta:me'] = {
+    '2': { blue: true, rel: 'mutual', at: now - 10 * DAY },
+    '99': { blue: true, rel: 'fan', at: now - 95 * DAY },
+  };
+  store['scheduled:me'] = {
+    items: [],
+    recentSent: [{ id: 's-old', executeAt: now - 3 * DAY, text: '3 天前已发排期摘要' }],
+    syncedAt: now - 95 * DAY,
+  };
   await listeners.alarm({ name: 'tick' });
   assert.equal((await getEvents('me')).some((e) => e.id === 'old-1'), false, '超过 90 天记录自动清理');
+  assert.equal(store['userMeta:me']['99'], undefined, '超过 90 天的 userMeta 缓存同步清理');
+  assert.ok(store['userMeta:me']['2'], '90 天内的 userMeta 保留');
+  assert.equal(store['scheduled:me'], undefined, '过期排期历史摘要自动清理');
   assert.ok(store['cursor:me'].prunedAt);
 
   // 并发修改互不干扰的设置项应串行落盘，不互相覆盖

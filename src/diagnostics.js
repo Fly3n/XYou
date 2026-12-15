@@ -5,6 +5,7 @@ const KEEP = DEBUG_LOG_HOURS * HOUR; // 保留最近 72 小时，防止撑爆 ch
 const MAX_PER_CHUNK = 25; // 小分块写入，将单小时 O(200^2) 写放大压低 8 倍
 const MAX_CHUNKS_PER_HOUR = 8; // 8 * 25 = 每小时上限 200 条
 const MAX_TOTAL = 2000;
+const MAX_TOTAL_BYTES = 2 * 1024 * 1024; // 调试日志总预算上限 2 MB，防止挤占 chrome.storage.local 10 MB 业务配额
 const MAX_ARRAY_LEN = 48;
 const MAX_STR_LEN = 600;
 let writes = Promise.resolve();
@@ -88,6 +89,7 @@ export function record(event, fields) {
     }
     const next = [...prev, entry].slice(-MAX_PER_CHUNK);
     await chrome.storage.local.set({ [key]: next });
+    if (prev.length === 0) await trimDiagnosticsLocked();
   }).catch(() => {});
   return writes;
 }
@@ -110,6 +112,10 @@ export async function pruneDiagnosticsIfNeeded() {
 
 export async function readDiagnostics(account = null) {
   await writes;
+  return trimDiagnosticsLocked(account);
+}
+
+async function trimDiagnosticsLocked(account = null) {
   const cutoff = Date.now() - KEEP;
   const diagKeys = await listDiagnosticKeys();
   if (!diagKeys.length) return [];
@@ -128,14 +134,17 @@ export async function readDiagnostics(account = null) {
     if (!valid.length) expired.push(key);
     else buckets.push([hourIdx, chunkIdx, key, valid]);
   }
-  // 按时间从新到旧累计，超过总条数上限的更早分块直接裁剪清理
+  // 按时间从新到旧累计，超过总条数或总字节预算（2 MB）的更早分块直接裁剪清理
   buckets.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
   const rows = [];
+  let totalBytes = 0;
   for (const [, , key, valid] of buckets) {
-    if (rows.length >= MAX_TOTAL) {
+    const chunkBytes = JSON.stringify(valid).length;
+    if (rows.length >= MAX_TOTAL || (rows.length > 0 && totalBytes + chunkBytes > MAX_TOTAL_BYTES)) {
       expired.push(key);
       continue;
     }
+    totalBytes += chunkBytes;
     rows.push(...valid);
   }
   if (expired.length) await chrome.storage.local.remove(expired);

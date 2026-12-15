@@ -27,7 +27,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   // 已停用账号的历史记录仍按 90 天隐私承诺到期清理，但仅已启用账号刷新页面快照
   const registry = await kvGet(keys.accounts, {});
   await Promise.allSettled(Object.entries(registry).map(async ([account, meta]) => {
-    await maybePrune(account);
+    await maybePrune(account, { enabled: meta?.enabled === true });
     if (meta?.enabled) await refreshSnapshot(account);
   }));
 });
