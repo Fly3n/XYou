@@ -150,7 +150,7 @@ function buildSlideHtml({ baseUrl, badge, titleLines, desc, bullets, rightHtml }
 function getSlides(baseUrl) {
   return [
     {
-      name: '01-leaderboard.jpg',
+      name: '01-leaderboard.png',
       html: buildSlideHtml({
         baseUrl,
         badge: '开源 · 纯本地',
@@ -168,7 +168,7 @@ function getSlides(baseUrl) {
       }),
     },
     {
-      name: '02-inline-badges.jpg',
+      name: '02-inline-badges.png',
       html: buildSlideHtml({
         baseUrl,
         badge: '零额外请求',
@@ -206,7 +206,7 @@ function getSlides(baseUrl) {
       }),
     },
     {
-      name: '03-settings-privacy.jpg',
+      name: '03-settings-privacy.png',
       html: buildSlideHtml({
         baseUrl,
         badge: '100% 零主动请求',
@@ -224,7 +224,7 @@ function getSlides(baseUrl) {
       }),
     },
     {
-      name: '04-schedule.jpg',
+      name: '04-schedule.png',
       html: buildSlideHtml({
         baseUrl,
         badge: '可选效率工具',
@@ -272,8 +272,7 @@ async function main() {
     await mkdir(STORE_ASSETS, { recursive: true });
 
     for (const slide of slides) {
-      const pngPath = path.join(tmpDir, slide.name.replace(/\.jpg$/, '.png'));
-      const jpgPath = path.join(DOCS_ASSETS, slide.name);
+      const pngPath = path.join(DOCS_ASSETS, slide.name);
       const slideUrl = `http://127.0.0.1:${slidePort}/${slide.name}.html`;
 
       await execFileAsync(chrome, [
@@ -289,14 +288,7 @@ async function main() {
         slideUrl,
       ], { timeout: 25_000 });
 
-      await execFileAsync('sips', [
-        '-s', 'format', 'jpeg',
-        '-s', 'formatOptions', '92',
-        pngPath,
-        '--out', jpgPath,
-      ], { timeout: 10_000 });
-
-      await copyFile(jpgPath, path.join(STORE_ASSETS, slide.name));
+      await copyFile(pngPath, path.join(STORE_ASSETS, slide.name));
       console.log(`[assets:render] generated ${slide.name}`);
     }
   } finally {

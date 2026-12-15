@@ -215,7 +215,7 @@ export function buildDemoRecords(now = Date.now()) {
   return { inbound, outbound };
 }
 
-// 模拟 X 通知 / 时间线里的互动推文（供 /demo/feed 与 02-inline-badges.jpg 共用）
+// 模拟 X 通知 / 时间线里的互动推文（供 /demo/feed 与 02-inline-badges.png 共用）
 export const DEMO_FEED_ITEMS = [
   {
     user: DEMO_USERS[0],

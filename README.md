@@ -14,9 +14,9 @@
 
 | 双向互动榜单与周期全库搜索 | X 页面内联小药丸 · 互/粉 · M |
 | :---: | :---: |
-| ![双向互动榜单](docs/assets/01-leaderboard.jpg) | ![页面内联标签](docs/assets/02-inline-badges.jpg) |
+| ![双向互动榜单](docs/assets/01-leaderboard.png) | ![页面内联标签](docs/assets/02-inline-badges.png) |
 | **纯旁听零抓取与独立开关** | **可配置发帖排期快捷档期** |
-| ![纯旁听设置页](docs/assets/03-settings-privacy.jpg) | ![发帖排期快捷档期](docs/assets/04-schedule.jpg) |
+| ![纯旁听设置页](docs/assets/03-settings-privacy.png) | ![发帖排期快捷档期](docs/assets/04-schedule.png) |
 
 ---
 
