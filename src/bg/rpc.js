@@ -4,7 +4,7 @@ import { replyPlaces, repliesOf, cleanRules, DAY_MS, WINDOWS, KEEP_DAYS } from '
 import { readDiagnostics, clearDiagnostics, DEBUG_LOG_HOURS } from '../diagnostics.js';
 import {
   now, accountForUser, tryAcquireBusy, releaseBusy,
-  serial, updateCursor, board, refreshSnapshot,
+  serial, updateCursor, board, refreshSnapshot, mergeUserMeta,
 } from './runtime.js';
 import { senderAccount, inspectXTabs, syncUpdateBadge, reloadActiveXTab, setAccountEnabled } from './accounts.js';
 import { handleInboundTap } from './incremental.js';
@@ -28,6 +28,7 @@ export async function clearData(account) {
     await serial(() => kvRemove([
       keys.cursor(account), keys.snap(account), keys.alert(account),
       keys.domWarning(account), keys.scheduled(account), keys.lastPostAt(account),
+      keys.userMeta(account),
     ]));
     await clearDiagnostics(account).catch(() => {});
     await refreshSnapshot(account).catch(() => {});
@@ -287,6 +288,11 @@ export const handlers = {
   'xir:scheduled:tap': handleScheduledTap,
   'xir:postEvent': handlePostEvent,
   'xir:posts:tap': handlePostsTap,
+  async 'xir:userMeta'(msg, sender) {
+    const account = await senderAccount(msg, sender);
+    if (!account || !Array.isArray(msg.items)) return { updated: 0 };
+    return mergeUserMeta(account, msg.items.slice(0, 200), { onlyKnown: true });
+  },
   async 'xir:where'(msg, sender) {
     const { ids, convs } = msg;
     const account = await senderAccount(msg, sender);

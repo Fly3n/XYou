@@ -160,3 +160,24 @@ test('蓝 V 状态聚合：按全库最新已知布尔值收敛，跨短时间�
   assert.equal(byId.drop, false);
   assert.equal(byId.old, null);
 });
+
+test('userMeta 融合：userMeta 最新蓝 V 与关系状态覆盖旧事件值，缺省字段回退事件已知值', () => {
+  const events = [
+    { ...ev(1, 'u1', 2), blue_verified: true },
+    { ...ev(2, 'u1', 1), blue_verified: true },
+    { ...ev(3, 'u2', 2) },
+    { ...ev(4, 'u2', 1) },
+    { ...ev(5, 'u3', 2), blue_verified: true },
+    { ...ev(6, 'u3', 1) },
+  ];
+  const userMeta = {
+    u1: { blue: false, rel: 'mutual' }, // 最新校准掉蓝 V 且为互关
+    u2: { blue: true, rel: 'fan' }, // 全站浏览补齐蓝 V 与粉丝
+    u3: { rel: 'following' }, // 仅更新关系，蓝 V 回退事件已知 true
+  };
+  const r = ranking(events, rules({ windowDays: 7, minCount: 2 }), NOW, [], false, null, { userMeta });
+  const byId = Object.fromEntries(r.rows.map((x) => [x.actor_id, { blue: x.blue_verified, rel: x.rel }]));
+  assert.deepEqual(byId.u1, { blue: false, rel: 'mutual' });
+  assert.deepEqual(byId.u2, { blue: true, rel: 'fan' });
+  assert.deepEqual(byId.u3, { blue: true, rel: 'following' });
+});

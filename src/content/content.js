@@ -99,6 +99,9 @@
     asking = new Set();
     clearTimeout(askTimer);
     askTimer = null;
+    pendingMeta.clear();
+    clearTimeout(metaTimer);
+    metaTimer = null;
     useSnap(null);
     if (!next || !alive || !chrome.runtime?.id) {
       XIRPage.unwatchDom('badges');
@@ -152,6 +155,34 @@
   window.addEventListener('focus', onReturnToPage);
 
   // ---------- 转发页面旁听到的通知、回复与排期响应（零主动请求） ----------
+  const pendingMeta = new Map();
+  let metaTimer = null;
+  function flushUserMeta() {
+    metaTimer = null;
+    if (!alive || !pendingMeta.size || !XIRRel.session()) {
+      pendingMeta.clear();
+      return;
+    }
+    const items = [...pendingMeta.values()].slice(0, 200);
+    pendingMeta.clear();
+    sendForSession({ type: 'xir:userMeta', items });
+  }
+  XIRRel.onUserMeta = (batch) => {
+    if (!alive || !Array.isArray(batch) || !batch.length || !XIRRel.session()) return;
+    for (const item of batch) {
+      if (!item?.id) continue;
+      const prev = pendingMeta.get(item.id) || { id: item.id };
+      if (typeof item.blue === 'boolean') prev.blue = item.blue;
+      if (typeof item.rel === 'string') prev.rel = item.rel;
+      pendingMeta.set(item.id, prev);
+    }
+    if (pendingMeta.size >= 150) {
+      clearTimeout(metaTimer);
+      flushUserMeta();
+    } else if (!metaTimer) {
+      metaTimer = setTimeout(flushUserMeta, 1500);
+    }
+  };
   XIRRel.onNotificationsTap = ({ url, status, text }) => {
     if (alive) sendForSession({ type: 'xir:inbound:tap', url, status, text });
   };

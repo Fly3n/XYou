@@ -2,7 +2,7 @@
 import { putEventsDetailed, kvGet, kvSet, kvRemove, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
 import { parseNotificationsTap, notificationsTapMeta, ParseError, idGt } from '../x/parser.js';
-import { now, updateCursor, refreshSnapshot } from './runtime.js';
+import { now, updateCursor, refreshSnapshot, mergeUserMeta } from './runtime.js';
 import { senderAccount } from './accounts.js';
 
 /** 旁听浏览器通知页 / 提及页响应，零请求写入入站库并记录精简诊断。 */
@@ -70,6 +70,9 @@ export async function handleInboundTap(msg, sender) {
       message: '本机保存互动记录失败，请检查浏览器存储空间。',
     }).catch(() => {});
     return { ok: false };
+  }
+  if (parsed.userMeta?.length) {
+    await mergeUserMeta(account, parsed.userMeta).catch(() => {});
   }
   const existingAlert = await kvGet(keys.alert(account));
   if (existingAlert?.code === 'inbound_tap_failed' || existingAlert?.code === 'save_failed') {

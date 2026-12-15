@@ -211,6 +211,7 @@ export function aggregate(events, windowDays, now = Date.now(), _out = []) {
         count: 0,
         last: 0,
         blue_verified: null,
+        rel: null,
       };
       byActor.set(e.actor_id, row);
     }
@@ -235,13 +236,23 @@ export function aggregate(events, windowDays, now = Date.now(), _out = []) {
  * allRows：窗口内全部互动成员（含未达门槛、超出 topN 及仅我回过对方的成员），未上榜项 rank 为 null。
  * people / replies：窗口内在我帖子下回复过我的总人数和总次数（不受 minCount、topN 影响）。
  */
-export function ranking(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null, { includeAllRows = true } = {}) {
+export function ranking(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null, { includeAllRows = true, userMeta = null } = {}) {
   const since = now - rules.windowDays * DAY_MS;
   const needBlue = includeAllRows;
   const needProfile = includeAllRows && showOut;
   const byActor = new Map();
   const latestBlue = needBlue ? new Map() : null;
   const knownProfile = needProfile ? new Map() : null;
+  const metaOf = (uid) => (userMeta && uid ? userMeta[uid] || null : null);
+  const resolveBlue = (uid) => {
+    const m = metaOf(uid);
+    if (m && typeof m.blue === 'boolean') return m.blue;
+    return latestBlue?.get(uid)?.val ?? null;
+  };
+  const resolveRel = (uid) => {
+    const r = metaOf(uid)?.rel;
+    return r === 'mutual' || r === 'fan' || r === 'following' || r === 'none' ? r : null;
+  };
 
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
@@ -268,6 +279,7 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
         count: 0,
         last: 0,
         blue_verified: null,
+        rel: null,
       };
       byActor.set(e.actor_id, row);
     }
@@ -282,7 +294,8 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
   }
   if (needBlue) {
     for (const row of byActor.values()) {
-      row.blue_verified = latestBlue.get(row.actor_id)?.val ?? null;
+      row.blue_verified = resolveBlue(row.actor_id);
+      row.rel = resolveRel(row.actor_id);
     }
   }
 
@@ -305,7 +318,8 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
             avatar: prof?.avatar || '',
             count: 0,
             last: e.created_at,
-            blue_verified: latestBlue.get(e.root_user_id)?.val ?? null,
+            blue_verified: resolveBlue(e.root_user_id),
+            rel: resolveRel(e.root_user_id),
           };
           outOnly.set(e.root_user_id, row);
         } else {

@@ -148,6 +148,15 @@ export function buildDemoAiTags(now = Date.now()) {
   );
 }
 
+export function buildDemoUserMeta(now = Date.now()) {
+  return Object.fromEntries(
+    DEMO_USERS.map((u, idx) => [
+      u.id,
+      { blue: idx % 2 === 0, rel: u.rel || 'none', at: now },
+    ]),
+  );
+}
+
 // 生成确定性的模拟 inbound / outbound 记录，保证弹窗真实走 rank.js 统计口径。
 export function buildDemoRecords(now = Date.now()) {
   const inbound = [];

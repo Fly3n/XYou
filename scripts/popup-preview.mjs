@@ -6,7 +6,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DEMO_ACCOUNT, DEMO_FEED_ITEMS, buildDemoRecords, buildDemoAiTags } from './demo-data.mjs';
+import { DEMO_ACCOUNT, DEMO_FEED_ITEMS, buildDemoRecords, buildDemoAiTags, buildDemoUserMeta } from './demo-data.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_ROOT = path.join(ROOT, 'src');
@@ -30,6 +30,7 @@ function buildMockShim(version) {
   const now = Date.now();
   const { inbound, outbound } = buildDemoRecords(now);
   const aiTags = buildDemoAiTags(now);
+  const userMeta = buildDemoUserMeta(now);
   const initialData = JSON.stringify({
     now,
     accountKey: DEMO_ACCOUNT.accountKey,
@@ -38,6 +39,7 @@ function buildMockShim(version) {
     inbound,
     outbound,
     aiTags,
+    userMeta,
   });
 
   return `<script type="module">
@@ -88,7 +90,7 @@ window.chrome = {
         case 'getBoard': {
           const tags = state.aiTags[account] || {};
           const excluded = settings.showAiTag && settings.aiExcludeBoard && Object.keys(tags).length ? new Set(Object.keys(tags)) : null;
-          return ranking(state.inbound, settings, NOW, state.outbound, true, excluded);
+          return ranking(state.inbound, settings, NOW, state.outbound, true, excluded, { userMeta: DEMO.userMeta });
         }
         case 'setAiTag': {
           const tags = state.aiTags[account] || (state.aiTags[account] = {});

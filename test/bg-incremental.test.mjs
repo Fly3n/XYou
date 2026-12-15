@@ -107,3 +107,49 @@ test('通知页与提及页零请求旁听收集：开关控制、All 过滤非�
   assert.ok(logs.some((e) => e.event === 'inbound_tap' && e.timeline === 'All'));
   assert.ok(logs.some((e) => e.event === 'inbound_tap_failed' && e.category === 'invalid_json'));
 });
+
+test('userMeta 增量校准：全站浏览仅收录互动库内成员，明确新值覆盖旧值且空值不覆盖已知事实', async () => {
+  // 当前互动库中仅有 actor_id='2'（上一用例入库），'9999' 为路人
+  const r1 = await pageSend({
+    type: 'xir:userMeta',
+    items: [
+      { id: '2', blue: true, rel: 'fan' },
+      { id: '9999', blue: true, rel: 'mutual' }, // 路人应被过滤
+    ],
+  });
+  assert.equal(r1.updated, 1);
+  assert.equal(store['userMeta:me']['2'].blue, true);
+  assert.equal(store['userMeta:me']['2'].rel, 'fan');
+  assert.equal(store['userMeta:me']['9999'], undefined, '路人不应写入 userMeta');
+
+  // 仅更新关系为 mutual（不含 blue）：保留已知 blue=true，更新 rel=mutual
+  const r2 = await pageSend({
+    type: 'xir:userMeta',
+    items: [{ id: '2', rel: 'mutual' }],
+  });
+  assert.equal(r2.updated, 1);
+  assert.equal(store['userMeta:me']['2'].blue, true);
+  assert.equal(store['userMeta:me']['2'].rel, 'mutual');
+
+  // 掉蓝 V + 取关：明确 false / none 覆盖旧值
+  const r3 = await pageSend({
+    type: 'xir:userMeta',
+    items: [{ id: '2', blue: false, rel: 'none' }],
+  });
+  assert.equal(r3.updated, 1);
+  assert.equal(store['userMeta:me']['2'].blue, false);
+  assert.equal(store['userMeta:me']['2'].rel, 'none');
+
+  // 无变化不重复写库
+  const r4 = await pageSend({
+    type: 'xir:userMeta',
+    items: [{ id: '2', blue: false, rel: 'none' }],
+  });
+  assert.equal(r4.updated, 0);
+
+  // getBoard 返回融合后的 rel 和 blue_verified
+  const b = await send({ type: 'getBoard', account: 'me' });
+  const row = b.allRows.find((x) => x.actor_id === '2');
+  assert.equal(row.blue_verified, false);
+  assert.equal(row.rel, 'none');
+});

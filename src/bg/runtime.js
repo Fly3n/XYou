@@ -51,13 +51,71 @@ export const aiExcludedSet = (rules, aiTags) => (
     : null
 );
 
+const VALID_RELS = new Set(['mutual', 'fan', 'following', 'none']);
+const MAX_USER_META = 5000;
+
+/**
+ * 增量合并互动库用户的蓝 V 与关注关系缓存（明确新值覆盖旧值，空值不覆盖已知事实）。
+ * onlyKnown=true 时仅收录当前账号 events/out 中出现过的用户，防止全站浏览把路人塞进存储。
+ */
+export async function mergeUserMeta(account, items, { onlyKnown = false } = {}) {
+  if (!account || !Array.isArray(items) || !items.length) return { updated: 0 };
+  let knownIds = null;
+  if (onlyKnown) {
+    const [events, out] = await Promise.all([getEvents(account), getEvents(account, OUT)]);
+    knownIds = new Set();
+    for (let i = 0; i < events.length; i++) {
+      if (events[i].actor_id) knownIds.add(events[i].actor_id);
+    }
+    for (let i = 0; i < out.length; i++) {
+      if (out[i].root_user_id) knownIds.add(out[i].root_user_id);
+    }
+    if (!knownIds.size) return { updated: 0 };
+  }
+  let updated = 0;
+  await serial(async () => {
+    const raw = await kvGet(keys.userMeta(account), {});
+    const map = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+    const ts = now();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it || typeof it !== 'object') continue;
+      const id = typeof it.id === 'string' ? it.id.trim() : '';
+      if (!/^\d{1,32}$/.test(id)) continue;
+      if (knownIds && !knownIds.has(id)) continue;
+      const hasBlue = typeof it.blue === 'boolean';
+      const hasRel = typeof it.rel === 'string' && VALID_RELS.has(it.rel);
+      if (!hasBlue && !hasRel) continue;
+      const prev = map[id] && typeof map[id] === 'object' ? map[id] : null;
+      const nextBlue = hasBlue ? it.blue : (typeof prev?.blue === 'boolean' ? prev.blue : undefined);
+      const nextRel = hasRel ? it.rel : (typeof prev?.rel === 'string' && VALID_RELS.has(prev.rel) ? prev.rel : undefined);
+      if (prev && prev.blue === nextBlue && prev.rel === nextRel) continue;
+      const entry = { at: ts };
+      if (typeof nextBlue === 'boolean') entry.blue = nextBlue;
+      if (nextRel) entry.rel = nextRel;
+      map[id] = entry;
+      updated++;
+    }
+    if (!updated) return;
+    const ids = Object.keys(map);
+    if (ids.length > MAX_USER_META) {
+      ids.sort((a, b) => (map[a]?.at || 0) - (map[b]?.at || 0));
+      const drop = ids.length - Math.floor(MAX_USER_META * 0.85);
+      for (let i = 0; i < drop; i++) delete map[ids[i]];
+    }
+    await kvSet(keys.userMeta(account), map);
+  });
+  return { updated };
+}
+
 export const board = async (account) => {
   const settings = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
   const aiTags = await kvGet(keys.aiTags(account), {});
+  const userMeta = await kvGet(keys.userMeta(account), {});
   const out = await getEvents(account, OUT);
   const hasOutData = out.some((o) => !o.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
-  return ranking(await getEvents(account), settings, now(), out, hasOutData, aiExcludedSet(settings, aiTags));
+  return ranking(await getEvents(account), settings, now(), out, hasOutData, aiExcludedSet(settings, aiTags), { userMeta });
 };
 
 function deepEqual(a, b) {

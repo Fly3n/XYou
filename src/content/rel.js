@@ -141,6 +141,7 @@ const XIRRel = (() => {
     const needMetrics = opts ? opts.needMetrics !== false : true;
     const users = [];
     const profiles = [];
+    const userMeta = [];
     const tweets = [];
     const seenLegacy = new WeakSet();
     const stack = [body];
@@ -166,9 +167,19 @@ const XIRRel = (() => {
         const followers = rawFollowers != null && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
         profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
         // 关系字段只在为真时出现的情况也有，所以：这几个地方只要出现过其中一个字段，就认为关系是已知的
-        if (needRel) {
-          const src = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
-          if (src) users.push({ id: uid, handle: lower, following: src.following === true, followedBy: src.followed_by === true });
+        const relSrc = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
+        if (needRel && relSrc) {
+          users.push({ id: uid, handle: lower, following: relSrc.following === true, followedBy: relSrc.followed_by === true });
+        }
+        const blue = typeof o.is_blue_verified === 'boolean'
+          ? o.is_blue_verified
+          : (typeof lg?.is_blue_verified === 'boolean' ? lg.is_blue_verified : null);
+        if (blue !== null || relSrc) {
+          userMeta.push({
+            id: uid,
+            ...(blue !== null ? { blue } : {}),
+            ...(relSrc ? { rel: relOf({ following: relSrc.following === true, followedBy: relSrc.followed_by === true }) } : {}),
+          });
         }
       }
       // 帖子：GraphQL 是 { rest_id, legacy: { conversation_id_str, ... } }，REST 是帖子对象本身；
@@ -210,7 +221,7 @@ const XIRRel = (() => {
         if (v && typeof v === 'object') stack.push(v);
       }
     }
-    return { users, profiles, tweets };
+    return { users, profiles, userMeta, tweets };
   }
 
   /** 关系归成一个词：mutual 互关 / fan 他关注我 / following 我关注他 / none 互不关注 */
@@ -280,7 +291,7 @@ const XIRRel = (() => {
     extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, tweetMetrics, tweetMetric,
     notificationsTaps: [], repliesTaps: [], postsTaps: [],
     onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
-    onChange: null, onDataChange: (fn) => dataListeners.add(fn), onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
+    onChange: null, onDataChange: (fn) => dataListeners.add(fn), onUserMeta: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
   };
 
   // 页面开久了会越攒越多，超了就把最早的一批丢掉
@@ -369,6 +380,9 @@ const XIRRel = (() => {
     trim(convOwners, 8000);
     trim(tweetTexts, 2000);
     trim(tweetMetrics, 4000);
+    if (got.userMeta.length) {
+      try { api.onUserMeta?.(got.userMeta); } catch {}
+    }
     if (changed) {
       api.onChange?.();
       for (const fn of dataListeners) {

@@ -45,16 +45,24 @@
           <option value="90">最近 3 个月</option>
         </select>
         <input id="search" type="search" placeholder="搜名字/@ID">
-        <button type="button" id="blueOnly" class="blue-filter" aria-pressed="false" title="只看蓝 V 账号">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>
-        </button>
-        <span class="toolbar-stat" id="boardHint" hidden></span>
         <button class="q" data-tip="tip-board" title="榜单说明">?</button>
+      </div>
+      <div class="filter-bar">
+        <div class="filter-pills" role="group" aria-label="榜单筛选">
+          <button type="button" id="blueOnly" class="filter-pill filter-blue" aria-pressed="false" title="只看蓝 V 账号">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>
+            <span>蓝 V</span>
+          </button>
+          <button type="button" id="relMutual" class="filter-pill filter-mutual" aria-pressed="false" title="只看互关账号">互关</button>
+          <button type="button" id="relFan" class="filter-pill filter-fan" aria-pressed="false" title="只看单向粉丝（他关注我、我未关注他）；同时选中「互关」与「粉丝」可看全部关注我的人">粉丝</button>
+        </div>
+        <span class="toolbar-stat" id="boardHint" hidden></span>
       </div>
 
       <div class="tip" id="tip-board" hidden>
         <ul>
           <li><b>时间范围</b>：切换左上角仅重算本机已有数据，不发任何请求。</li>
+          <li><b>状态筛选</b>：「互关」与「粉丝（他关我、我未关他）」可多选合并查看全部关注我的人，并与「蓝 V」组合取交集；仅作用于弹窗视图，状态随日常刷 X 自动保鲜。</li>
           <li><b>全库搜索</b>：输入名字或 @ID 可搜当前周期内全部互动成员，未上榜成员会标注「未上榜」并照常展示。</li>
           <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
           <li><b>数据备份</b>：JSON 备份与恢复在「设置 → 数据备份」。</li>

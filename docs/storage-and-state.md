@@ -43,6 +43,7 @@
 | `accounts` | `{ [dataKey]: { handle, userId, enabled, activation } }`；以 `userId` 为唯一身份基准 |
 | `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showRel, showPlace, showShareCopy, showAiTag, aiHideHome, aiHideNotifications, aiHideReplies, aiExcludeBoard, showVelocity, showSchedule, scheduleStartHour, scheduleEndHour, scheduleStepMin, debugLog }` |
 | `aiTags:<账号>` | `{ [userId]: { userId, handle, name, taggedAt } }`：用户手动标记的 AI 账号本机名单（按数字 `userId` 索引，不受 90 天清理影响，随 JSON 备份导出与合并恢复） |
+| `userMeta:<账号>` | `{ [userId]: { blue?: boolean, rel?: 'mutual' \| 'fan' \| 'following' \| 'none', at: number } }`：互动库内成员的蓝 V 与关注关系状态缓存（由通知页旁听与全站浏览旁听增量校准，明确新值覆盖旧值、空值不覆盖已知事实，不存路人，清空账号数据时同步清除） |
 | `cursor:<账号>` | `{ newestId, earliestTs, lastPruneAt, prunedAt, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts }`（老账号升级可能保留历史 `out.lastAt` 供「有啥显示啥」兼容判断） |
 | `scheduled:<账号>` | `{ items, recentSent, syncedAt }`：已排期列表本地缓存（`items` 为待发、`recentSent` 为近 24 小时已到点发出的排期，纯旁听增量维护，零主动请求） |
 | `lastPostAt:<账号>` | 最近一次本人原创/引用主帖时间戳（由 `CreateTweet` / `CreateNoteTweet` 与本人主页 `UserTweets` 旁听以只进不退方式维护，不含回复评论） |

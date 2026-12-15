@@ -122,11 +122,19 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
           const blue = typeof u.is_blue_verified === 'boolean'
             ? u.is_blue_verified
             : (typeof u.legacy?.is_blue_verified === 'boolean' ? u.legacy.is_blue_verified : null);
+          const relSrc = [u.relationship_perspectives, u.legacy, u].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
+          const rel = relSrc
+            ? (relSrc.following === true && relSrc.followed_by === true ? 'mutual'
+              : relSrc.followed_by === true ? 'fan'
+              : relSrc.following === true ? 'following'
+              : 'none')
+            : null;
           users[userId] = {
             screen_name: u.core?.screen_name ?? u.legacy?.screen_name,
             name: u.core?.name ?? u.legacy?.name ?? '',
             profile_image_url_https: u.avatar?.image_url ?? u.legacy?.profile_image_url_https ?? '',
             blue_verified: blue,
+            rel,
           };
         }
       });
@@ -153,6 +161,7 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
   const isMe = (userId, screenName) => mine(userId, screenName) === true;
 
   const events = [];
+  const metaById = new Map();
   let newestId = null;
   let newestTs = null;
   let oldestId = null;
@@ -202,6 +211,20 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
     const blueVerified = typeof author.blue_verified === 'boolean'
       ? author.blue_verified
       : (typeof author.ext_is_blue_verified === 'boolean' ? author.ext_is_blue_verified : null);
+    const authorRel = typeof author.rel === 'string'
+      ? author.rel
+      : (('following' in author || 'followed_by' in author)
+        ? (author.following === true && author.followed_by === true ? 'mutual'
+          : author.followed_by === true ? 'fan'
+          : author.following === true ? 'following'
+          : 'none')
+        : null);
+    if (blueVerified !== null || authorRel !== null) {
+      const prev = metaById.get(t.user_id_str) || { id: t.user_id_str };
+      if (blueVerified !== null) prev.blue = blueVerified;
+      if (authorRel !== null) prev.rel = authorRel;
+      metaById.set(t.user_id_str, prev);
+    }
     inspect?.(id, rootMine === true ? 'accepted_own_root' : rootMine === false ? 'accepted_other_root' : 'accepted_unknown_root');
     events.push({
       id,
@@ -220,7 +243,7 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
 
   if (missing) throw new ParseError('时间线条目引用的帖子在返回里缺失，不能把这一页当成完整结果');
 
-  return { events, entryIds: [...new Set(entryIds)], newestId, newestTs, oldestId, oldestTs, bottomCursor };
+  return { events, userMeta: [...metaById.values()], entryIds: [...new Set(entryIds)], newestId, newestTs, oldestId, oldestTs, bottomCursor };
 }
 
 /**

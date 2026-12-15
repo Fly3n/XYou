@@ -181,7 +181,7 @@ test('解析：结构不对就报错，不返回空结果', () => {
   assert.equal(parseMentions(body([], [], null), me).bottomCursor, null); // 空列表是合法的「到底了」
   // 实测到的空账号返回：globalObjects 是 {}，时间线里只有一个 Top 游标
   const empty = { globalObjects: {}, timeline: { id: 'x', instructions: [{ clearCache: {} }, { addEntries: { entries: [{ entryId: 'cursor-top-1', content: { operation: { cursor: { value: 'T', cursorType: 'Top' } } } }] } }] } };
-  assert.deepEqual(parseMentions(empty, me), { events: [], entryIds: [], newestId: null, newestTs: null, oldestId: null, oldestTs: null, bottomCursor: null });
+  assert.deepEqual(parseMentions(empty, me), { events: [], userMeta: [], entryIds: [], newestId: null, newestTs: null, oldestId: null, oldestTs: null, bottomCursor: null });
 });
 
 test('我回：只算我直接评论他的帖子（第一级），记在帖子主人名下', () => {
@@ -593,4 +593,72 @@ test('parseNotificationsTap：增量提取用户蓝 V 状态 is_blue_verified，
   assert.equal(byId['9301'].blue_verified, true);
   assert.equal(byId['9302'].blue_verified, false);
   assert.equal('blue_verified' in byId['9303'], false, '未返回 is_blue_verified 时不写入字段');
+  const metaById = Object.fromEntries(got.userMeta.map((m) => [m.id, m]));
+  assert.equal(metaById['21'].blue, true);
+  assert.equal(metaById['22'].blue, false);
+  assert.equal(metaById['23'], undefined);
+});
+
+test('parseNotificationsTap：同时提取作者关注关系 rel（mutual/fan/following/none）与蓝 V 到 userMeta', () => {
+  const mkEntry = (id, uid, handle, relPersp, blue) => ({
+    entryId: `tweet-${id}`,
+    content: {
+      entryType: 'TimelineTimelineItem',
+      itemContent: {
+        itemType: 'TimelineTweet',
+        tweet_results: {
+          result: {
+            rest_id: id,
+            core: {
+              user_results: {
+                result: {
+                  rest_id: uid,
+                  ...(blue === undefined ? {} : { is_blue_verified: blue }),
+                  ...(relPersp ? { relationship_perspectives: relPersp } : {}),
+                  core: { screen_name: handle, name: handle },
+                },
+              },
+            },
+            legacy: {
+              id_str: id,
+              user_id_str: uid,
+              in_reply_to_user_id_str: '1',
+              in_reply_to_status_id_str: '100',
+              conversation_id_str: '100',
+              created_at: 'Mon Nov 17 08:00:00 +0000 2026',
+              full_text: '@me hi',
+            },
+          },
+        },
+      },
+    },
+  });
+  const payload = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            notification_timeline: {
+              timeline: {
+                instructions: [{
+                  entries: [
+                    mkEntry('9401', '31', 'm1', { following: true, followed_by: true }, true),
+                    mkEntry('9402', '32', 'f1', { following: false, followed_by: true }, false),
+                    mkEntry('9403', '33', 'g1', { following: true, followed_by: false }),
+                    mkEntry('9404', '34', 'n1', { following: false, followed_by: false }),
+                  ],
+                }],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const got = parseNotificationsTap(payload, { userId: '1', handle: 'me' }, { timeline: 'All' });
+  const metaById = Object.fromEntries(got.userMeta.map((m) => [m.id, m]));
+  assert.deepEqual(metaById['31'], { id: '31', blue: true, rel: 'mutual' });
+  assert.deepEqual(metaById['32'], { id: '32', blue: false, rel: 'fan' });
+  assert.deepEqual(metaById['33'], { id: '33', rel: 'following' });
+  assert.deepEqual(metaById['34'], { id: '34', rel: 'none' });
 });

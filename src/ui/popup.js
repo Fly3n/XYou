@@ -35,6 +35,8 @@ const view = {
   detail: null,
   outCountable: false,
   blueOnly: false,
+  relMutual: false,
+  relFan: false,
   onboardDismissed: false,
   inlineError: '',
 };
@@ -186,37 +188,61 @@ function renderBoardSummary(q, matchedCount, stats) {
   hint.hidden = false;
 }
 
+function hasActiveFilter() {
+  return view.blueOnly || view.relMutual || view.relFan;
+}
+
+function matchesFilters(r) {
+  if (view.blueOnly && r.blue_verified !== true) return false;
+  if (view.relMutual || view.relFan) {
+    const relHit = (view.relMutual && r.rel === 'mutual') || (view.relFan && r.rel === 'fan');
+    if (!relHit) return false;
+  }
+  return true;
+}
+
+function activeFilterLabel() {
+  const parts = [];
+  if (view.blueOnly) parts.push('蓝 V');
+  if (view.relMutual && view.relFan) parts.push('关注我');
+  else if (view.relMutual) parts.push('互关');
+  else if (view.relFan) parts.push('粉丝');
+  return parts.join('且');
+}
+
 function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
   const excludeAi = Boolean(view.rules?.showAiTag && view.rules?.aiExcludeBoard);
+  const filtering = hasActiveFilter();
   let rankedList = view.rows;
-  let blueRankOf = null;
+  let filteredRankOf = null;
   let stats = { people: view.people, replies: view.replies, ranked: view.rows.length };
-  if (view.blueOnly) {
-    // 从当前周期全库重算蓝 V 榜（与后台 ranking 同口径：按 minCount 过滤、count/last/handle 排序、再截断 topN），避免被全局 topN 提前截断漏人
-    const activeBlue = view.allRows.filter((r) => r.blue_verified === true && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
-    const bluePool = activeBlue
+  if (filtering) {
+    // 从当前周期全库重算筛选榜（与后台 ranking 同口径：按 minCount 过滤、count/last/handle 排序、再截断 topN），避免被全局 topN 提前截断漏人
+    const activePool = view.allRows.filter((r) => matchesFilters(r) && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
+    const rankedPool = activePool
       .filter((r) => r.count >= view.rules.minCount)
       .sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
-    rankedList = bluePool.slice(0, view.rules.topN);
-    blueRankOf = new Map(rankedList.map((r, i) => [r.actor_id, i + 1]));
+    rankedList = rankedPool.slice(0, view.rules.topN);
+    filteredRankOf = new Map(rankedList.map((r, i) => [r.actor_id, i + 1]));
     stats = {
-      people: activeBlue.length,
-      replies: activeBlue.reduce((sum, r) => sum + r.count, 0),
+      people: activePool.length,
+      replies: activePool.reduce((sum, r) => sum + r.count, 0),
       ranked: rankedList.length,
     };
   }
   const source = q
-    ? (view.blueOnly ? view.allRows.filter((r) => r.blue_verified === true) : view.allRows)
+    ? (filtering ? view.allRows.filter(matchesFilters) : view.allRows)
     : rankedList;
   const matched = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
-  const rows = blueRankOf ? matched.map((r) => ({ ...r, rank: blueRankOf.get(r.actor_id) ?? null })) : matched;
+  const rows = filteredRankOf ? matched.map((r) => ({ ...r, rank: filteredRankOf.get(r.actor_id) ?? null })) : matched;
   renderBoardSummary(q, rows.length, stats);
+  const filterLabel = activeFilterLabel();
   const empty = !eventCount && !view.allRows.length
     ? '还没有数据，去刷一下 X 通知页即可零请求自动收集'
-    : view.blueOnly
-      ? (q ? '当前周期内没有匹配的蓝 V 成员' : '当前范围内暂无已记录蓝 V 的成员（新旁听通知页会自动补齐）')
+    : filtering
+      ? (q ? `当前周期内没有匹配的${filterLabel}成员` : `当前范围内暂无已记录为${filterLabel}的上榜成员（刷 X 页面或通知页会自动补齐）`)
       : q
         ? '当前周期内没有匹配的人'
         : `这个范围内还没有人回复我 ${view.rules.minCount} 次及以上`;
@@ -834,21 +860,48 @@ $('account').addEventListener('change', (e) => {
   view.open = null;
   resetBackupConfirm();
   view.blueOnly = false;
-  syncBlueFilterBtn();
+  view.relMutual = false;
+  view.relFan = false;
+  syncFilterBtns();
   render();
 });
 
-function syncBlueFilterBtn() {
-  const btn = $('blueOnly');
-  if (!btn) return;
-  btn.classList.toggle('on', view.blueOnly);
-  btn.setAttribute('aria-pressed', String(view.blueOnly));
-  btn.title = view.blueOnly ? '当前仅显示蓝 V 账号，点击显示全部' : '只看蓝 V 账号';
+function syncFilterBtns() {
+  const blueBtn = $('blueOnly');
+  if (blueBtn) {
+    blueBtn.classList.toggle('on', view.blueOnly);
+    blueBtn.setAttribute('aria-pressed', String(view.blueOnly));
+    blueBtn.title = view.blueOnly ? '已启用蓝 V 筛选，点击取消' : '只看蓝 V 账号';
+  }
+  const mutualBtn = $('relMutual');
+  if (mutualBtn) {
+    mutualBtn.classList.toggle('on', view.relMutual);
+    mutualBtn.setAttribute('aria-pressed', String(view.relMutual));
+    mutualBtn.title = view.relMutual ? '已启用互关筛选，点击取消' : '只看互关账号（可与「粉丝」同时勾选看全部关注我的人）';
+  }
+  const fanBtn = $('relFan');
+  if (fanBtn) {
+    fanBtn.classList.toggle('on', view.relFan);
+    fanBtn.setAttribute('aria-pressed', String(view.relFan));
+    fanBtn.title = view.relFan ? '已启用粉丝筛选（他关注我、我未关注他），点击取消' : '只看单向粉丝（他关注我、我未关注他）；可与「互关」同时勾选';
+  }
 }
 
 $('blueOnly').addEventListener('click', () => {
   view.blueOnly = !view.blueOnly;
-  syncBlueFilterBtn();
+  syncFilterBtns();
+  renderList();
+});
+
+$('relMutual').addEventListener('click', () => {
+  view.relMutual = !view.relMutual;
+  syncFilterBtns();
+  renderList();
+});
+
+$('relFan').addEventListener('click', () => {
+  view.relFan = !view.relFan;
+  syncFilterBtns();
   renderList();
 });
 
