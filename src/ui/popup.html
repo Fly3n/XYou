@@ -225,13 +225,22 @@
               <span class="feat-title">推文浏览量</span>
               <span class="feat-demo-views" aria-hidden="true">
                 <svg viewBox="0 0 24 24"><path d="M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z"/></svg>
-                <span>12K</span>
+                <span id="viewsDemoNum">1.7万</span>
               </span>
             </span>
             <span class="feat-desc">信息流底部还原浏览数（详情页不重复）</span>
           </span>
           <input type="checkbox" class="switch" id="showViews">
         </label>
+        <div class="sched-opts" id="viewsOpts" hidden>
+          <span class="sched-opt-group">
+            <span class="dim-label">单位格式</span>
+            <select id="viewsFormat" aria-label="浏览量单位格式">
+              <option value="zh">中文（1.7万）</option>
+              <option value="en">英文（17.4K）</option>
+            </select>
+          </span>
+        </div>
         <label class="switch-row feat-row">
           <span class="feat-info">
             <span class="feat-head">

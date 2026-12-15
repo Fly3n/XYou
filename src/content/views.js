@@ -20,44 +20,57 @@
 
   let account = null;
   let enabled = false;
+  let viewsFormat = 'zh';
 
   const isActive = () => alive() && enabled && !!account && XIRRel.session?.()?.account === account;
 
   // ---------- 纯格式化 ----------
 
-  function trimFixed1(n) {
-    const s = n.toFixed(1);
-    return s.endsWith('.0') ? s.slice(0, -2) : s;
-  }
-
-  function isZhLang(lang) {
-    return typeof lang === 'string' && lang.toLowerCase().startsWith('zh');
+  function fmtTenths(n, unitDivisor) {
+    const tenths = Math.round(n / (unitDivisor / 10));
+    return tenths % 10 === 0 ? String(tenths / 10) : (tenths / 10).toFixed(1);
   }
 
   /**
-   * 统一按 X 经典规则格式化浏览量：<10,000 显示千分位整数（如 7,899），过万四舍五入取整显示 K（如 10K、12K、126K），百万起保留 1 位小数显示 M（如 1.2M）。
+   * 按 X 官方中/英文习惯格式化浏览量：
+   * - 中文版（'zh'，默认）：< 10,000 显示千分位整数（2,377），过万显示「万」（1万、1.7万、125万），过亿显示「亿」（1.2亿）；
+   * - 英文版（'en'）：< 10,000 显示千分位整数（2,377），10K–999K 显示「K」（10K、17.4K、125K），百万起显示「M」（1.2M）。
    * @param {number|null|undefined} rawViews
-   * @param {string} [lang]
+   * @param {'zh'|'en'} [format]
    * @returns {{ label: string, title: string } | null}
    */
-  function formatViews(rawViews, lang = globalThis.document?.documentElement?.lang || 'zh-CN') {
+  function formatViews(rawViews, format = 'zh') {
     if (rawViews == null || rawViews === '') return null;
     const views = Number(rawViews);
     if (!Number.isFinite(views) || views < 0) return null;
     const n = Math.floor(views);
     const exact = n.toLocaleString('en-US');
-    const zh = isZhLang(lang);
+    const en = format === 'en';
     let label;
-    if (n >= 1_000_000) {
-      const m10 = Math.round(n / 100_000);
-      label = `${m10 % 10 === 0 ? m10 / 10 : (m10 / 10).toFixed(1)}M`;
+    if (!en) {
+      if (n >= 100_000_000) {
+        label = `${n >= 1_000_000_000 ? Math.round(n / 100_000_000) : fmtTenths(n, 100_000_000)}亿`;
+      } else if (n >= 10_000) {
+        const wan10 = Math.round(n / 1_000);
+        if (wan10 >= 100_000) label = '1亿';
+        else if (n >= 1_000_000) label = `${Math.round(n / 10_000)}万`;
+        else label = `${wan10 % 10 === 0 ? wan10 / 10 : (wan10 / 10).toFixed(1)}万`;
+      } else {
+        label = exact;
+      }
+    } else if (n >= 1_000_000) {
+      label = `${fmtTenths(n, 1_000_000)}M`;
     } else if (n >= 10_000) {
-      const k = Math.round(n / 1_000);
-      label = k >= 1_000 ? '1M' : `${k}K`;
+      if (n >= 100_000) {
+        const k = Math.round(n / 1_000);
+        label = k >= 1_000 ? '1M' : `${k}K`;
+      } else {
+        label = `${fmtTenths(n, 1_000)}K`;
+      }
     } else {
       label = exact;
     }
-    const title = zh ? `${exact} 次查看` : `${exact} views`;
+    const title = en ? `${exact} views` : `${exact} 次查看`;
     return { label, title };
   }
 
@@ -65,7 +78,20 @@
 
   const isInsideQuote = (el, article, mainAuthor) => XIRPage.isInsideQuote(el, article, mainAuthor);
   const tweetIdOf = (article, mainAuthor) => XIRPage.tweetIdOf(article, mainAuthor);
-  const isDarkPage = () => XIRPage.isDarkPage();
+
+  /** 识别 X 三种主题：浅色 light / 暗蓝 dim / 纯黑 dark，精确对齐原生按钮文字色。 */
+  function pageTheme() {
+    try {
+      const bg = globalThis.getComputedStyle?.(document.body)?.backgroundColor || '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (!m) return 'light';
+      const [r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      if (r * 299 + g * 587 + b * 114 >= 128_000) return 'light';
+      return b >= 28 && b > r + 10 ? 'dim' : 'dark';
+    } catch {
+      return 'light';
+    }
+  }
 
   function directChildOf(node, parent) {
     let cur = node;
@@ -144,8 +170,7 @@
       cleanupDom();
       return;
     }
-    const theme = isDarkPage() ? 'dark' : 'light';
-    const lang = document.documentElement?.lang || 'zh-CN';
+    const theme = pageTheme();
     const focalId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1] || null;
     const plans = [];
     for (const article of document.querySelectorAll(SEL.tweet)) {
@@ -161,7 +186,7 @@
         continue;
       }
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
-      const formatted = metric && metric.views != null ? formatViews(metric.views, lang) : null;
+      const formatted = metric && metric.views != null ? formatViews(metric.views, viewsFormat) : null;
       if (!formatted) {
         if (existing) plans.push({ remove: existing });
         continue;
@@ -220,6 +245,7 @@
   function applySnap(snap, sess) {
     account = sess?.account || null;
     enabled = Boolean(account && snap?.show?.views === true);
+    viewsFormat = snap?.show?.viewsFormat === 'en' ? 'en' : 'zh';
     syncObserver();
     if (isActive() && document.body) {
       XIRPage.scheduleFlush();

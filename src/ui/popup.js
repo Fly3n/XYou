@@ -573,6 +573,10 @@ function renderDataSettings(s, rules, { handle }) {
     const box = $(k);
     if (box) box.checked = rules[k];
   }
+  $('viewsOpts').hidden = !rules.showViews;
+  $('viewsFormat').value = rules.viewsFormat === 'en' ? 'en' : 'zh';
+  $('viewsDemoNum').textContent = rules.viewsFormat === 'en' ? '17.4K' : '1.7万';
+
   $('scheduleOpts').hidden = !rules.showSchedule;
   $('scheduleStartHour').value = String(rules.scheduleStartHour);
   $('scheduleEndHour').value = String(rules.scheduleEndHour);
@@ -933,6 +937,7 @@ $('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepM
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));
 }
+$('viewsFormat').addEventListener('change', (e) => saveRules({ viewsFormat: e.target.value }));
 $('aiHideHome').addEventListener('change', (e) => saveRules({ aiHideHome: e.target.checked }));
 $('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNotifications: e.target.checked }));
 $('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));

@@ -41,7 +41,7 @@
 | 键 | 内容 |
 |---|---|
 | `accounts` | `{ [dataKey]: { handle, userId, enabled, activation } }`；以 `userId` 为唯一身份基准 |
-| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showRel, showPlace, showShareCopy, showAiTag, aiHideHome, aiHideNotifications, aiHideReplies, aiExcludeBoard, showViews, showVelocity, showSchedule, scheduleStartHour, scheduleEndHour, scheduleStepMin, debugLog }` |
+| `settings:<账号>` | `{ tapInEnabled, tapOutEnabled, windowDays, topN, minCount, tiers: [{ min, color }], baseColor, showRank, showRel, showPlace, showShareCopy, showAiTag, aiHideHome, aiHideNotifications, aiHideReplies, aiExcludeBoard, showViews, viewsFormat, showVelocity, showSchedule, scheduleStartHour, scheduleEndHour, scheduleStepMin, debugLog }` |
 | `aiTags:<账号>` | `{ [userId]: { userId, handle, name, taggedAt } }`：用户手动标记的 AI 账号本机名单（按数字 `userId` 索引，不受 90 天清理影响，随 JSON 备份导出与合并恢复） |
 | `userMeta:<账号>` | `{ [userId]: { blue?: boolean, rel?: 'mutual' \| 'fan' \| 'following' \| 'none', at: number } }`：互动库内成员的蓝 V 与关注关系状态缓存（由通知页旁听与全站浏览旁听增量校准，明确新值覆盖旧值、空值不覆盖已知事实，不存路人，清空账号数据时同步清除） |
 | `cursor:<账号>` | `{ newestId, earliestTs, lastPruneAt, prunedAt, inLastTapAt, inLastTapCounts, outLastTapAt, outLastTapCounts }`（老账号升级可能保留历史 `out.lastAt` 供「有啥显示啥」兼容判断） |

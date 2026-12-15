@@ -187,23 +187,28 @@ function makeTweetArticle(tid, { withNativeAnalytics = false } = {}) {
   return { article, group, likeSlot, bmSlot };
 }
 
-test('formatViews：小于一万显示千分位整数，过万四舍五入取整显示 K、百万起保留小数显示 M，并带精确查看数提示', () => {
+test('formatViews：支持中文默认（1.7万/1.2亿）与英文可选（17.4K/1.2M）两种官方格式，并带精确查看数提示', () => {
   const { api } = createViewsSandbox();
-  assert.deepEqual({ ...api.formatViews(0, 'zh-CN') }, { label: '0', title: '0 次查看' });
-  assert.deepEqual({ ...api.formatViews(426, 'zh-CN') }, { label: '426', title: '426 次查看' });
-  assert.deepEqual({ ...api.formatViews(7899, 'zh-CN') }, { label: '7,899', title: '7,899 次查看' });
-  assert.deepEqual({ ...api.formatViews(9999, 'zh-CN') }, { label: '9,999', title: '9,999 次查看' });
-  assert.deepEqual({ ...api.formatViews(10000, 'zh-CN') }, { label: '10K', title: '10,000 次查看' });
-  assert.deepEqual({ ...api.formatViews(11900, 'zh-CN') }, { label: '12K', title: '11,900 次查看' });
-  assert.deepEqual({ ...api.formatViews(12499, 'zh-CN') }, { label: '12K', title: '12,499 次查看' });
-  assert.deepEqual({ ...api.formatViews(12500, 'zh-CN') }, { label: '13K', title: '12,500 次查看' });
-  assert.deepEqual({ ...api.formatViews(125600, 'zh-CN') }, { label: '126K', title: '125,600 次查看' });
-  assert.deepEqual({ ...api.formatViews(999600, 'zh-CN') }, { label: '1M', title: '999,600 次查看' });
+  // 中文版（默认）
+  assert.deepEqual({ ...api.formatViews(0, 'zh') }, { label: '0', title: '0 次查看' });
+  assert.deepEqual({ ...api.formatViews(426, 'zh') }, { label: '426', title: '426 次查看' });
+  assert.deepEqual({ ...api.formatViews(7899, 'zh') }, { label: '7,899', title: '7,899 次查看' });
+  assert.deepEqual({ ...api.formatViews(9999, 'zh') }, { label: '9,999', title: '9,999 次查看' });
+  assert.deepEqual({ ...api.formatViews(10000, 'zh') }, { label: '1万', title: '10,000 次查看' });
+  assert.deepEqual({ ...api.formatViews(17420, 'zh') }, { label: '1.7万', title: '17,420 次查看' });
+  assert.deepEqual({ ...api.formatViews(125000, 'zh') }, { label: '12.5万', title: '125,000 次查看' });
+  assert.deepEqual({ ...api.formatViews(1250000, 'zh') }, { label: '125万', title: '1,250,000 次查看' });
+  assert.deepEqual({ ...api.formatViews(120000000, 'zh') }, { label: '1.2亿', title: '120,000,000 次查看' });
+  // 英文版（可选）
   assert.deepEqual({ ...api.formatViews(1500, 'en') }, { label: '1,500', title: '1,500 views' });
+  assert.deepEqual({ ...api.formatViews(10000, 'en') }, { label: '10K', title: '10,000 views' });
+  assert.deepEqual({ ...api.formatViews(17420, 'en') }, { label: '17.4K', title: '17,420 views' });
+  assert.deepEqual({ ...api.formatViews(125600, 'en') }, { label: '126K', title: '125,600 views' });
+  assert.deepEqual({ ...api.formatViews(999600, 'en') }, { label: '1M', title: '999,600 views' });
   assert.deepEqual({ ...api.formatViews(2400000, 'en') }, { label: '2.4M', title: '2,400,000 views' });
   assert.deepEqual({ ...api.formatViews(12450000, 'en') }, { label: '12.5M', title: '12,450,000 views' });
-  assert.equal(api.formatViews(null, 'zh-CN'), null);
-  assert.equal(api.formatViews(-1, 'zh-CN'), null);
+  assert.equal(api.formatViews(null, 'zh'), null);
+  assert.equal(api.formatViews(-1, 'zh'), null);
 });
 
 test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，原生已有浏览量则跳过', async () => {
@@ -238,11 +243,17 @@ test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，�
   assert.ok(viewsEl, '正常推文应插入 .xir-views');
   assert.equal(t1.group.children.indexOf(viewsEl), idxLike + 1, '应紧跟点赞槽位之后');
   assert.equal(idxBm, idxLike + 2, '应在书签槽位之前');
-  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '12K');
+  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '1.2万');
   assert.equal(viewsEl.querySelector('.xir-views-tip').textContent, '12,345 次查看');
   assert.equal(viewsEl.getAttribute('aria-label'), '12,345 次查看');
   assert.equal(viewsEl.title, '', '改用即时 CSS 浮层，不挂延迟原生 title');
   assert.equal(viewsEl.dataset.xirTheme, 'dark');
+
+  // 切换为英文格式：实时刷新为 12.3K
+  triggerSnap({ show: { views: true, viewsFormat: 'en' } });
+  api.scanPage();
+  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '12.3K');
+  assert.equal(viewsEl.querySelector('.xir-views-tip').textContent, '12,345 views');
 
   // t2：原生已有 /analytics 入口，绝不重复插入
   assert.equal(t2.group.querySelector('.xir-views'), null, '原生已显示浏览量时应跳过');
