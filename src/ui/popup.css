@@ -742,6 +742,7 @@ body.is-tab #list { max-height: 420px; }
 #list li { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 #list .rank { min-width: 24px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; font-size: 12px; flex-shrink: 0; }
 #list .rank.unranked {
+  position: relative;
   padding: 1px 5px;
   border-radius: 5px;
   background: var(--card);
@@ -799,25 +800,108 @@ body.is-tab #list { max-height: 420px; }
   background: var(--bg);
   font-size: 13px;
   line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+#list .detail-ai-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   filter: grayscale(1);
   opacity: 0.55;
-  cursor: pointer;
-  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease, filter 0.12s ease;
+  transition: opacity 0.12s ease, filter 0.12s ease;
 }
-#list .detail-ai-btn:hover {
+#list .detail-ai-btn:hover,
+#list .detail-ai-btn:focus-visible {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+#list .detail-ai-btn:hover .detail-ai-ico,
+#list .detail-ai-btn:focus-visible .detail-ai-ico,
+#list .detail-ai-btn.is-on .detail-ai-ico {
   filter: none;
   opacity: 1;
 }
 #list .detail-ai-btn.is-on {
   border-color: var(--accent);
   background: var(--accent-soft);
-  filter: none;
-  opacity: 1;
 }
-#list .detail-ai-btn.is-on:hover {
+#list .detail-ai-btn.is-on:hover .detail-ai-ico {
   opacity: 0.85;
+}
+/* 榜单内即时 CSS 浮层（取代浏览器原生延迟 title，约 0.1s 即时显隐，适配深浅主题） */
+#list .pop-tip {
+  position: absolute;
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 20, 25, 0.94);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  overflow: visible;
+  transition: opacity 0.1s ease, transform 0.1s ease;
+}
+#list .pop-tip-right {
+  left: calc(100% + 7px);
+  top: 50%;
+  transform: translateY(-50%) translateX(-2px);
+}
+#list .pop-tip-right::before {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 4px solid transparent;
+  border-right-color: rgba(15, 20, 25, 0.94);
+}
+#list .pop-tip-bottom {
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%) translateY(-2px);
+}
+#list .pop-tip-bottom::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translateX(-50%);
+  border: 4px solid transparent;
+  border-bottom-color: rgba(15, 20, 25, 0.94);
+}
+#list .detail-ai-btn:hover .pop-tip-right,
+#list .detail-ai-btn:focus-visible .pop-tip-right,
+#list .has-pop-tip:hover .pop-tip-right,
+#list .has-pop-tip:focus-visible .pop-tip-right {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(-50%) translateX(0);
+}
+#list .has-pop-tip:hover .pop-tip-bottom,
+#list .has-pop-tip:focus-visible .pop-tip-bottom {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+@media (prefers-color-scheme: dark) {
+  #list .pop-tip {
+    background: rgba(39, 44, 48, 0.98);
+    color: #e7e9ea;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  #list .pop-tip-right::before {
+    border-right-color: rgba(39, 44, 48, 0.98);
+  }
+  #list .pop-tip-bottom::before {
+    border-bottom-color: rgba(39, 44, 48, 0.98);
+  }
 }
 #list .reply-columns {
   display: grid;
@@ -839,7 +923,8 @@ body.is-tab #list { max-height: 420px; }
   min-width: 0;
 }
 #list .who .name-line .name { min-width: 0; }
-.ai-pill {
+#list .who .ai-pill {
+  position: relative;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -848,6 +933,7 @@ body.is-tab #list { max-height: 420px; }
   background: transparent;
   font-size: 13px;
   line-height: 1;
+  overflow: visible;
 }
 
 /* 设置页展开子选项区：与 .sched-opts 统一的柔和左竖线缩进风格，垂直一列排列 */

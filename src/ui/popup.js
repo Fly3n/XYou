@@ -146,13 +146,16 @@ function detailRow(row) {
   const isAi = Boolean(view.aiTags?.[row.actor_id]);
   const aiBtn = view.rules?.showAiTag ? [
     (() => {
+      const tipText = isAi ? '已标记为 AI 账号，点击取消' : '点击标记为 AI 账号';
       const btn = el('button', {
         type: 'button',
         className: `detail-ai-btn${isAi ? ' is-on' : ''}`,
-        textContent: '🤖',
-        title: isAi ? '已标记为 AI 账号，点击取消' : '点击标记为 AI 账号',
+        ariaLabel: tipText,
         ariaPressed: String(isAi),
-      });
+      }, [
+        el('span', { className: 'detail-ai-ico', textContent: '🤖', ariaHidden: 'true' }),
+        el('span', { className: 'pop-tip pop-tip-right', role: 'tooltip', textContent: tipText }),
+      ]);
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         act('setAiTag', {
@@ -266,7 +269,12 @@ function renderList() {
           const outTipText = view.outCountable ? `${r.replied} 次` : '—';
           return [
             el('li', { className: 'person', dataset: { actor: r.actor_id } }, [
-              el('span', { className: rankClass, textContent: isRanked ? r.rank : '未上榜', ...(isRanked ? {} : { title: unrankedReason }) }),
+              isRanked
+                ? el('span', { className: rankClass, textContent: r.rank })
+                : el('span', { className: `${rankClass} has-pop-tip`, ariaLabel: unrankedReason }, [
+                  '未上榜',
+                  el('span', { className: 'pop-tip pop-tip-right', role: 'tooltip', textContent: unrankedReason }),
+                ]),
               // 只有头像是去他主页的链接，这一行其他地方点了都是展开回复列表
               el('a', {
                 className: 'avatar',
@@ -278,7 +286,12 @@ function renderList() {
               el('div', { className: 'who', title: '点开看双方的回复记录' }, [
                 el('div', { className: 'name-line' }, [
                   el('span', { className: 'name', textContent: r.name }),
-                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [el('span', { className: 'ai-pill', textContent: '🤖', title: '已手动标记为 AI 账号' })] : []),
+                  ...(view.rules?.showAiTag && view.aiTags?.[r.actor_id] ? [
+                    el('span', { className: 'ai-pill has-pop-tip', ariaLabel: '已手动标记为 AI 账号' }, [
+                      '🤖',
+                      el('span', { className: 'pop-tip pop-tip-bottom', role: 'tooltip', textContent: '已手动标记为 AI 账号' }),
+                    ]),
+                  ] : []),
                 ]),
                 el('span', { className: 'sub', textContent: `${subId} · 最近 ${fmtTime(r.last)}` }),
               ]),
