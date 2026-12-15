@@ -158,12 +158,12 @@ function getSlides(baseUrl) {
         desc: '纯旁听统计双向第一层真实互动，按回复次数 8 色分档配色，点开即可查看双方最近 50 条互动明细。',
         bullets: [
           { text: '7 天 / 30 天 / 90 天自由切换，切换零请求' },
-          { text: '同屏展示「他回我」与「我回他」双向次数' },
-          { text: '支持全周期检索（含未上榜账号）与 JSON 备份迁移' },
+          { text: '支持「蓝 V / 互关 / 粉丝」组合筛选与全周期检索' },
+          { text: '同屏展示「他回我 / 我回他」双向次数与 JSON 备份' },
         ],
         rightHtml: `
-          <div class="window-frame" style="width:442px;height:562px;">
-            <iframe src="${baseUrl}/src/ui/popup-preview.html?tab=board&theme=dark" width="442" height="562"></iframe>
+          <div class="window-frame" style="width:494px;height:562px;">
+            <iframe src="${baseUrl}/src/ui/popup-preview.html?tab=board&theme=dark" width="494" height="562"></iframe>
           </div>`,
       }),
     },
@@ -175,9 +175,9 @@ function getSlides(baseUrl) {
         titleLines: ['刷时间线与通知时', '直接看见互动标签'],
         desc: '仅读本机快照与页面已有数据，不发任何额外网络请求，深浅主题自动适配，互动关系一目了然。',
         bullets: [
-          { color: '#e11d48', text: '小药丸：名次 · 他回我 · 我回他（8 色分档）' },
-          { color: '#1d9bf0', text: '互 / 粉：全站标注互关与粉丝关系' },
-          { color: '#ea580c', text: 'M 标识：通知页直标属于你帖子下的回复' },
+          { color: '#e11d48', text: '小药丸：名次 · 他回我 · 我回他（按次数分档配色）' },
+          { color: '#1d9bf0', text: '互 / 粉：全站标注互关与粉丝关系，M 标识别我帖下回复' },
+          { color: '#f97316', text: '可选浏览量还原（中/英文）、推文流速角标与 🤖 AI 标记' },
         ],
         rightHtml: `
           <div class="window-frame" style="width:608px;height:316px;">
@@ -192,10 +192,10 @@ function getSlides(baseUrl) {
             <div class="legend-card">
               <div class="legend-badge-row">
                 <span class="chip-demo" style="color:#1d9bf0;">互</span>
-                <span class="chip-demo" style="color:#16a34a;">粉</span>
+                <span class="chip-demo" style="color:#e0245e;">粉</span>
               </div>
               <div class="legend-title">关系小标</div>
-              <div class="legend-desc">「互」代表互关，「粉」代表对方关注了你</div>
+              <div class="legend-desc">「互」代表互关，「粉」代表他关注我、我未关注他</div>
             </div>
             <div class="legend-card">
               <div class="legend-badge-row"><span class="chip-demo" style="color:#ea580c;">M</span></div>
@@ -214,12 +214,12 @@ function getSlides(baseUrl) {
         desc: '绝不带 Cookie 主动请求任何 X 接口，正常浏览即自动攒记录；全部数据仅存本机，支持一键 JSON 备份与恢复。',
         bullets: [
           { text: '双向旁听收集，行内直观展示最近旁听进度' },
-          { text: '内置推文「复制原文」与可配置发帖排期' },
+          { text: '8 项页面辅助独立开关：复制原文、浏览量、流速、AI 标记与排期' },
           { text: '全仓零轮询定时，多账号按数字 ID 严格隔离' },
         ],
         rightHtml: `
-          <div class="window-frame" style="width:442px;height:562px;">
-            <iframe src="${baseUrl}/src/ui/popup-preview.html?tab=settings&theme=dark" width="442" height="562"></iframe>
+          <div class="window-frame" style="width:494px;height:562px;">
+            <iframe src="${baseUrl}/src/ui/popup-preview.html?tab=settings&theme=dark" width="494" height="562"></iframe>
           </div>`,
       }),
     },
