@@ -14,6 +14,12 @@ try {
   failures.push(`基础契约检查失败: ${err?.message || err}`);
 }
 
+try {
+  execFileSync(process.execPath, ['--test', 'test/*.test.mjs'], { cwd: ROOT, stdio: 'pipe', shell: true });
+} catch (err) {
+  failures.push(`单元测试未通过: ${err?.stdout || err?.stderr || err?.message || err}`);
+}
+
 const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
 for (const host of manifest.host_permissions || []) {
   if (/127\.0\.0\.1|localhost/i.test(host)) {
