@@ -115,6 +115,7 @@ npm run popup:preview  # 本地 127.0.0.1:17322 预览弹窗（带 mock 数据�
 ## 致谢与灵感来源
 
 - 推文流速角标的右上角并列定位、细线图标与「绿 → 浅红 → 实心红」热度分层视觉，直接参考了开源项目 [FeedSieve（福滤娃）](https://github.com/realchendahuang/feedsieve)（MIT License）的设计与源码实现；
+- 推文分享菜单「复制原文」的菜单注入交互灵感源于 FeedSieve 的「复制为 Markdown」等分享菜单增强功能，并结合 XYou 旁听内存与纯文本/外链/媒体直链提取独立实现；
 - 发帖排期快捷档期的功能灵感同样源于 FeedSieve 的排期能力，并结合 XYou 纯旁听、零主动请求的架构独立实现。在此向原作者与社区致谢。
 
 ## 许可证

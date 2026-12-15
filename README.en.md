@@ -83,6 +83,7 @@ Does **not** request `cookies`, `tabs`, `scripting`, `history`, or localhost per
 ## Acknowledgements
 
 - The top-right inline placement, minimalist icons, and green → soft-red → solid-red heat tiers of XYou's **Post Velocity Badge** directly draw from the design and open-source implementation of [FeedSieve](https://github.com/realchendahuang/feedsieve) (MIT License).
+- The share-menu **"Copy Original Text"** entry was inspired by FeedSieve's share-menu enhancements (such as "Copy as Markdown") and implemented independently around XYou's passive in-page text/link/media extraction.
 - The **Posting Schedule Helper** was likewise inspired by FeedSieve's scheduling workflow and built independently around XYou's 100% passive, zero-active-request architecture. Thanks to the FeedSieve author and community.
 
 ## License
