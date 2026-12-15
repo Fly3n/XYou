@@ -183,3 +183,15 @@ test('userMeta 融合：userMeta 最新蓝 V 与关系状态覆盖旧事件值�
   assert.deepEqual(byId.u2, { blue: true, rel: 'fan' });
   assert.deepEqual(byId.u3, { blue: true, rel: 'following' });
 });
+
+test('新记录缺少作者资料时，不得覆盖旧记录已知的 handle/name/avatar', () => {
+  const events = [
+    { ...ev(1, 'u1', 3), actor_handle: 'alice', actor_name: 'Alice', actor_avatar: 'https://pbs.twimg.com/a.jpg' },
+    { ...ev(2, 'u1', 1), actor_handle: '', actor_name: '', actor_avatar: '' },
+  ];
+  const r = ranking(events, rules({ windowDays: 7, minCount: 2 }), NOW);
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].handle, 'alice');
+  assert.equal(r.rows[0].name, 'Alice');
+  assert.equal(r.rows[0].avatar, 'https://pbs.twimg.com/a.jpg');
+});

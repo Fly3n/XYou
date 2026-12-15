@@ -139,7 +139,20 @@ function deepEqual(a, b) {
   return true;
 }
 
-export async function refreshSnapshot(account) {
+const snapChains = new Map();
+
+export function refreshSnapshot(account) {
+  const prevChain = snapChains.get(account) || Promise.resolve();
+  const run = prevChain.then(() => refreshSnapshotInner(account));
+  const settled = run.catch(() => {});
+  snapChains.set(account, settled);
+  settled.finally(() => {
+    if (snapChains.get(account) === settled) snapChains.delete(account);
+  });
+  return run;
+}
+
+async function refreshSnapshotInner(account) {
   const rules = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
   const aiTags = await kvGet(keys.aiTags(account), {});

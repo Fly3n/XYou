@@ -73,3 +73,19 @@ test('帖子归属：我帖子下的二、三级评论（回复别人而非直�
     { 102: 'me', 402: 'me', 202: null, 302: null },
   );
 });
+
+test('关系提取：following/followed_by 为 null 时不得当成 none 覆盖已知关系', () => {
+  const { extract } = globalThis.XIRRel;
+  const { users, userMeta } = extract({
+    data: {
+      u1: { rest_id: '100', core: { screen_name: 'Alice' }, relationship_perspectives: { following: null, followed_by: null } },
+      u2: { rest_id: '101', core: { screen_name: 'Bob' }, relationship_perspectives: { following: true, followed_by: null } },
+    },
+  });
+  assert.equal(users.some((u) => u.id === '100'), false, '全 null 关系不应产出 users');
+  assert.equal(userMeta.some((u) => u.id === '100'), false, '全 null 关系不应产出 userMeta.rel');
+  assert.deepEqual(
+    users.find((u) => u.id === '101'),
+    { id: '101', handle: 'bob', following: true, followedBy: false },
+  );
+});

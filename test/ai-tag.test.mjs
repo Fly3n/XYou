@@ -258,6 +258,19 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   assert.equal(profileChip.textContent, '🤖');
   assert.equal(mainPost.article.classList.contains('xir-ai-hidden'), false, '个人主页不隐藏内容');
 
+  // 同名新用户（不同数字 userId，仅 handle 复用为 aibot）：已确认 userId 不同时绝不误伤
+  const newOwnerTweet = makeTweet('103', 'aibot', 'New Owner');
+  body.appendChild(newOwnerTweet.article);
+  sandbox.XIRRel.tweets.set('103', { uid: '9999' });
+  sandbox.location.pathname = '/home';
+  storageListener({
+    'snap:uid-1': {
+      newValue: { show: { aiTag: true, aiHideHome: true, aiHideNotifications: false, aiHideReplies: false }, aiTags: { ids: ['9001'], handles: { aibot: '9001' } } },
+    },
+  }, 'local');
+  assert.equal(newOwnerTweet.row2.querySelector('.xir-ai-chip'), null, '已确认数字 ID 不同时不得按旧 handle 误标');
+  assert.equal(newOwnerTweet.article.classList.contains('xir-ai-hidden'), false, '已确认数字 ID 不同时不得误隐藏');
+
   // 关闭总开关后：断开观察器并彻底清理小标与隐藏类
   const beforeDisconnect = disconnectCount;
   storageListener({

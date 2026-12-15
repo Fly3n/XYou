@@ -221,11 +221,15 @@ export function aggregate(events, windowDays, now = Date.now(), _out = []) {
     }
     row.count++;
     if (e.created_at >= row.last) {
-      const handle = String(e.actor_handle || e.actor_id || '');
       row.last = e.created_at;
-      row.handle = handle;
-      row.name = e.actor_name || handle;
-      row.avatar = e.actor_avatar || '';
+      if (e.actor_handle) row.handle = String(e.actor_handle);
+      if (e.actor_name) row.name = e.actor_name;
+      else if (e.actor_handle && (!row.name || row.name === String(e.actor_id))) row.name = String(e.actor_handle);
+      if (e.actor_avatar) row.avatar = e.actor_avatar;
+    } else {
+      if ((!row.handle || row.handle === String(e.actor_id)) && e.actor_handle) row.handle = String(e.actor_handle);
+      if ((!row.name || row.name === row.handle || row.name === String(e.actor_id)) && e.actor_name) row.name = e.actor_name;
+      if (!row.avatar && e.actor_avatar) row.avatar = e.actor_avatar;
     }
   }
   for (const row of byActor.values()) {
@@ -266,9 +270,19 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
     }
     if (needProfile && e.actor_id) {
       const prev = knownProfile.get(e.actor_id);
-      if (!prev || e.created_at >= prev.last) {
+      if (!prev) {
         const handle = String(e.actor_handle || e.actor_id || '');
         knownProfile.set(e.actor_id, { handle, name: e.actor_name || handle, avatar: e.actor_avatar || '', last: e.created_at });
+      } else if (e.created_at >= prev.last) {
+        prev.last = e.created_at;
+        if (e.actor_handle) prev.handle = String(e.actor_handle);
+        if (e.actor_name) prev.name = e.actor_name;
+        else if (e.actor_handle && (!prev.name || prev.name === String(e.actor_id))) prev.name = String(e.actor_handle);
+        if (e.actor_avatar) prev.avatar = e.actor_avatar;
+      } else {
+        if ((!prev.handle || prev.handle === String(e.actor_id)) && e.actor_handle) prev.handle = String(e.actor_handle);
+        if ((!prev.name || prev.name === prev.handle || prev.name === String(e.actor_id)) && e.actor_name) prev.name = e.actor_name;
+        if (!prev.avatar && e.actor_avatar) prev.avatar = e.actor_avatar;
       }
     }
     if (!isUnderMyPost(e) || e.created_at < since || e.created_at > now) continue;
@@ -289,11 +303,15 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
     }
     row.count++;
     if (e.created_at >= row.last) {
-      const handle = String(e.actor_handle || e.actor_id || '');
       row.last = e.created_at;
-      row.handle = handle;
-      row.name = e.actor_name || handle;
-      row.avatar = e.actor_avatar || '';
+      if (e.actor_handle) row.handle = String(e.actor_handle);
+      if (e.actor_name) row.name = e.actor_name;
+      else if (e.actor_handle && (!row.name || row.name === String(e.actor_id))) row.name = String(e.actor_handle);
+      if (e.actor_avatar) row.avatar = e.actor_avatar;
+    } else {
+      if ((!row.handle || row.handle === String(e.actor_id)) && e.actor_handle) row.handle = String(e.actor_handle);
+      if ((!row.name || row.name === row.handle || row.name === String(e.actor_id)) && e.actor_name) row.name = e.actor_name;
+      if (!row.avatar && e.actor_avatar) row.avatar = e.actor_avatar;
     }
   }
   if (needBlue) {

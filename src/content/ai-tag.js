@@ -63,7 +63,7 @@
     if (!info) return false;
     const myId = XIRRel.sessionUserId?.() || currentSession?.userId || null;
     if (info.userId && myId && info.userId === myId) return false;
-    if (info.userId && aiIds.has(info.userId)) return true;
+    if (info.userId) return aiIds.has(info.userId);
     if (info.handle && aiHandles.has(info.handle)) return true;
     return false;
   }

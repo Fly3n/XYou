@@ -166,8 +166,8 @@ const XIRRel = (() => {
         const rawFollowers = needMetrics ? (lg?.followers_count ?? o.followers_count) : null;
         const followers = rawFollowers != null && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
         profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
-        // 关系字段只在为真时出现的情况也有，所以：这几个地方只要出现过其中一个字段，就认为关系是已知的
-        const relSrc = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
+        // 关系字段只在为真时出现的情况也有，但 null/undefined 属于未知，必须至少有一个明确的布尔值才算已知
+        const relSrc = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && (typeof s.following === 'boolean' || typeof s.followed_by === 'boolean'));
         if (needRel && relSrc) {
           users.push({ id: uid, handle: lower, following: relSrc.following === true, followedBy: relSrc.followed_by === true });
         }
