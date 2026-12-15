@@ -328,11 +328,11 @@ export const handlers = {
   async getState() {
     const registry = await kvGet(keys.accounts, {});
     const accounts = Object.fromEntries(Object.entries(registry).filter(([, a]) => a.enabled));
-    const { active: page, pages, stalePage } = await inspectXTabs();
+    const { active: page, pages, stalePage, activeStale } = await inspectXTabs();
     const activeKey = accountForUser(accounts, page?.userId);
     const active = page?.userId ? { userId: page.userId, handle: page.handle, account: activeKey } : null;
     const online = [...new Set(pages.map((p) => accountForUser(accounts, p.userId)).filter(Boolean))];
-    return { accounts, active, online, stalePage };
+    return { accounts, active, online, stalePage, activeStale };
   },
   async getAccountState({ account }) {
     const span = (rows) => rows.reduce((d, e) => ({ count: d.count + 1, from: Math.min(d.from ?? e.created_at, e.created_at), to: Math.max(d.to ?? e.created_at, e.created_at) }), { count: 0, from: null, to: null });

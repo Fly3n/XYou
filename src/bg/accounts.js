@@ -76,17 +76,22 @@ export async function syncUpdateBadge() {
   return hasStale;
 }
 
-/** 仅在用户主动点击弹窗「立即刷新」按钮时，刷新单个目标 X 标签页（优先刷新当前前台旧页，若前台已是新版则刷单个后台旧页，绝不批量刷爆草稿）。 */
+/** 仅在用户主动点击弹窗「立即刷新」按钮时，严格只刷新当前前台的旧版 X 标签页，绝不偷偷刷新后台草稿页或已是新版的页面。 */
 export async function reloadActiveXTab() {
   const [active] = await chrome.tabs.query({ ...X_TABS, active: true, currentWindow: true }).catch(() => []);
   const stale = await staleXTabs();
+  if (!stale.length) {
+    await chrome.action?.setBadgeText?.({ text: '' }).catch(() => {});
+    return { error: '当前没有需要刷新的 X 页面。' };
+  }
   const activeIsStale = Boolean(active?.id && stale.some((t) => t.id === active.id));
-  const target = activeIsStale ? active : (stale.find((t) => t.active) || stale[0] || active);
-  if (!target?.id) return { error: '没有找到需要刷新的 X 页面。' };
-  await chrome.tabs.reload(target.id);
-  const remaining = stale.filter((t) => t.id !== target.id);
+  if (!activeIsStale) {
+    return { error: '当前页面已是最新版，请切到未刷新的 X 标签页后手动刷新。' };
+  }
+  await chrome.tabs.reload(active.id);
+  const remaining = stale.filter((t) => t.id !== active.id);
   await chrome.action?.setBadgeText?.({ text: remaining.length ? '↻' : '' }).catch(() => {});
-  return { ok: true, reloadedTabId: target.id };
+  return { ok: true, reloadedTabId: active.id };
 }
 
 export async function senderAccount(msg, sender) {
@@ -119,6 +124,7 @@ export async function inspectXTabs() {
   const pages = [];
   let active = null;
   let stalePage = false;
+  let activeStale = false;
   await Promise.all(allTabs.map(async (tab) => {
     if (!tab?.id) return;
     const raw = await probeTab(tab);
@@ -128,9 +134,10 @@ export async function inspectXTabs() {
       if (tab.id === activeTabId) active = raw;
     } else if (!tab.discarded && tab.status === 'complete') {
       stalePage = true;
+      if (tab.id === activeTabId) activeStale = true;
     }
   }));
-  return { active, pages, stalePage };
+  return { active, pages, stalePage, activeStale };
 }
 
 export async function setAccountEnabled({ userId, account, enabled }) {

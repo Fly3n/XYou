@@ -127,4 +127,18 @@ test('扩展重载不静默自动刷新 X 页面，挂图标角标且浏览器�
   staleTabs.delete(1);
   await pageSend({ type: 'xir:hello' }, 1);
   assert.equal(badgeState.text, '', '手动刷新旧页重连 xir:hello 后自动清除 ↻ 角标');
+
+  // 前台页已是新版、后台页仍是旧版：reloadActiveXTab 绝不偷偷刷新后台草稿页
+  reloadCalls.length = 0;
+  sessions.set(2, { userId: '9', handle: 'alt' });
+  staleTabs.add(2);
+  env.setActiveTab(1);
+  const bgStaleState = await send({ type: 'getState' });
+  assert.equal(bgStaleState.stalePage, true);
+  assert.equal(bgStaleState.activeStale, false, '前台已是新版时 activeStale 必须为 false');
+  const bgReloadRes = await send({ type: 'reloadActiveXTab' });
+  assert.ok(bgReloadRes.error, '前台已是新版时应拒绝代替用户刷新后台页');
+  assert.deepEqual(reloadCalls, [], '绝不刷新后台旧标签页');
+  staleTabs.delete(2);
+  sessions.delete(2);
 });

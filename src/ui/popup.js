@@ -435,11 +435,16 @@ async function draw() {
   if (!view.account) {
     const items = [];
     if (g.stalePage) {
-      items.push({
-        kind: 'info',
-        text: '插件已更新，请刷新当前 X 页面后生效。',
-        action: { label: '立即刷新', onClick: reloadCurrentX },
-      });
+      items.push(g.activeStale
+        ? {
+          kind: 'info',
+          text: '插件已更新，请刷新当前 X 页面后生效。',
+          action: { label: '立即刷新', onClick: reloadCurrentX },
+        }
+        : {
+          kind: 'info',
+          text: '插件已更新，后台还有未刷新的 X 标签页，切过去手动刷新即可生效。',
+        });
     }
     if (view.inlineError) items.push({ kind: 'err', text: view.inlineError, onClose: () => { view.inlineError = ''; render(); } });
     return banners(items);
@@ -462,7 +467,7 @@ async function draw() {
   view.rules = rules;
   view.aiTags = s.aiTags || {};
   const isSession = g.online.includes(targetAccount);
-  const bannerCtx = { isSession, stalePage: !!g.stalePage };
+  const bannerCtx = { isSession, stalePage: !!g.stalePage, activeStale: !!g.activeStale };
   renderBanners(s, bannerCtx);
   renderTabs(s);
 
@@ -542,14 +547,19 @@ function renderAccountPicker(g) {
   }
 }
 
-function renderBanners(s, { isSession, stalePage }) {
+function renderBanners(s, { isSession, stalePage, activeStale }) {
   const items = [];
   if (stalePage) {
-    items.push({
-      kind: 'info',
-      text: '插件已更新，请刷新 X 页面后生效。',
-      action: { label: '立即刷新', onClick: reloadCurrentX },
-    });
+    items.push(activeStale
+      ? {
+        kind: 'info',
+        text: '插件已更新，请刷新当前 X 页面后生效。',
+        action: { label: '立即刷新', onClick: reloadCurrentX },
+      }
+      : {
+        kind: 'info',
+        text: '插件已更新，后台还有未刷新的 X 标签页，切过去手动刷新即可生效。',
+      });
   } else if (!isSession) {
     items.push({ kind: 'warn', text: '此账号暂无已连接的 X 页面。打开该账号的 X 页面即可零请求旁听收集。' });
   }
