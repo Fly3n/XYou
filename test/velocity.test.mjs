@@ -242,3 +242,116 @@ test('velocity.js 挂载位置：跳过纵向 flex 容器与第三方占位节�
   assert.equal(inserted[0].node.dataset.xirV, 'viral');
   assert.equal(inserted[0].node.dataset.xirTheme, 'dark');
 });
+
+test('velocity.js 挂载位置（2026-12-15 实测无 Grok 单 ··· 按钮）：稳稳挂在右侧横向容器内，绝不漂移进 User-Name', async () => {
+  const inserted = [];
+  const makeNode = (id, { style = { display: 'flex', flexDirection: 'row' }, isBtn = false } = {}) => ({
+    id,
+    tagName: isBtn ? 'BUTTON' : 'DIV',
+    style,
+    children: [],
+    dataset: {},
+    parentElement: null,
+    get firstElementChild() { return this.children[0] || null; },
+    get lastElementChild() { return this.children[this.children.length - 1] || null; },
+    matches: (s) => isBtn && s.includes('button'),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    setAttribute() {},
+    appendChild(k) {
+      this.append(k);
+      return k;
+    },
+    append(...kids) {
+      for (const k of kids) {
+        if (k && typeof k === 'object') k.parentElement = this;
+        this.children.push(k);
+      }
+    },
+    insertBefore(node, ref) {
+      node.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, node);
+      else this.children.push(node);
+      inserted.push({ container: this.id, before: ref?.id || null, node });
+    },
+    contains(target) {
+      let cur = target;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
+  });
+
+  // 复刻 2026-12-15 实测 X.com 推文头部：headerRow -> [nameWrap(User-Name), rightCol(col) -> rightRow(row) -> caretCol(col) -> caretRow(row) -> caret]
+  const article = makeNode('article');
+  const headerRow = makeNode('headerRow');
+  const nameWrap = makeNode('nameWrap');
+  const nameEl = makeNode('userName');
+  const rightCol = makeNode('rightCol', { style: { display: 'flex', flexDirection: 'column' } });
+  const rightRow = makeNode('rightRow', { style: { display: 'flex', flexDirection: 'row' } });
+  const caretCol = makeNode('caretCol', { style: { display: 'flex', flexDirection: 'column' } });
+  const caretRow = makeNode('caretRow', { style: { display: 'flex', flexDirection: 'row' } });
+  const caret = makeNode('caret', { style: { display: 'flex', flexDirection: 'column' }, isBtn: true });
+  const timeLink = {
+    parentElement: nameEl,
+    querySelector: (s) => (s === 'time' ? {} : null),
+    getAttribute: () => '/alice/status/9002',
+  };
+  headerRow.parentElement = article;
+  nameWrap.append(nameEl);
+  caretRow.append(caret);
+  caretCol.append(caretRow);
+  rightRow.append(caretCol);
+  rightCol.append(rightRow);
+  headerRow.append(nameWrap, rightCol);
+  article.querySelector = (s) => (s === '[data-testid="User-Name"]' ? nameEl : null);
+  article.querySelectorAll = (s) => {
+    if (s === '[data-testid="caret"]') return [caret];
+    if (s === 'a[href*="/status/"]') return [timeLink];
+    return [];
+  };
+
+  const NOW = Date.now();
+  const session = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const doc = {
+    body: { style: { backgroundColor: 'rgb(255, 255, 255)' } },
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    querySelector: () => article,
+    querySelectorAll: (s) => (s === 'article[data-testid="tweet"]' ? [article] : []),
+  };
+  const sandbox = {
+    location: { pathname: '/home' },
+    getComputedStyle: (el) => el?.style || { display: 'flex', flexDirection: 'row', backgroundColor: 'rgb(255, 255, 255)' },
+    document: doc,
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: { get: async (k) => ({ [k]: { show: { velocity: true } } }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    XIRRel: {
+      session: () => session,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: (id) => (id === '9002' ? { id: '9002', views: 500, createdAt: NOW - 3_600_000, isReply: false } : null),
+    },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
+  runInNewContext(velocityCode, sandbox);
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].container, 'rightRow', '应挂载在右侧 ··· 横向容器内而非 User-Name');
+  assert.equal(inserted[0].before, 'caretCol');
+  assert.equal(nameEl.contains(inserted[0].node), false, '绝不应落进 User-Name 内部');
+});

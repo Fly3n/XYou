@@ -68,3 +68,22 @@ X 页面自身网络响应
 - **弹窗交互约定**：小问号使用 `<button class="q" data-tip="id">` + `<div class="tip" id="id" hidden>`，由 `popup.js` 单一事件委托处理；列表行仅头像是外链，点击行其余区域展开双方最近 50 条互动明细；搜索基于当前周期全库（`allRows`），未上榜项标注「未上榜」；全部危险操作改用内联二次确认，零原生 `alert`/`confirm`。
 - **扩展更新后的三处刷新提示**：不再静默调用 `chrome.tabs.reload()` 刷新用户页面，改由旧 X 页面右下角可关闭轻提示、弹窗顶部「立即刷新」按钮与扩展工具栏 `↻` 角标三处联动，仅在用户主动点击时刷新。
 - **发帖排期辅助（纯旁听、零主动请求）**：由 `showSchedule` 总开关控制（新账号默认关闭），旁听 `FetchScheduledTweets` / `CreateScheduledTweet` / `DeleteScheduledTweet` 维护本地排期缓存与 24 小时已发留存；短帖 `CreateTweet`、长文 `CreateNoteTweet` 与本人主页 `UserTweets` 共同以「只进不退」方式校准 `lastPostAt`。纯档位计算在 `schedule.js`，原生表单填入在 `schedule-ui.js`。
+
+## X.com 页面 DOM 实测记录（2026-12-15）
+
+供内容脚本（`content.js` / `velocity.js` / `views.js` / `ai-tag.js` / `share-copy.js`）做最小侵入式挂载与排障核对，X 改版后优先更新此处再动代码：
+
+- **推文头部行（`article[data-testid="tweet"]` 内）**：
+  - 整行容器为横向 `div`（`display: flex; flex-direction: row; justify-content: space-between`），下含 **2 个直接子块**：
+    1. 左侧：`User-Name` 容器（`display: flex; flex-direction: row`），内含昵称、`@handle`、时间链接及我们的名次小药丸 / 关系小标 / AI 标；
+    2. 右侧：操作按钮容器（`display: flex; flex-direction: column; flex-shrink: 0; margin-left: 8px`）。**Grok 按钮已从右上角迁至底部操作栏**，当前右上角通常仅剩 `button[data-testid="caret"]`（`···`）单个按钮，其外层逐级包裹多层单子节点 `row` / `column` `flex-shrink: 0` 容器。
+  - **流速角标挂载约定**：直接挂载在 `caret` 向上最近的不含 `User-Name` 且非纵向 flex 的横向容器内（插在 `caret` 分支之前），绝不依赖 `children.length >= 2`；确保无论右上角是否只有 `···` 一个按钮，流速角标都稳定贴在右上角 `···` 左侧，不漂移到 `User-Name` 末尾。
+- **推文底部操作栏（`[role="group"]`）**：
+  - 容器为横向 `div[role="group"]`（`display: flex; flex-direction: row; justify-content: space-between`），原生依次包含 **6 个直接子槽位**：
+    1. `reply`（`flex-grow: 1`）
+    2. `retweet`（`flex-grow: 1`）
+    3. `like` / `unlike`（`flex-grow: 1`）
+    4. **Grok 操作**（`flex-shrink: 0; margin-right: 8px`，从原右上角迁入）
+    5. `bookmark` / `removeBookmark`（`flex-shrink: 0; margin-right: 8px`）
+    6. 分享帖子（`flex-shrink: 0`）
+  - **浏览量挂载约定**：在 `like` 槽位之后、Grok/书签槽位之前插入 `div.xir-views`（`display: flex; flex: 1 1 0%`），与 `reply`/`retweet`/`like` 四槽精确等宽；帖子详情页（`/status/<id>`）焦点主帖已在官方时间行自带「XXX 查看」，直接跳过不注入。

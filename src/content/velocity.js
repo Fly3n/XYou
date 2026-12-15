@@ -125,39 +125,42 @@
   }
 
   /**
-   * 定位推文右上角横向并列挂载点（紧贴 Grok / ··· 按钮组最前面，跳过纵向 flex 容器与第三方空占位节点，
-   * 绝不把原生按钮挤到下一行）；找不到时回退 User-Name 末尾。
+   * 定位推文右上角横向并列挂载点（基于 2026-12-15 实测 X DOM：Grok 已迁至底部，右上角常仅剩 ··· 单按钮）。
+   * - 优先挂在 caret 所属的不含 User-Name 的横向 flex 容器最前面，确保始终紧贴右上角 ··· 左侧；
+   * - 跳过纵向 flex 容器与第三方空占位节点，绝不把原生按钮挤到下一行，也不再错误回退塞进 User-Name 末尾。
    */
   function findMountTarget(article, nameEl) {
     const carets = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
     const caret = carets.find((el) => !isInsideQuote(el, article, nameEl));
-    if (caret) {
-      let branch = caret;
-      let rowFallback = null;
-      let node = caret.parentElement;
-      while (node && node !== article) {
-        const kids = visibleSlotChildren(node);
-        if (kids.length >= 2) {
-          if (kids.some((k) => k === nameEl || k.contains?.(nameEl))) {
-            if (rowFallback && !isColumnFlex(rowFallback)) {
-              const firstVis = visibleSlotChildren(rowFallback)[0] || rowFallback.firstElementChild || null;
-              if (firstVis) return { container: rowFallback, before: firstVis };
-            }
-            if (!isColumnFlex(node) && branch !== nameEl && !branch.contains?.(nameEl)) {
-              return { container: node, before: branch };
-            }
-            break;
-          }
-          if (!isColumnFlex(node)) {
-            return { container: node, before: kids[0] };
-          }
+    if (!caret) return null;
+    let branch = caret;
+    let rowFallback = null;
+    let node = caret.parentElement;
+    while (node && node !== article) {
+      const containsName = Boolean(nameEl && (node === nameEl || node.contains?.(nameEl)));
+      if (containsName) {
+        if (rowFallback) {
+          const firstVis = visibleSlotChildren(rowFallback)[0] || rowFallback.firstElementChild || null;
+          if (firstVis) return { container: rowFallback, before: firstVis };
         }
-        if (!isColumnFlex(node)) rowFallback = node;
-        branch = node;
-        node = node.parentElement;
+        if (!isColumnFlex(node) && branch !== nameEl && !branch.contains?.(nameEl)) {
+          return { container: node, before: branch };
+        }
+        return null;
       }
+      const kids = visibleSlotChildren(node);
+      if (kids.length >= 2 && !isColumnFlex(node)) {
+        return { container: node, before: kids[0] };
+      }
+      if (!isColumnFlex(node)) rowFallback = node;
+      branch = node;
+      node = node.parentElement;
     }
-    return { container: nameEl.lastElementChild || nameEl, before: null };
+    if (rowFallback) {
+      const firstVis = visibleSlotChildren(rowFallback)[0] || rowFallback.firstElementChild || null;
+      if (firstVis) return { container: rowFallback, before: firstVis };
+    }
+    return null;
   }
 
   /**
@@ -184,8 +187,14 @@
         if (existing) plans.push({ remove: existing });
         continue;
       }
-      // 已在推文内的角标无需重复走祖先链 + getComputedStyle 重定位
-      const mount = existing?.parentElement ? null : findMountTarget(article, nameEl);
+      // 已正确挂在推文右上角（非 User-Name 内）的角标无需重复走祖先链 + getComputedStyle 重定位
+      const misplaced = Boolean(existing?.parentElement && nameEl.contains?.(existing));
+      const mount = (existing?.parentElement && !misplaced) ? null : findMountTarget(article, nameEl);
+      if (!existing?.parentElement && !mount) continue;
+      if (misplaced && !mount) {
+        plans.push({ remove: existing });
+        continue;
+      }
       plans.push({ badge: existing || null, res, mount, theme });
     }
     for (const p of plans) {
