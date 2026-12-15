@@ -83,3 +83,34 @@ test('重复抓取同一条：主键去重，并保留已知的根帖归属和�
     await clearEvents(account);
   }
 });
+
+test('分批写入中途失败时必须立即失效内存缓存，防止数据库与缓存脱节', async () => {
+  const account = 'partial-fail-test';
+  await clearEvents(account);
+  try {
+    const base = {
+      actor_id: '2',
+      actor_handle: 'Fan',
+      actor_name: 'Fan',
+      actor_avatar: '',
+      created_at: 10_000,
+      target_post_id: '10',
+      conversation_id: '10',
+      root_mine: true,
+      text: 'ok',
+    };
+    await putEvents(account, [{ ...base, id: 'init-1' }]);
+    assert.equal((await getEvents(account)).length, 1, '先预热缓存为 1 条');
+
+    // 第 1 批 1000 条正常落盘，第 2 批塞入非法主键（undefined）触发 IndexedDB DataError
+    const batch = Array.from({ length: 1001 }, (_, i) => ({
+      ...base,
+      id: i === 1000 ? undefined : `ok-${i}`,
+    }));
+    await assert.rejects(() => putEvents(account, batch), '第二批异常时应抛错');
+    const after = await getEvents(account);
+    assert.equal(after.length, 1001, '异常退出后缓存已失效，重读结果应反映第一批已落盘的 1001 条');
+  } finally {
+    await clearEvents(account);
+  }
+});

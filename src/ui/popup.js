@@ -890,7 +890,8 @@ async function runBackupImport(account, parsed, { allowMissingAccountId = false 
       return;
     }
     view.inlineError = '';
-    status.textContent = `恢复完成：别人回我新增 ${res.inAdded} 条（共 ${res.inTotal} 条），我回别人新增 ${res.outAdded} 条（共 ${res.outTotal} 条）${res.settingsRestored ? '，设置已同步' : ''}。`;
+    const skipped = (res.inSkipped || 0) + (res.outSkipped || 0);
+    status.textContent = `恢复完成：别人回我新增 ${res.inAdded} 条（共 ${res.inTotal} 条），我回别人新增 ${res.outAdded} 条（共 ${res.outTotal} 条）${res.settingsRestored ? '，设置已同步' : ''}${skipped ? `，跳过 ${skipped} 条无效记录` : ''}。`;
     await render();
   } finally {
     btn.disabled = false;

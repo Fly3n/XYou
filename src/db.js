@@ -60,12 +60,17 @@ const cache = new Map(); // `${表名}\n${账号}` -> Promise<rows>
 const cacheKey = (account, name) => `${name}\n${account}`;
 const forget = (account, names) => names.forEach((n) => cache.delete(cacheKey(account, n)));
 
-/** 写入事件，返回 { added, updated }：内容完全未变时跳过写库也不清缓存，补齐新字段时计入 updated。 */
+/** 写入事件，返回 { added, updated }：内容完全未变时跳过写库也不清缓存，补齐新字段或异常中断时立即失效缓存。 */
 export async function putEventsDetailed(account, events, name = STORE) {
   if (!events.length) return { added: 0, updated: 0 };
-  const result = await putRows(account, events, name);
-  if (result.added > 0 || result.updated > 0) forget(account, [name]);
-  return result;
+  try {
+    const result = await putRows(account, events, name);
+    if (result.added > 0 || result.updated > 0) forget(account, [name]);
+    return result;
+  } catch (err) {
+    forget(account, [name]);
+    throw err;
+  }
 }
 
 /** 写入事件，返回其中新增（此前不存在）的条数。 */
@@ -117,7 +122,10 @@ async function putRows(account, events, name) {
         }
       };
     }
+    const prevAdded = added;
+    const prevUpdated = updated;
     await done(tx);
+    if (added > prevAdded || updated > prevUpdated) forget(account, [name]);
   }
   return { added, updated };
 }

@@ -181,8 +181,12 @@ export async function importBackup(account, backup, { allowMissingAccountId = fa
       error: '这份备份缺少账号 ID，无法核实归属。请确认属于当前账号后再合并。',
     };
   }
-  const cleanIn = (Array.isArray(backup.inbound) ? backup.inbound : []).map(sanitizeInboundEvent).filter(Boolean);
-  const cleanOut = (Array.isArray(backup.out) ? backup.out : []).map(sanitizeOutboundEvent).filter(Boolean);
+  const rawIn = Array.isArray(backup.inbound) ? backup.inbound : [];
+  const rawOut = Array.isArray(backup.out) ? backup.out : [];
+  const cleanIn = rawIn.map(sanitizeInboundEvent).filter(Boolean);
+  const cleanOut = rawOut.map(sanitizeOutboundEvent).filter(Boolean);
+  const inSkipped = rawIn.length - cleanIn.length;
+  const outSkipped = rawOut.length - cleanOut.length;
   const cleanOutPublic = cleanOut.filter((e) => !e.own);
   const cleanOutOwn = cleanOut.filter((e) => e.own);
   if (!tryAcquireBusy()) return { error: '正在处理本机数据，请稍后再恢复备份。' };
@@ -220,7 +224,7 @@ export async function importBackup(account, backup, { allowMissingAccountId = fa
       }
     }
     await refreshSnapshot(account);
-    return { ok: true, inTotal: cleanIn.length, inAdded, outTotal: cleanOutPublic.length, outAdded, settingsRestored, aiTagsAdded };
+    return { ok: true, inTotal: cleanIn.length, inAdded, inSkipped, outTotal: cleanOutPublic.length, outAdded, outSkipped, settingsRestored, aiTagsAdded };
   } finally {
     releaseBusy();
   }
