@@ -346,7 +346,10 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
           outOnly.set(e.root_user_id, row);
         } else {
           if (e.created_at > row.last) row.last = e.created_at;
-          if (!row.handle && e.root_handle) row.handle = e.root_handle;
+          if ((!row.handle || row.handle === String(e.root_user_id)) && e.root_handle) {
+            row.handle = e.root_handle;
+            if (!row.name || row.name === String(e.root_user_id)) row.name = e.root_handle;
+          }
         }
       }
     }

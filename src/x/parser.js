@@ -122,7 +122,7 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
           const blue = typeof u.is_blue_verified === 'boolean'
             ? u.is_blue_verified
             : (typeof u.legacy?.is_blue_verified === 'boolean' ? u.legacy.is_blue_verified : null);
-          const relSrc = [u.relationship_perspectives, u.legacy, u].find((s) => s && typeof s === 'object' && ('following' in s || 'followed_by' in s));
+          const relSrc = [u.relationship_perspectives, u.legacy, u].find((s) => s && typeof s === 'object' && (typeof s.following === 'boolean' || typeof s.followed_by === 'boolean'));
           const rel = relSrc
             ? (relSrc.following === true && relSrc.followed_by === true ? 'mutual'
               : relSrc.followed_by === true ? 'fan'
@@ -213,7 +213,7 @@ function buildMentionResult({ tweets, users, entryIds, bottomCursor }, me, inspe
       : (typeof author.ext_is_blue_verified === 'boolean' ? author.ext_is_blue_verified : null);
     const authorRel = typeof author.rel === 'string'
       ? author.rel
-      : (('following' in author || 'followed_by' in author)
+      : ((typeof author.following === 'boolean' || typeof author.followed_by === 'boolean')
         ? (author.following === true && author.followed_by === true ? 'mutual'
           : author.followed_by === true ? 'fan'
           : author.following === true ? 'following'

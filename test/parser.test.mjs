@@ -661,6 +661,7 @@ test('parseNotificationsTap：同时提取作者关注关系 rel（mutual/fan/fo
                     mkEntry('9402', '32', 'f1', { following: false, followed_by: true }, false),
                     mkEntry('9403', '33', 'g1', { following: true, followed_by: false }),
                     mkEntry('9404', '34', 'n1', { following: false, followed_by: false }),
+                    mkEntry('9405', '35', 'u1', { following: null, followed_by: null }),
                   ],
                 }],
               },
@@ -676,4 +677,5 @@ test('parseNotificationsTap：同时提取作者关注关系 rel（mutual/fan/fo
   assert.deepEqual(metaById['32'], { id: '32', blue: false, rel: 'fan' });
   assert.deepEqual(metaById['33'], { id: '33', rel: 'following' });
   assert.deepEqual(metaById['34'], { id: '34', rel: 'none' });
+  assert.equal(metaById['35'], undefined, 'following/followed_by 为 null 时不得产出 rel=none');
 });
