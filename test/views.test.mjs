@@ -186,15 +186,16 @@ function makeTweetArticle(tid, { withNativeAnalytics = false } = {}) {
   return { article, group, likeSlot, bmSlot };
 }
 
-test('formatViews：统一按 K/M 紧凑格式化（不用汉字万）并带精确查看数提示', () => {
+test('formatViews：小于一万显示千分位整数，过万显示 K、百万起显示 M，并带精确查看数提示', () => {
   const { api } = createViewsSandbox();
   assert.deepEqual({ ...api.formatViews(0, 'zh-CN') }, { label: '0', title: '0 次查看' });
   assert.deepEqual({ ...api.formatViews(426, 'zh-CN') }, { label: '426', title: '426 次查看' });
-  assert.deepEqual({ ...api.formatViews(1280, 'zh-CN') }, { label: '1.3K', title: '1,280 次查看' });
+  assert.deepEqual({ ...api.formatViews(8234, 'zh-CN') }, { label: '8,234', title: '8,234 次查看' });
+  assert.deepEqual({ ...api.formatViews(9999, 'zh-CN') }, { label: '9,999', title: '9,999 次查看' });
   assert.deepEqual({ ...api.formatViews(10000, 'zh-CN') }, { label: '10K', title: '10,000 次查看' });
   assert.deepEqual({ ...api.formatViews(12500, 'zh-CN') }, { label: '12.5K', title: '12,500 次查看' });
   assert.deepEqual({ ...api.formatViews(125000, 'zh-CN') }, { label: '125K', title: '125,000 次查看' });
-  assert.deepEqual({ ...api.formatViews(1500, 'en') }, { label: '1.5K', title: '1,500 views' });
+  assert.deepEqual({ ...api.formatViews(1500, 'en') }, { label: '1,500', title: '1,500 views' });
   assert.deepEqual({ ...api.formatViews(2400000, 'en') }, { label: '2.4M', title: '2,400,000 views' });
   assert.equal(api.formatViews(null, 'zh-CN'), null);
   assert.equal(api.formatViews(-1, 'zh-CN'), null);

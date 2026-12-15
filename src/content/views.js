@@ -35,7 +35,7 @@
   }
 
   /**
-   * 统一按 K / M 紧凑格式化浏览量（不显示汉字「万」），悬浮 title 显示精确千分位数字。
+   * 统一按 X 经典规则格式化浏览量：<10,000 显示千分位整数（如 8,234），过万显示 K（如 10K、12.5K、125K），百万起显示 M（如 1.2M）。
    * @param {number|null|undefined} rawViews
    * @param {string} [lang]
    * @returns {{ label: string, title: string } | null}
@@ -50,10 +50,10 @@
     let label;
     if (n >= 1_000_000) {
       label = `${n >= 10_000_000 ? Math.floor(n / 1_000_000) : trimFixed1(n / 1_000_000)}M`;
-    } else if (n >= 1_000) {
+    } else if (n >= 10_000) {
       label = `${n >= 100_000 ? Math.floor(n / 1_000) : trimFixed1(n / 1_000)}K`;
     } else {
-      label = String(n);
+      label = exact;
     }
     const title = zh ? `${exact} 次查看` : `${exact} views`;
     return { label, title };
