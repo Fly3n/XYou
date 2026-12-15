@@ -1,0 +1,247 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+
+const pageCoreCode = readFileSync(new URL('../src/content/page-core.js', import.meta.url), 'utf8');
+const viewsCode = readFileSync(new URL('../src/content/views.js', import.meta.url), 'utf8');
+
+function createEl(tag, attrs = {}) {
+  const el = {
+    tagName: String(tag).toUpperCase(),
+    nodeType: 1,
+    className: attrs.className || '',
+    textContent: attrs.textContent || '',
+    dataset: {},
+    attrs: { ...attrs },
+    children: [],
+    parentElement: null,
+    title: '',
+    get nextElementSibling() {
+      if (!this.parentElement) return null;
+      const idx = this.parentElement.children.indexOf(this);
+      return idx >= 0 ? this.parentElement.children[idx + 1] || null : null;
+    },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    appendChild(n) {
+      this.append(n);
+      return n;
+    },
+    append(...nodes) {
+      for (const n of nodes) {
+        n.parentElement = this;
+        this.children.push(n);
+      }
+    },
+    insertBefore(node, ref) {
+      if (node.parentElement) {
+        const oldIdx = node.parentElement.children.indexOf(node);
+        if (oldIdx >= 0) node.parentElement.children.splice(oldIdx, 1);
+      }
+      node.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, node);
+      else this.children.push(node);
+    },
+    remove() {
+      if (!this.parentElement) return;
+      const idx = this.parentElement.children.indexOf(this);
+      if (idx >= 0) this.parentElement.children.splice(idx, 1);
+      this.parentElement = null;
+    },
+    matches(sel) {
+      return sel.split(',').some((part) => {
+        const s = part.trim();
+        if (s === '.xir-views') return this.className.split(/\s+/).includes('xir-views');
+        if (s === '.xir-views-num') return this.className.split(/\s+/).includes('xir-views-num');
+        if (s === 'article[data-testid="tweet"]') return this.tagName === 'ARTICLE' && this.attrs['data-testid'] === 'tweet';
+        if (s === '[data-testid="User-Name"]') return this.attrs['data-testid'] === 'User-Name';
+        if (s === '[data-testid="like"]') return this.attrs['data-testid'] === 'like';
+        if (s === '[data-testid="unlike"]') return this.attrs['data-testid'] === 'unlike';
+        if (s === '[data-testid="reply"]') return this.attrs['data-testid'] === 'reply';
+        if (s === '[data-testid="bookmark"]') return this.attrs['data-testid'] === 'bookmark';
+        if (s === '[data-testid="removeBookmark"]') return this.attrs['data-testid'] === 'removeBookmark';
+        if (s === '[role="group"]') return this.attrs.role === 'group';
+        if (s === 'a[href*="/status/"]') return this.tagName === 'A' && String(this.attrs.href || '').includes('/status/');
+        if (s === 'a[href*="/analytics"]') return this.tagName === 'A' && String(this.attrs.href || '').includes('/analytics');
+        if (s === 'time') return this.tagName === 'TIME';
+        if (s === 'svg path') return this.tagName === 'PATH' && this.parentElement?.tagName === 'SVG';
+        return false;
+      });
+    },
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    contains(other) {
+      let cur = other;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (c.matches(sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
+    },
+  };
+  return el;
+}
+
+function createViewsSandbox(opts = {}) {
+  let observeCount = 0;
+  let disconnectCount = 0;
+  let storageListener = null;
+  const session = opts.session || { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const snapData = {
+    'snap:uid-1': opts.snap || {
+      show: { views: true },
+    },
+  };
+  const body = opts.body ?? createEl('body');
+  const doc = {
+    documentElement: { lang: opts.lang || 'zh-CN' },
+    visibilityState: 'visible',
+    body,
+    createElement: (tag) => createEl(tag),
+    createElementNS: (_ns, tag) => createEl(tag),
+    querySelector: (sel) => body?.querySelector(sel) || null,
+    querySelectorAll: (sel) => body?.querySelectorAll(sel) || [],
+    addEventListener: () => {},
+  };
+  const sandbox = {
+    location: { pathname: '/home' },
+    document: doc,
+    getComputedStyle: () => ({ backgroundColor: opts.dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)' }),
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class {
+      observe() { observeCount++; }
+      disconnect() { disconnectCount++; }
+    },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: { get: async (k) => ({ [k]: snapData[k] }) },
+        onChanged: { addListener: (fn) => { storageListener = fn; } },
+      },
+    },
+    XIRRel: opts.XIRRel || {
+      session: () => session,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: () => null,
+    },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
+  runInNewContext(viewsCode, sandbox);
+  return {
+    api: sandbox.XIRViews,
+    body,
+    getCounts: () => ({ observeCount, disconnectCount }),
+    triggerSnap: (newValue) => storageListener?.({ 'snap:uid-1': { newValue } }, 'local'),
+  };
+}
+
+function makeTweetArticle(tid, { withNativeAnalytics = false } = {}) {
+  const article = createEl('article', { 'data-testid': 'tweet' });
+  const nameEl = createEl('div', { 'data-testid': 'User-Name' });
+  const statusLink = createEl('a', { href: `/alice/status/${tid}` });
+  statusLink.append(createEl('time'));
+  const group = createEl('div', { role: 'group' });
+
+  const replySlot = createEl('div');
+  replySlot.append(createEl('button', { 'data-testid': 'reply' }));
+  const likeSlot = createEl('div');
+  likeSlot.append(createEl('button', { 'data-testid': 'like' }));
+  const bmSlot = createEl('div');
+  bmSlot.append(createEl('button', { 'data-testid': 'bookmark' }));
+
+  group.append(replySlot, likeSlot);
+  if (withNativeAnalytics) {
+    const nativeSlot = createEl('div');
+    nativeSlot.append(createEl('a', { href: `/alice/status/${tid}/analytics` }));
+    group.append(nativeSlot);
+  }
+  group.append(bmSlot);
+  article.append(nameEl, statusLink, group);
+  return { article, group, likeSlot, bmSlot };
+}
+
+test('formatViews：中文与英文按 X 原生习惯格式化并带精确查看数提示', () => {
+  const { api } = createViewsSandbox();
+  assert.deepEqual({ ...api.formatViews(0, 'zh-CN') }, { label: '0', title: '0 次查看' });
+  assert.deepEqual({ ...api.formatViews(426, 'zh-CN') }, { label: '426', title: '426 次查看' });
+  assert.deepEqual({ ...api.formatViews(1280, 'zh-CN') }, { label: '1,280', title: '1,280 次查看' });
+  assert.deepEqual({ ...api.formatViews(12500, 'zh-CN') }, { label: '1.3万', title: '12,500 次查看' });
+  assert.deepEqual({ ...api.formatViews(10000, 'zh-CN') }, { label: '1万', title: '10,000 次查看' });
+  assert.deepEqual({ ...api.formatViews(12500, 'en') }, { label: '12K', title: '12,500 views' });
+  assert.deepEqual({ ...api.formatViews(1500, 'en') }, { label: '1.5K', title: '1,500 views' });
+  assert.deepEqual({ ...api.formatViews(2400000, 'en') }, { label: '2.4M', title: '2,400,000 views' });
+  assert.equal(api.formatViews(null, 'zh-CN'), null);
+  assert.equal(api.formatViews(-1, 'zh-CN'), null);
+});
+
+test('views.js 挂载位置与防重复：插在点赞右侧、书签左侧，原生已有浏览量则跳过', async () => {
+  const metrics = {
+    '1001': { id: '1001', views: 12345 },
+    '1002': { id: '1002', views: 888 },
+  };
+  const body = createEl('body');
+  const t1 = makeTweetArticle('1001');
+  const t2 = makeTweetArticle('1002', { withNativeAnalytics: true });
+  body.append(t1.article, t2.article);
+
+  const stableSession = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const { api, triggerSnap, getCounts } = createViewsSandbox({
+    body,
+    dark: true,
+    session: stableSession,
+    XIRRel: {
+      session: () => stableSession,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: (id) => metrics[id] || null,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  api.scanPage();
+
+  // t1：插在 likeSlot 之后、bmSlot 之前
+  const idxLike = t1.group.children.indexOf(t1.likeSlot);
+  const idxBm = t1.group.children.indexOf(t1.bmSlot);
+  const viewsEl = t1.group.querySelector('.xir-views');
+  assert.ok(viewsEl, '正常推文应插入 .xir-views');
+  assert.equal(t1.group.children.indexOf(viewsEl), idxLike + 1, '应紧跟点赞槽位之后');
+  assert.equal(idxBm, idxLike + 2, '应在书签槽位之前');
+  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '1.2万');
+  assert.equal(viewsEl.title, '12,345 次查看');
+  assert.equal(viewsEl.dataset.xirTheme, 'dark');
+
+  // t2：原生已有 /analytics 入口，绝不重复插入
+  assert.equal(t2.group.querySelector('.xir-views'), null, '原生已显示浏览量时应跳过');
+
+  // 关闭开关后立刻 disconnect 观察器并清理 DOM
+  const beforeDis = getCounts().disconnectCount;
+  triggerSnap({ show: { views: false } });
+  assert.ok(getCounts().disconnectCount > beforeDis, '关闭开关应断开观察器');
+  assert.equal(t1.group.querySelector('.xir-views'), null, '关闭开关应清理已注入节点');
+});

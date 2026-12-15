@@ -475,3 +475,64 @@ article.xir-ai-hidden {
 }
 .xir-reload-close:hover { color: #fff; }
 
+/* ---- 推文浏览量恢复显示（精确对齐 X 原生底部操作栏柱状图按钮与悬浮圆晕） ---- */
+.xir-views {
+  display: flex;
+  flex: 1 1 0%;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  color: rgb(83, 100, 113);
+}
+.xir-views[data-xir-theme="dark"] {
+  color: rgb(113, 118, 123);
+}
+.xir-views-inner {
+  display: inline-flex;
+  align-items: center;
+  min-height: 20px;
+  color: inherit;
+  cursor: default;
+  user-select: none;
+  transition: color 0.2s ease;
+}
+.xir-views-inner:hover {
+  color: rgb(29, 155, 240);
+}
+.xir-views-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18.75px;
+  height: 18.75px;
+  flex-shrink: 0;
+}
+.xir-views-halo {
+  position: absolute;
+  inset: -8px;
+  border-radius: 9999px;
+  background: transparent;
+  transition: background-color 0.2s ease;
+  pointer-events: none;
+}
+.xir-views-inner:hover .xir-views-halo {
+  background: rgba(29, 155, 240, 0.1);
+}
+.xir-views-icon svg {
+  position: relative;
+  width: 18.75px;
+  height: 18.75px;
+  fill: currentColor;
+}
+.xir-views-num {
+  padding: 0 4px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+

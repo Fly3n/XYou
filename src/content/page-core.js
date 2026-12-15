@@ -12,7 +12,7 @@ const XIRPage = (() => {
     menu: '[role="menu"]',
   };
   const RESERVED = new Set(['home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag']);
-  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
+  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
 

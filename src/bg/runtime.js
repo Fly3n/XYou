@@ -163,6 +163,7 @@ export async function refreshSnapshot(account) {
       aiHideHome: rules.aiHideHome,
       aiHideNotifications: rules.aiHideNotifications,
       aiHideReplies: rules.aiHideReplies,
+      views: rules.showViews,
       velocity: rules.showVelocity,
       schedule: rules.showSchedule,
     },

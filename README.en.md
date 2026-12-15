@@ -26,7 +26,7 @@ An open-source, local-first Chrome extension (Manifest V3, vanilla JS, zero buil
 - **Inbound replies (determines rank)**: Direct level-1 replies to your root posts only.
 - **Outbound replies (displayed as "You replied N")**: Your direct level-1 replies to others' root posts.
 - **Flexible windows**: Switch between **7 / 15 / 30 / 60 / 90 days** locally with zero network calls; data rolls over after 90 days with an 80-day backup reminder.
-- **Period-wide search**: Default view shows ranked users meeting your threshold & Top N; typing a query searches **everyone who interacted with you in the selected period** (unranked users are clearly marked and still support clicking to view up to 50 recent two-way replies).
+- **Period-wide search & status filters**: Default view shows ranked users meeting your threshold & Top N, with combinable filters for **Blue Verified**, **Mutual**, and **Follower (follows you, not followed back)** (Mutual + Follower union to show everyone following you, intersected with Blue Verified); typing a query searches **everyone who interacted with you in the selected period** (unranked users are clearly marked and still support clicking to view up to 50 recent two-way replies).
 - **JSON Backup & Restore**: One-click export of all records, settings, and a self-describing `_readme` schema (ready for cross-device migration or AI analysis). Restore merges safely by post ID without overwriting existing known fields.
 
 ### 2. 100% Zero Active Requests (Pure Passive Tap)
@@ -43,6 +43,7 @@ Zero Active Fetch:
 - **`M` Context Badge**: Marks notifications belonging to threads under your own posts (all nesting levels).
 - **Share Menu "Copy Original Text"**: Copies full post text (including collapsed long `note_tweet` posts), expands `t.co` links, and attaches direct image / highest-bitrate mp4 URLs.
 - **Manual AI Account Tagging** (off by default): Tag accounts locally by numeric `userId` via post `···` menus or popup member details, render an `AI` badge with 8 customizable colors on timelines, replies, notifications, and profile headers, optionally CSS-hide tagged accounts on the Home feed, Notifications, and/or post replies without breaking React virtual scrolling, exclude them from the leaderboard by default (still searchable in period-wide search), manage the list in Settings, and persist across JSON backups and 90-day pruning.
+- **Post View Count** (off by default): Passively reuses `views.count` to restore X's native bottom action-bar view counter beside Like (skips automatically when native analytics is already shown), with zero extra requests.
 - **Post Velocity Badge** (off by default): Passively reuses already-loaded `views.count` and timestamps to show hourly view velocity right beside top-right post actions on non-reply main posts within a 72-hour active window (≥ 100 views, 15-minute smoothing, green → soft-red → solid-red heat tiers adapting to X light/dark themes); disconnects its observer immediately when toggled off.
 - **Optional Schedule Helper** (off by default for new accounts): Adds quick time slots inside X's native schedule modal with configurable daily window (`00:00–24:00`) and slot step (`15m / 30m / 1h / 1.5h / 2h`), automatic collision avoidance, and never clicks Confirm for you.
 

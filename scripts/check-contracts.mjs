@@ -76,6 +76,7 @@ function checkModuleIsolation() {
     'src/content/share-copy.js',
     'src/content/ai-tag.js',
     'src/content/velocity.js',
+    'src/content/views.js',
   ]);
 
   for (const file of jsFiles) {

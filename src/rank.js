@@ -36,6 +36,7 @@ export const DEFAULT_RULES = {
   aiHideNotifications: false, // 通知列表隐藏已标 AI 账号
   aiHideReplies: false, // 帖子评论区隐藏已标 AI 账号
   aiExcludeBoard: true, // 已标 AI 账号不计入回复榜（与名次小药丸）
+  showViews: false, // 推文浏览量恢复显示总开关（新账号默认关闭）
   showVelocity: false, // 推文流速角标总开关（新账号默认关闭）
   showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
@@ -76,6 +77,7 @@ export function cleanRules(raw = {}) {
     aiHideNotifications: raw.aiHideNotifications === true,
     aiHideReplies: raw.aiHideReplies === true,
     aiExcludeBoard: raw.aiExcludeBoard !== false,
+    showViews: raw.showViews === true,
     showVelocity: raw.showVelocity === true,
     showSchedule: raw.showSchedule === true,
     debugLog: raw.debugLog === true,

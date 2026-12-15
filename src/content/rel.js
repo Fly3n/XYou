@@ -279,7 +279,7 @@ const XIRRel = (() => {
     collectFlags = {
       needRel: show.rel !== false,
       needText: show.shareCopy !== false,
-      needMetrics: show.velocity === true,
+      needMetrics: show.velocity === true || show.views === true,
     };
     if (!collectFlags.needRel) rel.clear();
     if (!collectFlags.needText) tweetTexts.clear();
