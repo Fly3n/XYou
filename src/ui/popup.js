@@ -871,19 +871,19 @@ function syncFilterBtns() {
   if (blueBtn) {
     blueBtn.classList.toggle('on', view.blueOnly);
     blueBtn.setAttribute('aria-pressed', String(view.blueOnly));
-    blueBtn.title = view.blueOnly ? '已启用蓝 V 筛选，点击取消' : '只看蓝 V 账号';
+    blueBtn.setAttribute('aria-label', view.blueOnly ? '已启用蓝 V 筛选，点击取消' : '只看蓝 V 账号');
   }
   const mutualBtn = $('relMutual');
   if (mutualBtn) {
     mutualBtn.classList.toggle('on', view.relMutual);
     mutualBtn.setAttribute('aria-pressed', String(view.relMutual));
-    mutualBtn.title = view.relMutual ? '已启用互关筛选，点击取消' : '只看互关账号（可与「粉丝」同时勾选看全部关注我的人）';
+    mutualBtn.setAttribute('aria-label', view.relMutual ? '已启用互关筛选，点击取消' : '只看互关账号');
   }
   const fanBtn = $('relFan');
   if (fanBtn) {
     fanBtn.classList.toggle('on', view.relFan);
     fanBtn.setAttribute('aria-pressed', String(view.relFan));
-    fanBtn.title = view.relFan ? '已启用粉丝筛选（他关注我、我未关注他），点击取消' : '只看单向粉丝（他关注我、我未关注他）；可与「互关」同时勾选';
+    fanBtn.setAttribute('aria-label', view.relFan ? '已启用单向粉丝筛选，点击取消' : '只看单向粉丝');
   }
 }
 

@@ -49,12 +49,19 @@
       </div>
       <div class="filter-bar">
         <div class="filter-pills" role="group" aria-label="榜单筛选">
-          <button type="button" id="blueOnly" class="filter-pill filter-blue" aria-pressed="false" title="只看蓝 V 账号">
+          <button type="button" id="blueOnly" class="filter-pill filter-blue" aria-pressed="false" aria-label="只看蓝 V 账号">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22.25 12c0-1.43-.88-2.67-2.19-3.34.46-1.39.2-2.9-.81-3.91s-2.52-1.27-3.91-.81c-.66-1.31-1.91-2.19-3.34-2.19s-2.67.88-3.33 2.19c-1.4-.46-2.91-.2-3.92.81s-1.26 2.52-.8 3.91c-1.31.67-2.2 1.91-2.2 3.34s.89 2.67 2.2 3.34c-.46 1.39-.21 2.9.8 3.91s2.52 1.26 3.91.81c.67 1.31 1.91 2.19 3.34 2.19s2.68-.88 3.34-2.19c1.39.45 2.9.2 3.91-.81s1.27-2.52.81-3.91c1.31-.67 2.19-1.91 2.19-3.34zm-11.71 4.2L6.8 12.46l1.41-1.42 2.26 2.26 4.8-5.23 1.47 1.36-6.2 6.77z"/></svg>
             <span>蓝 V</span>
+            <span class="filter-tip" role="tooltip">只看蓝 V 账号（可与互关 / 粉丝组合）</span>
           </button>
-          <button type="button" id="relMutual" class="filter-pill filter-mutual" aria-pressed="false" title="只看互关账号">互关</button>
-          <button type="button" id="relFan" class="filter-pill filter-fan" aria-pressed="false" title="只看单向粉丝（他关注我、我未关注他）；同时选中「互关」与「粉丝」可看全部关注我的人">粉丝</button>
+          <button type="button" id="relMutual" class="filter-pill filter-mutual" aria-pressed="false" aria-label="只看互关账号">
+            <span>互关</span>
+            <span class="filter-tip" role="tooltip">只看互相已关注（可与粉丝多选合并）</span>
+          </button>
+          <button type="button" id="relFan" class="filter-pill filter-fan" aria-pressed="false" aria-label="只看单向粉丝">
+            <span>粉丝</span>
+            <span class="filter-tip" role="tooltip">只看单向粉丝（他关注我、我未关注他）</span>
+          </button>
         </div>
         <span class="toolbar-stat" id="boardHint" hidden></span>
       </div>
@@ -107,7 +114,10 @@
 
         <div class="switch-row sync-row">
           <label class="switch-main" for="tapInEnabled">
-            <span class="switch-text">别人回我</span>
+            <span class="switch-text sync-label">
+              <span class="sync-icon sync-icon-in" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/></svg></span>
+              <span>别人回我</span>
+            </span>
             <span class="read-at" id="inLastAt"></span>
           </label>
           <button type="button" class="q" data-tip="tip-in-auto" aria-label="别人回我旁听说明">?</button>
@@ -122,7 +132,10 @@
 
         <div class="switch-row sync-row">
           <label class="switch-main" for="tapOutEnabled">
-            <span class="switch-text">我回别人</span>
+            <span class="switch-text sync-label">
+              <span class="sync-icon sync-icon-out" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M1.5 2 15 8 1.5 14l2.2-6z"/></svg></span>
+              <span>我回别人</span>
+            </span>
             <span class="read-at" id="outLastAt"></span>
           </label>
           <button type="button" class="q" data-tip="tip-out-auto" aria-label="我回别人旁听说明">?</button>
@@ -148,43 +161,98 @@
         <div class="tip" id="tip-show" hidden>
           <p class="tip-lead">仅对已开启本插件的 X 账号生效，渲染零额外请求：</p>
           <ul>
-            <li><b>小药丸</b>：在榜上用户名旁显示名次、他回我次数与（已有记录时）我回他次数。</li>
-            <li><b>关系小标</b>：<b>互</b> = 互关，<b>粉</b> = 对方关注了你。</li>
-            <li><b>通知标 M</b>：在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
-            <li><b>复制原文</b>：推文分享菜单中直接复制全文（含折叠长文与展开链接）。</li>
-            <li><b>推文浏览量</b>：在推文底部操作栏还原官方样式浏览量显示（纯旁听、零请求，原生已显示时自动跳过）。</li>
-            <li><b>推文流速</b>：在活跃主帖旁显示每小时浏览增速（纯旁听、零请求）。</li>
-            <li><b>手动 AI 标记</b>：在推文「···」菜单或弹窗明细中私密标记 AI 账号，可选隐藏其在通知/评论区的显示并排除出榜单。</li>
+            <li><b>互动小药丸</b>：在榜上用户名旁显示名次、他回我次数与（已有记录时）我回他次数。</li>
+            <li><b>关系小标</b>：<b>互</b> = 互相已关注，<b>粉</b> = 他关注了我、但我未关注他（与榜单「互关 / 粉丝」筛选口径完全一致）。</li>
+            <li><b>通知归属标 M</b>：仅在通知列表标出发生在你帖子下的回复（覆盖一/二/三级讨论）。</li>
+            <li><b>复制原文</b>：推文分享菜单顶部一键复制全文（含折叠长文、展开外链与媒体直链）。</li>
+            <li><b>推文浏览量</b>：在信息流推文底部还原浏览数（详情页主帖官方已有显示，自动跳过）。</li>
+            <li><b>推文流速</b>：在 72 小时活跃主帖右上角显示每小时浏览增速（纯旁听、零请求）。</li>
+            <li><b>AI 账号标记</b>：在推文「···」菜单或弹窗明细中私密标记 AI 账号，可选隐藏显示并排除出榜单。</li>
             <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位；关闭后同步停用排期旁听。</li>
           </ul>
         </div>
 
-        <label class="switch-row">
-          <span class="switch-text">小药丸（名次 · 他回我 · 我回他）</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">互动小药丸</span>
+              <span class="feat-demo-pill" data-xir-c="blue" aria-hidden="true">
+                <svg viewBox="0 0 16 16"><path d="M1.5 14h3.5V8H1.5zM6.25 14h3.5V2.5h-3.5zM11 14h3.5V10H11z"/></svg><span>3</span>
+                <svg viewBox="0 0 16 16"><path d="M3 2h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 15v-3H3a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/></svg><span>12</span>
+                <svg viewBox="0 0 16 16"><path d="M1.5 2 15 8 1.5 14l2.2-6z"/></svg><span>8</span>
+              </span>
+            </span>
+            <span class="feat-desc">用户名旁显示名次、他回我与我回他次数</span>
+          </span>
           <input type="checkbox" class="switch" id="showRank">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">关系小标（互 / 粉）</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">关系小标</span>
+              <span class="feat-demo-chips" aria-hidden="true">
+                <span class="xir-chip" data-xir-k="mutual">互</span>
+                <span class="xir-chip" data-xir-k="fan">粉</span>
+              </span>
+            </span>
+            <span class="feat-desc">互 = 互关，粉 = 他关注我、我未关注他</span>
+          </span>
           <input type="checkbox" class="switch" id="showRel">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">通知列表在我帖子下的回复标 M</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">通知归属标</span>
+              <span class="xir-chip feat-demo-chip" data-xir-k="me" aria-hidden="true">M</span>
+            </span>
+            <span class="feat-desc">通知页标出发生在我帖子下的回复</span>
+          </span>
           <input type="checkbox" class="switch" id="showPlace">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">推文分享菜单「复制原文」</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">复制原文</span>
+              <span class="feat-demo-tag" aria-hidden="true">📋 复制原文</span>
+            </span>
+            <span class="feat-desc">推文分享菜单顶部一键复制全文与外链</span>
+          </span>
           <input type="checkbox" class="switch" id="showShareCopy">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">推文浏览量</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">推文浏览量</span>
+              <span class="feat-demo-views" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M8.75 21V3h2v18h-2zM18 21V8.5h2V21h-2zM4 21l.004-10h2L6 21H4zm9.248 0v-7h2v7h-2z"/></svg>
+                <span>12.5K</span>
+              </span>
+            </span>
+            <span class="feat-desc">信息流底部还原浏览数（详情页不重复）</span>
+          </span>
           <input type="checkbox" class="switch" id="showViews">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">推文流速角标</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">推文流速</span>
+              <span class="feat-demo-vel" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+                <span>1.7K/h</span>
+              </span>
+            </span>
+            <span class="feat-desc">活跃主帖右上角显示每小时浏览增速</span>
+          </span>
           <input type="checkbox" class="switch" id="showVelocity">
         </label>
-        <label class="switch-row">
-          <span class="switch-text">手动 AI 账号标记与隐藏</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">AI 账号标记与隐藏</span>
+              <span class="feat-demo-ai" aria-hidden="true">🤖</span>
+            </span>
+            <span class="feat-desc">推文菜单私密打标，可选隐藏与不计入榜单</span>
+          </span>
           <input type="checkbox" class="switch" id="showAiTag">
         </label>
         <div class="sub-opts" id="aiTagOpts" hidden>
@@ -200,8 +268,14 @@
             </div>
           </details>
         </div>
-        <label class="switch-row">
-          <span class="switch-text">发帖排期快捷档期</span>
+        <label class="switch-row feat-row">
+          <span class="feat-info">
+            <span class="feat-head">
+              <span class="feat-title">发帖排期快捷档期</span>
+              <span class="feat-demo-tag" aria-hidden="true">🕒 下一空档</span>
+            </span>
+            <span class="feat-desc">排期弹窗一键填时间档，绝不代点发布</span>
+          </span>
           <input type="checkbox" class="switch" id="showSchedule">
         </label>
         <div class="sched-opts" id="scheduleOpts" hidden>

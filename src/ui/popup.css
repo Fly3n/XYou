@@ -192,7 +192,158 @@ button.danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b
   cursor: pointer;
 }
 .switch-text { flex: 0 1 auto; min-width: 0; }
+.sync-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+.sync-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.sync-icon svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+}
+.sync-icon-out {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+}
 .sync-row .read-at { flex: 1 1 auto; text-align: center; }
+
+/* 设置页「页面显示」可视化样品行 */
+.feat-row {
+  padding: 5px 0;
+  gap: 10px;
+}
+.feat-row + .feat-row {
+  border-top: 1px dashed var(--line);
+}
+.feat-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.feat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.feat-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.3;
+}
+.feat-desc {
+  font-size: 11px;
+  color: var(--dim);
+  line-height: 1.35;
+}
+.feat-demo-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--xir-bg);
+  color: var(--xir-fg);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.feat-demo-pill svg {
+  width: 9px;
+  height: 9px;
+  fill: currentColor;
+  opacity: 0.9;
+}
+.feat-demo-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.feat-demo-chips .xir-chip,
+.feat-demo-chip {
+  margin-left: 0;
+  height: 16px;
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+.feat-demo-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--dim);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+.feat-demo-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 17px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--dim);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.feat-demo-views svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+}
+.feat-demo-vel {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 17px;
+  padding: 0 6px 0 5px;
+  border-radius: 999px;
+  background: rgba(244, 33, 46, 0.1);
+  color: #f4212e;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.feat-demo-vel svg {
+  width: 10px;
+  height: 10px;
+}
+.feat-demo-ai {
+  font-size: 13px;
+  line-height: 1;
+}
+@media (prefers-color-scheme: dark) {
+  .feat-demo-vel {
+    background: rgba(255, 107, 107, 0.16);
+    color: #ff8a8a;
+  }
+}
 input.switch {
   appearance: none;
   -webkit-appearance: none;
@@ -395,6 +546,7 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   flex: 0 0 auto;
 }
 .filter-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -407,6 +559,37 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1;
+}
+.filter-tip {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  transform: translateY(-2px);
+  z-index: 30;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 20, 25, 0.94);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease, transform 0.1s ease;
+}
+.filter-pill:hover .filter-tip,
+.filter-pill:focus-visible .filter-tip {
+  opacity: 1;
+  transform: translateY(0);
+}
+@media (prefers-color-scheme: dark) {
+  .filter-tip {
+    background: rgba(39, 44, 48, 0.98);
+    color: #e7e9ea;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
 }
 .filter-pill svg {
   width: 13px;
