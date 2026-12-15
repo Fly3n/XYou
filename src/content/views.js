@@ -35,7 +35,7 @@
   }
 
   /**
-   * 统一按 X 经典规则格式化浏览量：<10,000 显示千分位整数（如 8,234），过万显示 K（如 10K、12.5K、125K），百万起显示 M（如 1.2M）。
+   * 统一按 X 经典规则格式化浏览量：<10,000 显示千分位整数（如 7,899），过万四舍五入取整显示 K（如 10K、12K、126K），百万起保留 1 位小数显示 M（如 1.2M）。
    * @param {number|null|undefined} rawViews
    * @param {string} [lang]
    * @returns {{ label: string, title: string } | null}
@@ -49,9 +49,11 @@
     const zh = isZhLang(lang);
     let label;
     if (n >= 1_000_000) {
-      label = `${n >= 10_000_000 ? Math.floor(n / 1_000_000) : trimFixed1(n / 1_000_000)}M`;
+      const m10 = Math.round(n / 100_000);
+      label = `${m10 % 10 === 0 ? m10 / 10 : (m10 / 10).toFixed(1)}M`;
     } else if (n >= 10_000) {
-      label = `${n >= 100_000 ? Math.floor(n / 1_000) : trimFixed1(n / 1_000)}K`;
+      const k = Math.round(n / 1_000);
+      label = k >= 1_000 ? '1M' : `${k}K`;
     } else {
       label = exact;
     }
