@@ -498,6 +498,15 @@ test('x-web SSR 首屏无 fetch 兜底：requestHydrate 经私有通道只读同
     'client:9001:core': { user_results: { __ref: 'client:9001:ur' } },
     'client:9001:ur': { result: { __ref: 'VXNlcjox' } },
     'VXNlcjox': { rest_id: '1' },
+    'VHdlZXQ69002': {
+      __id: 'VHdlZXQ69002',
+      __typename: 'Tweet',
+      rest_id: '9002',
+      views: { __ref: 'client:9002:views' },
+      reply_to_results: { __ref: 'client:9002:rto' },
+    },
+    'client:9002:views': { __typename: 'ViewCountInfo', count: '520' },
+    'client:9002:rto': { result: { __ref: 'VHdlZXQ69001' } },
   };
   const fakeEnv = {
     getStore: () => ({
@@ -544,4 +553,8 @@ test('x-web SSR 首屏无 fetch 兜底：requestHydrate 经私有通道只读同
   assert.equal(m?.views, 76);
   assert.equal(m?.createdAt, 1797400000000);
   assert.equal(m?.uid, '1');
+  assert.equal(m?.isReply, false);
+  const mReply = isolated.XIRRel.tweetMetric('9002');
+  assert.equal(mReply?.views, 520);
+  assert.equal(mReply?.isReply, true, 'Relay Store 中 reply_to_results.result 引用须正确识别为回复帖，防止误挂流速角标');
 });

@@ -76,8 +76,9 @@
       if (!source || typeof source.getRecordIDs !== 'function' || typeof source.get !== 'function') return;
       const deref = (v) => (v && typeof v === 'object' && typeof v.__ref === 'string' ? source.get(v.__ref) : v);
       const out = [];
-      for (const recId of source.getRecordIDs()) {
-        const rec = source.get(recId);
+      const recIds = source.getRecordIDs();
+      for (let i = recIds.length - 1; i >= 0; i--) {
+        const rec = source.get(recIds[i]);
         if (!rec || rec.__typename !== 'Tweet' || typeof rec.rest_id !== 'string') continue;
         const viewsRec = deref(rec.views);
         const count = viewsRec?.count;
@@ -85,6 +86,8 @@
         const detailsRec = deref(rec.details);
         const legacyRec = deref(rec.legacy);
         const replyToRec = deref(rec.reply_to_results);
+        const replyToTarget = deref(replyToRec?.result);
+        const replyToId = replyToRec?.rest_id || replyToTarget?.rest_id || null;
         const rtRec = deref(rec.retweeted_tweet_results) || deref(rec.retweeted_status_result);
         const coreRec = deref(rec.core);
         const userRes = deref(coreRec?.user_results) || deref(coreRec?.user_result);
@@ -102,7 +105,7 @@
                 },
               }
             : {}),
-          ...(replyToRec?.rest_id ? { reply_to_results: { rest_id: replyToRec.rest_id } } : {}),
+          ...(replyToId ? { reply_to_results: { rest_id: replyToId } } : {}),
           ...(rtRec?.rest_id || rtRec?.result ? { retweeted_tweet_results: { rest_id: rtRec.rest_id || '1' } } : {}),
           ...(author?.rest_id ? { core: { user_results: { result: { rest_id: author.rest_id } } } } : {}),
         };
