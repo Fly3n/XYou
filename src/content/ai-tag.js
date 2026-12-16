@@ -250,7 +250,7 @@
       const name = latest.name || target.name || handle;
       closeMenu(dropdown);
       if (!uid) {
-        showToast('暂未获取到该账号 ID，请刷新页面后重试', true);
+        showToast('暂未获取到该账号 ID，请切换标签或滚动加载后重试', true);
         return;
       }
       const res = await sendForSession({
@@ -333,12 +333,11 @@
     return null;
   }
 
-  document.addEventListener('click', (e) => {
-    if (!isActive()) return;
-    const caret = findCaretButton(e.target);
+  function armCaretMenu(target) {
+    const caret = findCaretButton(target);
     const article = caret ? XIRPage.closestTweet(caret) : null;
     if (!caret || !article) {
-      if (pendingCaret && !e.target?.closest?.(`${SEL.dropdown}, ${SEL.menu}`)) stopMenuWatch();
+      if (pendingCaret && !target?.closest?.(`${SEL.dropdown}, ${SEL.menu}`)) stopMenuWatch();
       return;
     }
     const nameEl = XIRPage.mainAuthorOf(article);
@@ -352,6 +351,17 @@
     menuWatchTimer = setTimeout(stopMenuWatch, MENU_PENDING_TTL_MS);
     if (document.body) menuObserver.observe(document.body, { childList: true, subtree: true });
     scheduleMenuInject();
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!isActive()) return;
+    armCaretMenu(e.target);
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (!isActive() || (e.key !== 'Enter' && e.key !== ' ')) return;
+    const caret = findCaretButton(e.target);
+    if (caret) armCaretMenu(caret);
   }, true);
 
   // ---------- 快照与会话生命周期 ----------

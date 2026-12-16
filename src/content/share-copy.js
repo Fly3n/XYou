@@ -86,9 +86,9 @@
   function isShareButton(btn, article) {
     if (!btn || !article) return false;
     if (btn.getAttribute('data-testid') === 'share' || btn.getAttribute('data-engagement-action') === 'share') return true;
+    if (btn.querySelector?.(SEL.shareIcon)) return true;
     const group = btn.closest(SEL.actionGroup);
     if (!group || !article.contains(group)) return false;
-    if (btn.querySelector?.(SEL.shareIcon)) return true;
     const path = btn.querySelector('svg path')?.getAttribute('d') || '';
     if (path.startsWith(SHARE_ICON_PREFIX)) return true;
     const label = (btn.getAttribute('aria-label') || '').toLowerCase();
@@ -208,7 +208,10 @@
     for (const dropdown of candidates) {
       if (seen.has(dropdown)) continue;
       seen.add(dropdown);
-      if (dropdown.querySelector('.xir-copy-item')) continue;
+      if (dropdown.querySelector('.xir-copy-item')) {
+        stopShareWatch();
+        return;
+      }
       const anchor = findShareMenuAnchor(dropdown);
       if (!anchor) continue;
       const source = pendingShare;

@@ -324,7 +324,7 @@ const XIRRel = (() => {
   const dataListeners = new Set();
   const api = {
     extract, formatTweetText, relOf, placeOf, rel, usersByHandle, usersById, userByHandle, userById, tweets, convOwners, tweetTexts, tweetText, tweetMetrics, tweetMetric,
-    notificationsTaps: [], repliesTaps: [], postsTaps: [],
+    notificationsTaps: [], repliesTaps: [], postsTaps: [], scheduledTaps: [],
     onNotificationsTap: null, onRepliesTap: null, onPostsTap: null,
     onChange: null, onDataChange: (fn) => dataListeners.add(fn), onUserMeta: null, onCreateTweetTap: null, onScheduledTap: null, onPostEvent: null,
   };
@@ -487,6 +487,7 @@ const XIRRel = (() => {
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;
     api.postsTaps.length = 0;
+    api.scheduledTaps.length = 0;
     if (session && typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
       const snapKey = `snap:${session.account}`;
       Promise.resolve().then(() => chrome.storage.local.get(snapKey)).then((stored) => {
@@ -564,7 +565,11 @@ const XIRRel = (() => {
       }
       if (data.top === 'FetchScheduledTweets' || data.top === 'scheduledPostsQuery' || data.top === 'composeOpeningsScheduledListQuery') {
         try {
-          api.onScheduledTap?.(tapText);
+          if (api.onScheduledTap) api.onScheduledTap(tapText);
+          else {
+            api.scheduledTaps.push(tapText);
+            if (api.scheduledTaps.length > 4) api.scheduledTaps.shift();
+          }
         } catch {
           // 忽略
         }

@@ -880,4 +880,9 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   const allOuterAuthors = XIRPage.authorsOf(outerArt);
   assert.ok(allOuterAuthors.includes(outerAuthor) && allOuterAuthors.includes(qAuthorBox), 'authorsOf 应同时返回主帖与引用帖作者容器');
   outerArt.remove();
+
+  // 裸 <a> 作为 nameEl 时 handleOf 应直接读取自身 href，RESERVED 应覆盖新增保留路由
+  const bareLink = makeDomEl('a', { href: '/alice', textContent: 'Alice' });
+  assert.equal(XIRPage.handleOf(bareLink), 'alice', 'nameEl 本身为非空文本 <a> 时 handleOf 不得返回 null');
+  assert.equal(XIRPage.handleOf(makeDomEl('a', { href: '/premium_sign_up', textContent: 'Premium' })), null, 'RESERVED 应拦截 premium_sign_up');
 });

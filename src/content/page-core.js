@@ -22,6 +22,7 @@ const XIRPage = (() => {
     'money', 'articles', 'spaces', 'creators', 'pro', 'business', 'history', 'ads',
     'monetization', 'affiliates', 'subscriptions', 'following', 'followers', 'verified',
     'analytics', 'media', 'highlights', 'likes', 'creator-studio',
+    'premium_sign_up', 'logout', 'login', 'signup', 'account', 'tos', 'privacy',
   ]);
   const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
 
@@ -89,6 +90,10 @@ const XIRPage = (() => {
 
   function handleOf(nameEl) {
     if (!nameEl) return null;
+    if (nameEl.tagName === 'A' && ownTextOf(nameEl).trim()) {
+      const m = nameEl.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
+      if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
+    }
     for (const a of nameEl.querySelectorAll?.('a[href^="/"]') || []) {
       // 跳过无文本的图标/附属组织徽标链接（如 <a href="/anomalyco"><img alt="Anomaly"></a>）
       if (!ownTextOf(a).trim()) continue;

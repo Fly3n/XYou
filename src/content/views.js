@@ -136,9 +136,9 @@
     const groups = article.querySelectorAll ? [...article.querySelectorAll(SEL.group)] : [];
     let group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (findActionEl(g, SEL.like, SEL.likeIcon) || findActionEl(g, SEL.reply, SEL.replyIcon))) || null;
     if (!group && article.querySelectorAll) {
-      const likes = [...article.querySelectorAll(SEL.like)];
+      const likes = [...article.querySelectorAll(SEL.like), ...article.querySelectorAll(SEL.likeIcon)];
       const likeHit = likes.find((el) => !isInsideQuote(el, article, nameEl));
-      const replies = !likeHit ? [...article.querySelectorAll(SEL.reply)] : [];
+      const replies = !likeHit ? [...article.querySelectorAll(SEL.reply), ...article.querySelectorAll(SEL.replyIcon)] : [];
       const anchor = likeHit || replies.find((el) => !isInsideQuote(el, article, nameEl)) || null;
       if (anchor) {
         let cur = anchor.parentElement;

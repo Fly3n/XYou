@@ -156,7 +156,7 @@
       if (!meta || !matchMetaSession(meta)) return;
       const header = (name) => this.getResponseHeader(name);
       if (this.responseType === '' || this.responseType === 'text') post(this.responseText, meta, header, this.status);
-      else if (this.responseType === 'json') post(JSON.stringify(this.response), meta, header, this.status);
+      else if (this.responseType === 'json') post(jsonStringify(this.response), meta, header, this.status);
     } catch {
       // 忽略
     }

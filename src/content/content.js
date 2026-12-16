@@ -124,6 +124,7 @@
     for (const item of XIRRel.notificationsTaps.splice(0)) XIRRel.onNotificationsTap(item);
     for (const item of XIRRel.repliesTaps.splice(0)) XIRRel.onRepliesTap(item);
     for (const item of XIRRel.postsTaps.splice(0)) XIRRel.onPostsTap(item);
+    for (const item of (XIRRel.scheduledTaps || []).splice(0)) XIRRel.onScheduledTap?.(item);
   }
 
   function useSnap(snap) {
