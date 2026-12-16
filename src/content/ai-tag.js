@@ -276,9 +276,9 @@
       // 跳过分享菜单（含「复制链接」），避免与 share-copy 混在一起
       const looksLikeShare = items.some((it) => /复制链接|copy link/i.test(it.textContent || ''));
       if (looksLikeShare) continue;
-      const anchor = items[items.length - 1];
+      const anchor = items[0];
       const item = buildAiMenuItem(anchor, pendingCaret, dropdown);
-      anchor.insertAdjacentElement('afterend', item);
+      anchor.insertAdjacentElement('beforebegin', item);
       stopMenuWatch();
       return;
     }

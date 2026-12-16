@@ -519,6 +519,7 @@ test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] �
 
   const injected = menu.querySelector('.xir-ai-menu-item');
   assert.ok(injected, '应在 x-web 更多菜单注入 AI 菜单项');
+  assert.equal(menu.children[0], injected, 'AI 菜单项应插在更多菜单最上方');
   assert.ok(injected.querySelector('span')?.querySelector('svg'), '不得清空包裹 <svg> 的 <span>');
   assert.equal(injected.querySelector('div.flex-1')?.textContent, '取消 AI 标记', '文案应写入 div.flex-1');
 });
