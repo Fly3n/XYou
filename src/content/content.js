@@ -362,7 +362,16 @@
 
   function rescan() {
     const myHandle = (detectHandle() || currentSession?.handle)?.toLowerCase() || null;
-    for (const nameEl of XIRPage.authorsOf(document)) mark(nameEl, myHandle);
+    const validHosts = new Set();
+    for (const nameEl of XIRPage.authorsOf(document)) {
+      const host = XIRPage.badgeHostOf(nameEl) || nameEl;
+      if (host) validHosts.add(host);
+      mark(nameEl, myHandle);
+    }
+    // 清理因页面 DOM 局部切换残留的孤儿标签（如旧头像或失效节点），确保每条推文绝不出现双份
+    for (const stale of document.querySelectorAll('.xir-badge, .xir-rel, .xir-place')) {
+      if (!validHosts.has(stale.parentElement)) stale.remove();
+    }
     checkDomStructure();
   }
 

@@ -783,4 +783,32 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   assert.ok(zViews, '0 互动回复无 role="group" 时也应渲染 .xir-views');
   assert.equal(zeroBar.children.indexOf(zViews), zeroBar.children.indexOf(zLike) + 1, '应插在 like 槽位之后');
   assert.equal(zeroBar.children.indexOf(zViews) + 1, zeroBar.children.indexOf(zBm), '应插在 bookmark 槽位之前');
+
+  // ---- 详情页焦点主帖含 -ms-12 头像与展开的「回复 @xxx」提示时，绝不误标头像或回复提示 ----
+  const focalDup = makeDomEl('article');
+  const avatarWrap = makeDomEl('div', { class: 'relative z-10 shrink-0' });
+  const avatarLink = makeDomEl('a', { href: '/skynet_tiantian' });
+  const avatarDiv = makeDomEl('div', { class: 'x-avatar' });
+  avatarDiv.append(makeDomEl('img', { alt: '@skynet_tiantian' }));
+  avatarLink.append(avatarDiv);
+  avatarWrap.append(avatarLink);
+
+  const realAuthor = makeDomEl('div', { class: 'flex flex-col items-start min-w-0' });
+  const nameRow = makeDomEl('span');
+  nameRow.append(makeDomEl('a', { href: '/skynet_tiantian', textContent: '冻梨dlidex' }));
+  const handleRow = makeDomEl('span');
+  handleRow.append(makeDomEl('a', { href: '/skynet_tiantian', textContent: '@skynet_tiantian' }));
+  realAuthor.append(nameRow, handleRow);
+
+  const replyHint = makeDomEl('div', { class: 'flex flex-col items-start gap-2' });
+  const replyHintInner = makeDomEl('div', { textContent: '回复 ' });
+  replyHintInner.append(makeDomEl('a', { href: '/skynet_tiantian', textContent: '@skynet_tiantian' }));
+  replyHint.append(replyHintInner);
+
+  focalDup.append(avatarWrap, realAuthor, replyHint);
+  body.append(focalDup);
+  assert.equal(XIRPage.mainAuthorOf(focalDup), realAuthor, '应只命中真实作者块，绝不命中头像或「回复 @xxx」提示');
+  const dupAuthors = XIRPage.authorsOf(focalDup);
+  assert.equal(dupAuthors.length, 1, '焦点主帖只应返回 1 个作者容器，绝不重复');
+  assert.equal(dupAuthors[0], realAuthor);
 });

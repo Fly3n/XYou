@@ -80,8 +80,17 @@ const XIRPage = (() => {
     const candidates = [...(article.querySelectorAll?.(SEL.xwebDetailAuthor) || [])].filter((el) => {
       const owner = el.closest?.(SEL.article);
       if (owner && owner !== article) return false;
-      if (el.querySelector?.('[id$="-text"], [role="group"]')) return false;
-      return /@[A-Za-z0-9_]{1,15}\b/.test(el.textContent || '') && Boolean(handleOf(el));
+      if (el.closest?.('form, [role="textbox"], [contenteditable]')) return false;
+      if (el.querySelector?.('[id$="-text"], [role="group"], .x-avatar, img')) return false;
+      const text = (el.textContent || '').trim();
+      if (/^(?:回复|Replying to)\s*@/i.test(text)) return false;
+      const h = handleOf(el);
+      if (!h) return false;
+      const hasProfileLink = [...(el.querySelectorAll?.('a[href^="/"]') || [])].some((a) => {
+        const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
+        return m && m[1].toLowerCase() === h;
+      });
+      return hasProfileLink && /@[A-Za-z0-9_]{1,15}\b/.test(text);
     });
     if (!candidates.length) return null;
     return candidates.find((el) => !candidates.some((other) => other !== el && el.contains?.(other)))
@@ -99,15 +108,20 @@ const XIRPage = (() => {
     }
     const detailAuthor = findDetailAuthor(article);
     if (detailAuthor) return detailAuthor;
-    // 通知页回复项或引用帖兜底：找头部非正文/非头像/非操作栏的个人主页链接容器
+    // 通知页回复项或引用帖兜底：找头部非正文/非头像/非操作栏/非回复提示的个人主页链接容器
     for (const a of article.querySelectorAll?.('a[href^="/"]') || []) {
       const owner = a.closest?.(SEL.article);
       if (owner && owner !== article) continue;
-      if (a.closest?.('[data-post-avatar], [id$="-text"], [role="group"]')) continue;
+      if (a.querySelector?.('.x-avatar, img')) continue;
+      if (a.closest?.('[data-post-avatar], .x-avatar, [id$="-text"], [role="group"], form, [role="textbox"], [contenteditable]')) continue;
       const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
       if (!m || RESERVED.has(m[1].toLowerCase())) continue;
       const box = a.parentElement;
-      if (box && box !== article && !box.querySelector?.('[role="group"]')) return box;
+      if (box && box !== article && !box.querySelector?.('[role="group"], .x-avatar, img')) {
+        if (/^(?:回复|Replying to)\s*@/i.test((box.textContent || '').trim())) continue;
+        return box;
+      }
+      if (/^(?:回复|Replying to)\s*@/i.test((a.parentElement?.textContent || '').trim())) continue;
       return a;
     }
     return null;
