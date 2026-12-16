@@ -155,8 +155,10 @@ const XIRSchedule = (() => {
 
   /**
    * 生成某一天（从 dayOffset = 0 今天起）的档位列表。
-   * 已到点/已过去的档直接隐藏；未过点的档只要在小幅浮动上限（+3 分钟且不越出当天窗口）内
-   * 仍存在 >= earliestAllowedTs 的合法分钟就保留，否则自动顺延到下一档（跨午夜 00:00 同样适用）。
+   * 已到点/已过去的档直接隐藏；未过点的档须同时满足两项才保留（均不越出当天窗口）：
+   * - 小幅浮动上限（+3 分钟）>= now + 5 分钟（避免临近开点时把整点/半点档拖偏太远）；
+   * - 档位自身搜索半径（+searchMax，默认半小时档为 +15 分钟）>= earliestAllowedTs（刚发主帖/已发排期缓冲），
+   *   使刚发帖后的下一档与未来已排期行为一致，不会因刚发在 XX:04–XX:14 / XX:34–XX:44 而被跳过（跨午夜 00:00 同样适用）。
    */
   function buildDaySlots({ nowTs = Date.now(), dayOffset = 0, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
     const cfg = resolveConfig(config);
@@ -166,13 +168,15 @@ const XIRSchedule = (() => {
     const dayStart = base.getTime();
     const dayMin = dayStart + cfg.startMin * MIN_MS;
     const dayMax = dayStart + cfg.endMin * MIN_MS;
+    const fromNow = nowTs + MIN_FUTURE_MS;
     const minTs = earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs);
     const slots = [];
     for (let m = cfg.startMin; m <= cfg.endMin; m += cfg.stepMin) {
       const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(m / 60), m % 60, 0, 0);
       const ts = d.getTime();
       if (ts <= nowTs) continue;
-      if (Math.min(dayMax, ts + SLOT_JITTER_MAX * MIN_MS) < minTs) continue;
+      if (Math.min(dayMax, ts + SLOT_JITTER_MAX * MIN_MS) < fromNow) continue;
+      if (Math.min(dayMax, ts + cfg.searchMax * MIN_MS) < minTs) continue;
       const items = conflictsFor(ts, combined, cfg.conflictMs);
       let tooClose = false;
       let occupied = items.length > 0;

@@ -41,13 +41,47 @@ test('排期档位：07:00–24:00 半小时一档，过去与过近的档跳过
     }
   }
 
-  // 12:19 刚发过主帖，12:20 打开：12:19 + 30m = 12:49 > 12:33，跳过 12:30 从 13:00 开始
+  // 12:19 刚发过主帖，12:20 打开：12:19 + 30m = 12:49 > 12:45（12:30 + 15m），跳过 12:30 从 13:00 开始
   const justPosted = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 19) });
   assert.equal(justPosted.slots[0].label, '13:00');
-  // 12:05 刚发过主帖，12:20 打开：12:05 + 30m = 12:35 > 12:33，同样跳过 12:30 从 13:00 开始
+  // 12:05 刚发过主帖，12:20 打开：12:05 + 30m = 12:35 <= 12:45（12:30 + 15m），保留 12:30 档
   const postedEarlier = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 5) });
-  assert.equal(postedEarlier.slots[0].label, '13:00');
-  // 12:02 刚发过主帖，12:20 打开：12:02 + 30m = 12:32 <= 12:33，12:30 档保留且自动落在 12:32–12:33
+  assert.equal(postedEarlier.slots[0].label, '12:30');
+  for (const r of [0, 0.5, 0.99]) {
+    const pickedNext = globalThis.XIRSchedule.pickJitteredTime(at(12, 30), { nowTs: at(12, 20), lastPostAt: at(12, 5), random: () => r, mode: 'next' });
+    assert.ok(pickedNext >= at(12, 35) && pickedNext <= at(12, 45), `12:05 刚发主帖后下一空档应落在 12:35–12:45，实际 ${new Date(pickedNext).toTimeString()}`);
+    const pickedSlot = globalThis.XIRSchedule.pickJitteredTime(at(12, 30), { nowTs: at(12, 20), lastPostAt: at(12, 5), random: () => r, mode: 'slot' });
+    assert.ok(pickedSlot >= at(12, 35) && pickedSlot <= at(12, 37), `12:05 刚发主帖后手点 12:30 档应就近落在 12:35–12:37，实际 ${new Date(pickedSlot).toTimeString()}`);
+  }
+  // 真实场景回归：13:36 已发排期/主帖、13:50 打开，下一档应为 14:00（落 14:06–14:15）而非直接跳到 14:30
+  for (const ctx of [
+    { recentSent: [{ id: 'sent-1336', executeAt: at(13, 36) }], lastPostAt: 0 },
+    { recentSent: [], lastPostAt: at(13, 36) },
+  ]) {
+    const day1400 = buildDaySlots({ nowTs: at(13, 50), dayOffset: 0, scheduled: [{ id: 'next-2001', executeAt: at(20, 1) }], ...ctx });
+    assert.equal(day1400.slots[0].label, '14:00');
+    assert.equal(day1400.slots[0].occupied, false);
+    for (const r of [0, 0.5, 0.99]) {
+      const pickedNext = globalThis.XIRSchedule.pickJitteredTime(at(14, 0), { nowTs: at(13, 50), ...ctx, random: () => r, mode: 'next' });
+      assert.ok(pickedNext >= at(14, 6) && pickedNext <= at(14, 15), `13:36 已发后下一空档应落在 14:06–14:15，实际 ${new Date(pickedNext).toTimeString()}`);
+      const pickedSlot = globalThis.XIRSchedule.pickJitteredTime(at(14, 0), { nowTs: at(13, 50), ...ctx, random: () => r, mode: 'slot' });
+      assert.ok(pickedSlot >= at(14, 6) && pickedSlot <= at(14, 8), `13:36 已发后手点 14:00 档应落在 14:06–14:08，实际 ${new Date(pickedSlot).toTimeString()}`);
+    }
+  }
+  // 13:46 已发、13:50 打开：13:46 + 30m = 14:16 > 14:15，自动跳过 14:00 从 14:30 开始
+  const sent1346 = buildDaySlots({ nowTs: at(13, 50), dayOffset: 0, lastPostAt: at(13, 46) });
+  assert.equal(sent1346.slots[0].label, '14:30');
+  // 13:36 已发 + 14:28 已有排期：14:00 档内无法同时满足 >=14:06 且距 14:28 >=25m（<=14:03），自动标为夹缝不可用
+  const tightGap = buildDaySlots({
+    nowTs: at(13, 50),
+    dayOffset: 0,
+    recentSent: [{ id: 'sent-1336', executeAt: at(13, 36) }],
+    scheduled: [{ id: 'next-1428', executeAt: at(14, 28) }],
+  });
+  assert.equal(tightGap.slots[0].label, '14:00');
+  assert.equal(tightGap.slots[0].occupied, true);
+  assert.equal(tightGap.slots[0].tooClose, true);
+  // 12:02 刚发过主帖，12:20 打开：12:02 + 30m = 12:32 <= 12:33，12:30 档保留且手点自动落在 12:32–12:33
   const postedEdge = buildDaySlots({ nowTs: at(12, 20), dayOffset: 0, lastPostAt: at(12, 2) });
   assert.equal(postedEdge.slots[0].label, '12:30');
   for (const r of [0, 0.5, 0.99]) {
