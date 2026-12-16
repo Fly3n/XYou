@@ -59,7 +59,7 @@
 ### 6. 页面关系、归属与完整原文旁听（`rel.js`，纯内存不落盘）
 
 - 旁听页面常规时间线与详情接口（含 `HomeTimeline`、`NotificationsTimeline` 等），内存中提取：
-  - 关注关系：`relationship_perspectives.following / followed_by`、顶层 `is_following` 与旧 `legacy` 字段；蓝 V 状态兼容 `verification.is_blue_verified` 与顶层 `is_blue_verified`；粉丝数兼容 `relationship_counts.followers` 与 `legacy.followers_count`。
+  - 关注关系：`relationship_perspectives.following / followed_by` 与旧 `legacy` 字段（不使用单侧 `is_following` 伪造 `followedBy: false`，严格守住空值不覆盖已知事实）；蓝 V 状态兼容 `verification.is_blue_verified` 与顶层 `is_blue_verified`；粉丝数兼容 `relationship_counts.followers` 与 `legacy.followers_count`。
   - 帖子归属：对话根帖与一级回复的作者 ID（`convOwners`），兼容 `reply_to_results` / `reply_to_user_results` 与 `legacy.in_reply_to_*`。
   - 推文完整原文：`article.article_results`、`note_tweet.note_tweet_results`、`details.full_text` / `legacy.full_text`、`url_entities` / `entities.urls`、`quoted_status_permalink` 与 `media_entities2` / `extended_entities.media`（视频取最高码率 mp4）。
 
@@ -67,5 +67,5 @@
 
 1. **新版 `createTweetNoteTweetMutation` / `CreateScheduledTweet` / `DeleteScheduledTweet` 实发载荷**：已在代码侧兼容 op 名与新旧 Tweet 字段，待开启 72 小时调试日志在真实账号实际发长文与增删排期后复测载荷细节。
 2. **通知页「全部」/「优先」（`timelineType: "All" | "Priority"`）折叠形态**：若 X 对密集回复出现新折叠条目，可通过开启 72 小时调试日志导出 `inbound_tap` 事件核对 `nonTweetKinds` 与 `decisions`。
-3. **关系 / `M` 旁听字段兼容性**：`relationship_perspectives` / `is_following` 如遇 X 改版，仅不显示小标，不影响榜单。
+3. **关系 / `M` 旁听字段兼容性**：`relationship_perspectives` / 旧 `legacy` 如遇 X 改版，仅不显示小标，不影响榜单。
 4. **X 发版导致的结构变更**：接口解析失败时不静默吞错或冒充空结果，结构不符即记录异常或提示用户。
