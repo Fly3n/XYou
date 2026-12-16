@@ -2,7 +2,7 @@
 // CreateScheduledTweet / DeleteScheduledTweet 增量维护，并保留最近 24 小时已到点发出的排期作为上一条参考。
 import { kvGet, kvSet, keys, getSettings } from '../db.js';
 import { record } from '../diagnostics.js';
-import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, parseMyLatestPost, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../x/parser.js';
+import { parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, parseMyLatestPost, repliesTapTargetUserId, repliesTapTargetScreenName, repliesTapHasCursor, ParseError } from '../x/parser.js';
 import { now, serial } from './runtime.js';
 import { senderAccount } from './accounts.js';
 
@@ -185,11 +185,18 @@ export async function handlePostsTap(msg, sender) {
   if (!me?.enabled) return {};
   if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   const targetUserId = repliesTapTargetUserId(url);
-  if (targetUserId && me.userId && targetUserId !== me.userId) {
-    await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
-    return { skipped: 'other_user' };
-  }
-  if (!targetUserId) {
+  const targetScreenName = targetUserId ? null : repliesTapTargetScreenName(url);
+  if (targetUserId) {
+    if (me.userId && targetUserId !== me.userId) {
+      await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
+      return { skipped: 'other_user' };
+    }
+  } else if (targetScreenName) {
+    if (!me.handle || targetScreenName.toLowerCase() !== me.handle.toLowerCase()) {
+      await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
+      return { skipped: 'other_user' };
+    }
+  } else {
     await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'missing_target_user' });
     return { ok: false, skipped: true };
   }

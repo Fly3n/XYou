@@ -153,3 +153,74 @@ test('userMeta 增量校准：全站浏览仅收录互动库内成员，明确�
   assert.equal(row.blue_verified, false);
   assert.equal(row.rel, 'none');
 });
+
+test('新版 x-web 通知旁听：api.x.com + timelineType Priority + snake_case 信封与新字段入库', async () => {
+  const now = Date.now();
+  const priorityUrl = 'https://api.x.com/graphql/H1/NotificationsTimeline?variables=' + encodeURIComponent(JSON.stringify({ timelineType: 'Priority', count: 40 }));
+  const xwebBody = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            notification_timeline: {
+              timeline: {
+                instructions: [{
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    {
+                      entry_id: 'notif-follow',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        client_event_info: { element: 'users_followed_you' },
+                        itemContent: { __typename: 'TimelineNotification', icon: 'person_icon' },
+                      },
+                    },
+                    {
+                      entry_id: 'notif-reply-7501',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        itemContent: {
+                          __typename: 'TimelineTweet',
+                          tweet_results: {
+                            result: {
+                              __typename: 'Tweet',
+                              rest_id: '7501',
+                              core: {
+                                user_results: {
+                                  result: {
+                                    __typename: 'User',
+                                    rest_id: '55',
+                                    core: { screen_name: 'XWebFan', name: '新版粉丝' },
+                                    avatar: { image_url: 'https://pbs.twimg.com/55.jpg' },
+                                    relationship_perspectives: { following: false, followed_by: true },
+                                    verification: { is_blue_verified: true },
+                                  },
+                                },
+                              },
+                              details: { created_at_ms: now - 15_000, full_text: '@Me 新前端通知测试' },
+                              legacy: { conversation_id_str: '850' },
+                              reply_to_results: { rest_id: '850' },
+                              reply_to_user_results: { rest_id: '1', result: { rest_id: '1', core: { screen_name: 'Me' } } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  ],
+                }],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  await send({ type: 'setSettings', account: 'me', patch: { tapInEnabled: true } });
+  const r = await pageSend({ type: 'xir:inbound:tap', url: priorityUrl, status: 200, text: JSON.stringify(xwebBody) });
+  assert.equal(r.ok, true);
+  assert.equal(r.added, 1);
+  assert.equal(r.timeline, 'Priority');
+  assert.equal(store['userMeta:me']['55'].blue, true);
+  assert.equal(store['userMeta:me']['55'].rel, 'fan');
+});

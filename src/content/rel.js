@@ -36,7 +36,9 @@ const XIRRel = (() => {
    * @returns {{ text: string, isNote: boolean } | null}
    */
   function formatTweetText(o, t) {
-    if (!t || typeof t !== 'object') return null;
+    if ((!o || typeof o !== 'object') && (!t || typeof t !== 'object')) return null;
+    const legacy = t && typeof t === 'object' ? t : {};
+    const details = o?.details && typeof o.details === 'object' ? o.details : null;
     const article = o?.article?.article_results?.result || null;
     const articleBlocks = Array.isArray(article?.content_state?.blocks) ? article.content_state.blocks : null;
     if (articleBlocks?.length) {
@@ -52,9 +54,13 @@ const XIRRel = (() => {
     const isNote = typeof note?.text === 'string' && note.text.length > 0;
     let raw = isNote
       ? note.text
-      : (typeof t.full_text === 'string' ? t.full_text : typeof t.text === 'string' ? t.text : '');
-    if (!isNote && raw && Array.isArray(t.display_text_range) && Number.isInteger(t.display_text_range[0]) && t.display_text_range[0] > 0) {
-      raw = Array.from(raw).slice(t.display_text_range[0]).join('');
+      : (typeof details?.full_text === 'string' ? details.full_text
+        : typeof legacy.full_text === 'string' ? legacy.full_text
+        : typeof legacy.text === 'string' ? legacy.text : '');
+    const displayRange = Array.isArray(details?.display_text_range) ? details.display_text_range
+      : Array.isArray(legacy.display_text_range) ? legacy.display_text_range : null;
+    if (!isNote && raw && displayRange && Number.isInteger(displayRange[0]) && displayRange[0] > 0) {
+      raw = Array.from(raw).slice(displayRange[0]).join('');
     }
     let text = decodeHtml(raw);
 
@@ -68,9 +74,10 @@ const XIRRel = (() => {
         }
       }
     };
-    collectUrls(t.entities?.urls);
+    collectUrls(o?.url_entities);
+    collectUrls(legacy.entities?.urls);
     collectUrls(note?.entity_set?.urls);
-    const qp = o?.quoted_status_permalink;
+    const qp = o?.quoted_status_permalink || legacy.quoted_status_permalink;
     if (typeof qp?.url === 'string' && qp.url && typeof qp?.expanded === 'string' && qp.expanded) {
       urlMap.set(qp.url, qp.expanded);
     }
@@ -79,9 +86,11 @@ const XIRRel = (() => {
     }
 
     // 媒体短链替换为具体直链；长文 note_tweet 不含尾部媒体短链时追加在末尾
-    const mediaList = Array.isArray(t.extended_entities?.media) && t.extended_entities.media.length
-      ? t.extended_entities.media
-      : Array.isArray(t.entities?.media) ? t.entities.media : [];
+    const mediaList = Array.isArray(o?.media_entities2) && o.media_entities2.length
+      ? o.media_entities2
+      : Array.isArray(legacy.extended_entities?.media) && legacy.extended_entities.media.length
+        ? legacy.extended_entities.media
+        : Array.isArray(legacy.entities?.media) ? legacy.entities.media : [];
     const byShort = new Map();
     const extraMedia = [];
     const pushUnique = (arr, val) => {
@@ -124,7 +133,7 @@ const XIRRel = (() => {
 
   // 跳过与关系/帖子/原文/指标完全无关的巨型子树，降低全树 DFS 开销
   const SKIP_KEYS = new Set([
-    'clientEventInfo', 'ext_media_color', 'birdwatch_pivot', 'richtext',
+    'clientEventInfo', 'client_event_info', 'ext_media_color', 'birdwatch_pivot', 'richtext',
     'card', 'unified_card', 'promotedMetadata', 'feedbackInfo',
     'quick_promote_eligibility', 'edit_control', 'professional', 'affiliates_highlighted_label',
   ]);
@@ -163,56 +172,83 @@ const XIRRel = (() => {
       if (handle && typeof handle === 'string' && uid && !o.conversation_id_str && !lg?.conversation_id_str) {
         const lower = handle.toLowerCase();
         const name = o.core?.name || lg?.name || o.name || handle;
-        const rawFollowers = needMetrics ? (lg?.followers_count ?? o.followers_count) : null;
+        const rawFollowers = needMetrics ? (o.relationship_counts?.followers ?? lg?.followers_count ?? o.followers_count) : null;
         const followers = rawFollowers != null && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
         profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
         // 关系字段只在为真时出现的情况也有，但 null/undefined 属于未知，必须至少有一个明确的布尔值才算已知
         const relSrc = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && (typeof s.following === 'boolean' || typeof s.followed_by === 'boolean'));
-        if (needRel && relSrc) {
-          users.push({ id: uid, handle: lower, following: relSrc.following === true, followedBy: relSrc.followed_by === true });
+        const relObj = relSrc
+          ? { following: relSrc.following === true, followedBy: relSrc.followed_by === true }
+          : (typeof o.is_following === 'boolean' ? { following: o.is_following, followedBy: false } : null);
+        if (needRel && relObj) {
+          users.push({ id: uid, handle: lower, ...relObj });
         }
-        const blue = typeof o.is_blue_verified === 'boolean'
-          ? o.is_blue_verified
-          : (typeof lg?.is_blue_verified === 'boolean' ? lg.is_blue_verified : null);
-        if (blue !== null || relSrc) {
+        const blue = typeof o.verification?.is_blue_verified === 'boolean'
+          ? o.verification.is_blue_verified
+          : typeof o.is_blue_verified === 'boolean'
+            ? o.is_blue_verified
+            : (typeof lg?.is_blue_verified === 'boolean' ? lg.is_blue_verified : null);
+        if (blue !== null || relObj) {
           userMeta.push({
             id: uid,
             ...(blue !== null ? { blue } : {}),
-            ...(relSrc ? { rel: relOf({ following: relSrc.following === true, followedBy: relSrc.followed_by === true }) } : {}),
+            ...(relObj ? { rel: relOf(relObj) } : {}),
           });
         }
       }
-      // 帖子：GraphQL 是 { rest_id, legacy: { conversation_id_str, ... } }，REST 是帖子对象本身；
+      // 帖子：GraphQL 是 { rest_id, details?, legacy: { conversation_id_str, ... } }，REST 是帖子对象本身；
       // GraphQL 外层已合入 legacy 后标记 seenLegacy，避免再次把内层 legacy 当独立帖子重提、丢失外层 note_tweet/quoted_status_permalink
-      const t = lg?.conversation_id_str ? lg : (!seenLegacy.has(o) && typeof o.conversation_id_str === 'string' ? o : null);
-      const tid = t && (t === lg ? o.rest_id || t.id_str : t.id_str);
+      const isNewGraphqlTweet = typeof o.rest_id === 'string' && !seenLegacy.has(o) && Boolean(o.details || o.reply_to_results || o.counts);
+      const t = lg?.conversation_id_str
+        ? lg
+        : isNewGraphqlTweet
+          ? (lg || {})
+          : (!seenLegacy.has(o) && typeof o.conversation_id_str === 'string' ? o : null);
+      const tid = t && (t === o ? t.id_str : (o.rest_id || t.id_str));
       if (t && tid) {
-        if (t === lg) seenLegacy.add(lg);
+        if (lg && t === lg) seenLegacy.add(lg);
+        const authorUser = o.core?.user_results?.result || o.core?.user_result?.result || null;
         const formatted = needText ? formatTweetText(o, t) : null;
         let views = null;
         let createdAt = null;
         let followers = null;
+        let counts = null;
         if (needMetrics) {
           const rawViews = o.views?.count ?? t.views?.count;
           views = rawViews != null && /^\d+$/.test(String(rawViews)) ? Number(rawViews) : null;
-          const parsedTs = typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN;
+          const rawMs = o.details?.created_at_ms;
+          const parsedTs = typeof rawMs === 'number' && Number.isFinite(rawMs)
+            ? rawMs
+            : (typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN);
           createdAt = Number.isFinite(parsedTs) ? parsedTs : null;
-          const authorLeg = o.core?.user_results?.result?.legacy;
-          const rawAuthorFollowers = authorLeg?.followers_count;
+          const rawAuthorFollowers = authorUser?.relationship_counts?.followers ?? authorUser?.legacy?.followers_count;
           followers = rawAuthorFollowers != null && Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
+          const rawFav = o.counts?.favorite_count ?? t.favorite_count;
+          const rawRt = o.counts?.retweet_count ?? t.retweet_count;
+          const rawReply = o.counts?.reply_count ?? t.reply_count;
+          const rawQuote = o.counts?.quote_count ?? t.quote_count;
+          if (rawFav != null || rawRt != null || rawReply != null || rawQuote != null) {
+            counts = {
+              favorite_count: Number.isFinite(Number(rawFav)) ? Number(rawFav) : null,
+              retweet_count: Number.isFinite(Number(rawRt)) ? Number(rawRt) : null,
+              reply_count: Number.isFinite(Number(rawReply)) ? Number(rawReply) : null,
+              quote_count: Number.isFinite(Number(rawQuote)) ? Number(rawQuote) : null,
+            };
+          }
         }
         tweets.push({
           id: tid,
-          uid: t.user_id_str || o.core?.user_results?.result?.rest_id || null,
-          conv: t.conversation_id_str,
-          rtoStatus: t.in_reply_to_status_id_str || null,
-          rtoUser: t.in_reply_to_user_id_str || null,
+          uid: t.user_id_str || authorUser?.rest_id || null,
+          conv: t.conversation_id_str || null,
+          rtoStatus: o.reply_to_results?.rest_id || t.in_reply_to_status_id_str || null,
+          rtoUser: o.reply_to_user_results?.rest_id || o.reply_to_user_results?.result?.rest_id || t.in_reply_to_user_id_str || null,
           text: formatted?.text || null,
           isNote: Boolean(formatted?.isNote),
           views,
           createdAt,
           followers,
-          isRetweet: Boolean(o.retweeted_status_result || t.retweeted_status_id_str),
+          ...(counts ? { counts } : {}),
+          isRetweet: Boolean(o.retweeted_status_result || o.retweeted_tweet_results || t.retweeted_status_id_str),
         });
       }
       for (const k in o) {
@@ -527,14 +563,14 @@ const XIRRel = (() => {
           if (api.postsTaps.length > 4) api.postsTaps.shift();
         }
       }
-      if (data.top === 'FetchScheduledTweets') {
+      if (data.top === 'FetchScheduledTweets' || data.top === 'scheduledPostsQuery' || data.top === 'composeOpeningsScheduledListQuery') {
         try {
           api.onScheduledTap?.(tapText);
         } catch {
           // 忽略
         }
       }
-      if (data.top === 'CreateTweet' || data.top === 'CreateNoteTweet') {
+      if (data.top === 'CreateTweet' || data.top === 'CreateNoteTweet' || data.top === 'createTweetNoteTweetMutation') {
         try {
           api.onCreateTweetTap?.(tapText);
         } catch {

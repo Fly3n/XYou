@@ -274,3 +274,103 @@ test('首次旁听本人回复栏即便 0 条外回，也应将榜单与快照�
   assert.equal(after.rows[0].replied, 0);
   assert.equal(store['snap:me'].users.alice.replied, 0);
 });
+
+test('新版 x-web：UserRepliesTimeline / UserOriginalsTimeline 通过 screenName 校验归属并解析新字段', async () => {
+  const now = Date.now();
+  const tReply = now - 25_000;
+  const tPost = now - 10_000;
+
+  const myRepliesUrl = 'https://api.x.com/graphql/H2/UserRepliesTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'ME', count: 20 }));
+  const otherRepliesUrl = 'https://api.x.com/graphql/H2/UserRepliesTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'someone_else', count: 20 }));
+  const missingTargetUrl = 'https://api.x.com/graphql/H2/UserRepliesTimeline?variables=%7B%7D';
+
+  const xwebRepliesBody = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_replies_timeline: {
+            timeline: {
+              instructions: [{
+                __typename: 'TimelineAddEntries',
+                entries: [{
+                  entry_id: 'profile-conversation-8801',
+                  content: {
+                    __typename: 'TimelineTimelineModule',
+                    items: [{
+                      entry_id: 'item-8801',
+                      item: {
+                        itemContent: {
+                          __typename: 'TimelineTweet',
+                          tweet_results: {
+                            result: {
+                              __typename: 'Tweet',
+                              rest_id: '8801',
+                              core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                              details: { created_at_ms: tReply, full_text: '@fan 新前端回复栏' },
+                              legacy: { conversation_id_str: '600' },
+                              reply_to_results: { rest_id: '600' },
+                              reply_to_user_results: { rest_id: '2', result: { rest_id: '2', core: { screen_name: 'fan' } } },
+                            },
+                          },
+                        },
+                      },
+                    }],
+                  },
+                }],
+              }],
+            },
+          },
+        },
+      },
+    },
+  };
+
+  await send({ type: 'setSettings', account: 'me', patch: { tapOutEnabled: true, showSchedule: true } });
+  assert.deepEqual(await pageSend({ type: 'xir:replies:tap', url: otherRepliesUrl, status: 200, text: JSON.stringify(xwebRepliesBody) }), { skipped: 'other_user' });
+  assert.deepEqual(await pageSend({ type: 'xir:replies:tap', url: missingTargetUrl, status: 200, text: JSON.stringify(xwebRepliesBody) }), { ok: false, skipped: true });
+  const rRep = await pageSend({ type: 'xir:replies:tap', url: myRepliesUrl, status: 200, text: JSON.stringify(xwebRepliesBody) });
+  assert.equal(rRep.ok, true);
+  assert.equal(rRep.added, 1);
+
+  const myOrigUrl = 'https://api.x.com/graphql/H3/UserOriginalsTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'me', count: 20 }));
+  const otherOrigUrl = 'https://api.x.com/graphql/H3/UserOriginalsTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'other', count: 20 }));
+  const xwebOrigBody = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_originals_timeline: {
+            timeline: {
+              instructions: [{
+                __typename: 'TimelineAddEntries',
+                entries: [{
+                  entry_id: 'tweet-8901',
+                  content: {
+                    itemContent: {
+                      __typename: 'TimelineTweet',
+                      tweet_results: {
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: '8901',
+                          core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                          details: { created_at_ms: tPost, full_text: '新前端原创主帖' },
+                          legacy: { conversation_id_str: '8901' },
+                        },
+                      },
+                    },
+                  },
+                }],
+              }],
+            },
+          },
+        },
+      },
+    },
+  };
+
+  store['lastPostAt:me'] = tPost - 3_600_000;
+  assert.deepEqual(await pageSend({ type: 'xir:posts:tap', url: otherOrigUrl, status: 200, text: JSON.stringify(xwebOrigBody) }), { skipped: 'other_user' });
+  const rOrig = await pageSend({ type: 'xir:posts:tap', url: myOrigUrl, status: 200, text: JSON.stringify(xwebOrigBody) });
+  assert.equal(rOrig.ok, true);
+  assert.equal(rOrig.updated, true);
+  assert.equal(store['lastPostAt:me'], tPost);
+});

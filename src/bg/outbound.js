@@ -1,7 +1,7 @@
 // 我回别人：纯旁听浏览器发评论与本人主页回复栏响应，零主动请求入库。
 import { putEventsDetailed, kvGet, kvSet, kvRemove, keys, getSettings, OUT } from '../db.js';
 import { record } from '../diagnostics.js';
-import { parseCreatedReply, parseMyReplies, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../x/parser.js';
+import { parseCreatedReply, parseMyReplies, repliesTapTargetUserId, repliesTapTargetScreenName, repliesTapHasCursor, ParseError } from '../x/parser.js';
 import { now, serial, updateCursor, refreshSnapshot } from './runtime.js';
 import { senderAccount } from './accounts.js';
 
@@ -101,11 +101,18 @@ export async function handleRepliesTap(msg, sender) {
   }
   const tabId = sender?.tab?.id ?? null;
   const targetUserId = repliesTapTargetUserId(url);
-  if (targetUserId && me.userId && targetUserId !== me.userId) {
-    await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
-    return { skipped: 'other_user' };
-  }
-  if (!targetUserId) {
+  const targetScreenName = targetUserId ? null : repliesTapTargetScreenName(url);
+  if (targetUserId) {
+    if (me.userId && targetUserId !== me.userId) {
+      await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
+      return { skipped: 'other_user' };
+    }
+  } else if (targetScreenName) {
+    if (!me.handle || targetScreenName.toLowerCase() !== me.handle.toLowerCase()) {
+      await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
+      return { skipped: 'other_user' };
+    }
+  } else {
     await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'missing_target_user' });
     return { ok: false, skipped: true };
   }

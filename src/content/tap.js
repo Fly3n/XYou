@@ -2,10 +2,10 @@
 // 只做一件事：X 页面自己读时间线、通知、已排期列表这些接口拿到返回后，经由页面启动时协商的随机通道转给隔离环境（rel.js 接收）。
 // 不走全局 window.postMessage 广播，不发任何请求，不改请求，也不改返回给页面的内容。出任何错都吞掉，不能影响 X 页面本身。
 (() => {
-  const API = /\/i\/api\/(graphql|2)\//;
+  const API = /(?:\/i\/api\/(?:graphql|2)\/|\/\/api\.x\.com\/graphql\/)/;
   const IGNORE_API = /\/i\/api\/2\/(?:badge_count|client_event|ces|live_pipeline|onboarding|guide|search\/typeahead|grok)/i;
-  const OP = /\/i\/api\/graphql\/[\w-]+\/(\w+)/;
-  const TAP_URL_OP = /^User\w*Replies|^UserTweets$|^NotificationsTimeline$/;
+  const OP = /(?:\/i\/api\/graphql|\/\/api\.x\.com\/graphql)\/[\w-]+\/(\w+)/;
+  const TAP_URL_OP = /^User\w*Replies|^User(?:Tweets|OriginalsTimeline)$|^NotificationsTimeline$/;
   const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet)$/;
   const BOOT_INIT = 'ui:ch:i';
   const BOOT_READY = 'ui:ch:r';
@@ -83,14 +83,14 @@
       const op = opOf(url);
       if (!op) return { session };
       const upper = String(method || 'GET').toUpperCase();
-      let sameOriginUrl = null;
+      let tapUrl = null;
       if (TAP_URL_OP.test(op)) {
         const urlObject = new URL(url, location.href);
-        if (urlObject.origin === location.origin) sameOriginUrl = urlObject.href;
+        if (urlObject.origin === location.origin || urlObject.origin === 'https://api.x.com') tapUrl = urlObject.href;
       }
-      const notifUrl = op === 'NotificationsTimeline' && upper === 'GET' ? sameOriginUrl : null;
-      const repliesUrl = /^User\w*Replies/.test(op) && upper === 'GET' ? sameOriginUrl : null;
-      const postsUrl = op === 'UserTweets' && upper === 'GET' ? sameOriginUrl : null;
+      const notifUrl = op === 'NotificationsTimeline' && upper === 'GET' ? tapUrl : null;
+      const repliesUrl = /^User\w*Replies/.test(op) && upper === 'GET' ? tapUrl : null;
+      const postsUrl = (op === 'UserTweets' || op === 'UserOriginalsTimeline') && upper === 'GET' ? tapUrl : null;
       return { op, upper, notifUrl, repliesUrl, postsUrl, session };
     } catch {
       return { session };

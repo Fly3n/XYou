@@ -215,3 +215,62 @@ test('页面仅旁听已启用会话（走私有随机通道、零 window.postMe
     assert.equal(postMessages.length, 0, `${order}: 全程零 window.postMessage 明文广播`);
   }
 });
+
+test('新版 x-web：放行 https://api.x.com/graphql/ 跨域旁听与新 op 路由，拒绝非白名单跨域', async () => {
+  const h = makeHarness();
+  const { doc, window, globals } = h;
+  const isolated = { ...globals };
+  runInNewContext(tap, { ...globals });
+  runInNewContext(rel, isolated);
+  await flush();
+
+  doc.cookie = 'twid=u%3D1';
+  assert.equal(isolated.XIRRel.session().account, 'uid-1');
+
+  const notifDelivered = [];
+  const repliesDelivered = [];
+  const postsDelivered = [];
+  const schedDelivered = [];
+  const createDelivered = [];
+  const postEvents = [];
+  isolated.XIRRel.onNotificationsTap = (item) => notifDelivered.push(item);
+  isolated.XIRRel.onRepliesTap = (item) => repliesDelivered.push(item);
+  isolated.XIRRel.onPostsTap = (item) => postsDelivered.push(item);
+  isolated.XIRRel.onScheduledTap = (text) => schedDelivered.push(text);
+  isolated.XIRRel.onCreateTweetTap = (text) => createDelivered.push(text);
+  isolated.XIRRel.onPostEvent = (ev) => postEvents.push(ev);
+
+  const apiBase = 'https://api.x.com/graphql';
+  const sendFetch = async (url, init, bodyText = '{"data":{}}') => {
+    const p = window.fetch(url, init);
+    h.settle({ status: 200, headers: new Map(), clone: () => ({ text: async () => bodyText }) });
+    await p;
+    await flush();
+  };
+
+  const notifUrl = `${apiBase}/h1/NotificationsTimeline?variables=${encodeURIComponent(JSON.stringify({ timelineType: 'Priority', count: 40 }))}`;
+  const repliesUrl = `${apiBase}/h2/UserRepliesTimeline?variables=${encodeURIComponent(JSON.stringify({ screenName: 'Me', count: 20 }))}`;
+  const origUrl = `${apiBase}/h3/UserOriginalsTimeline?variables=${encodeURIComponent(JSON.stringify({ screenName: 'Me', count: 20 }))}`;
+
+  await sendFetch(notifUrl);
+  await sendFetch(repliesUrl);
+  await sendFetch(origUrl);
+  await sendFetch(`${apiBase}/h4/scheduledPostsQuery?variables=%7B%7D`, undefined, '{"data":{"viewer_v2":{"scheduled_tweet_list":[]}}}');
+  await sendFetch(`${apiBase}/h5/composeOpeningsScheduledListQuery?variables=%7B%7D`, undefined, '{"data":{"viewer_v2":{"scheduled_tweet_list":[]}}}');
+  await sendFetch(`${apiBase}/h6/createTweetNoteTweetMutation`, { method: 'POST' }, '{"data":{"create_tweet":{"tweet_results":{"result":{"rest_id":"1"}}}}}');
+  await sendFetch(`${apiBase}/h7/CreateScheduledTweet`, { method: 'POST', body: '{"variables":{"execute_at":1800000000}}' }, '{"data":{"tweet":{"rest_id":"s2"}}}');
+
+  // 非白名单跨域不得记录 URL
+  await sendFetch('https://evil.example/i/api/graphql/h1/NotificationsTimeline?variables=%7B%7D');
+
+  assert.equal(notifDelivered.length, 1);
+  assert.equal(notifDelivered[0].url, notifUrl);
+  assert.equal(repliesDelivered.length, 1);
+  assert.equal(repliesDelivered[0].url, repliesUrl);
+  assert.equal(postsDelivered.length, 1);
+  assert.equal(postsDelivered[0].url, origUrl);
+  assert.equal(schedDelivered.length, 2);
+  assert.equal(createDelivered.length, 1);
+  assert.equal(postEvents.length, 1);
+  assert.equal(postEvents[0].op, 'CreateScheduledTweet');
+});

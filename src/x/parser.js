@@ -11,8 +11,9 @@ export class ParseError extends Error {}
 
 const SNOWFLAKE_EPOCH = 1288834974657n;
 
-/** 帖子发布时间（毫秒）。优先 created_at，读不出时用雪花 ID 推算。 */
+/** 帖子发布时间（毫秒）。优先 details.created_at_ms 与 created_at，读不出时用雪花 ID 推算。 */
 export function tweetTime(tweet) {
+  if (typeof tweet.created_at_ms === 'number' && Number.isFinite(tweet.created_at_ms)) return tweet.created_at_ms;
   const t = Date.parse(tweet.created_at);
   if (!Number.isNaN(t)) return t;
   return Number((BigInt(tweet.id_str) >> 22n) + SNOWFLAKE_EPOCH);
@@ -57,6 +58,50 @@ function fromRest(body) {
 const SAFE_DIAG_TOKEN = /^[A-Za-z0-9_.:-]{1,64}$/;
 const safeDiagToken = (v) => (typeof v === 'string' && SAFE_DIAG_TOKEN.test(v) ? v : null);
 
+/**
+ * 将 GraphQL 帖子对象（兼容旧版 legacy 全量字段与新版 x-web rest_id + details + reply_to_* 结构）
+ * 归一成统一字段形态，供通知、我的回复、发帖旁听与主页主帖共用。
+ */
+function normalizeGraphqlTweet(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const t = raw.__typename === 'TweetWithVisibilityResults' ? raw.tweet : raw;
+  if (!t || typeof t !== 'object') return null;
+  const l = t.legacy && typeof t.legacy === 'object' ? t.legacy : null;
+  const d = t.details && typeof t.details === 'object' ? t.details : null;
+  const id = (typeof l?.id_str === 'string' && l.id_str) || (typeof t.rest_id === 'string' && t.rest_id) || null;
+  if (!id || (!l && !d)) return null;
+  const u = t.core?.user_results?.result || t.core?.user_result?.result || null;
+  const userId = l?.user_id_str || u?.rest_id || null;
+  const screen = u?.core?.screen_name ?? u?.legacy?.screen_name ?? null;
+  const inReplyToStatusId = l?.in_reply_to_status_id_str || t.reply_to_results?.rest_id || null;
+  const inReplyToUserId = l?.in_reply_to_user_id_str || t.reply_to_user_results?.rest_id || t.reply_to_user_results?.result?.rest_id || null;
+  const inReplyToScreenName = l?.in_reply_to_screen_name
+    || t.reply_to_user_results?.result?.core?.screen_name
+    || t.reply_to_user_results?.result?.legacy?.screen_name
+    || null;
+  const conv = l?.conversation_id_str || t.conversation_id_str || null;
+  const createdAtMs = typeof d?.created_at_ms === 'number' && Number.isFinite(d.created_at_ms) ? d.created_at_ms : null;
+  const fullText = d?.full_text ?? l?.full_text ?? l?.text;
+  const isRetweet = Boolean(t.retweeted_status_result || t.retweeted_tweet_results || l?.retweeted_status_result || l?.retweeted_status_id_str);
+  return {
+    tweet: {
+      ...(l || {}),
+      id_str: id,
+      user_id_str: userId,
+      screen,
+      ...(conv ? { conversation_id_str: conv } : {}),
+      ...(inReplyToStatusId ? { in_reply_to_status_id_str: inReplyToStatusId } : {}),
+      ...(inReplyToUserId ? { in_reply_to_user_id_str: inReplyToUserId } : {}),
+      ...(inReplyToScreenName ? { in_reply_to_screen_name: inReplyToScreenName } : {}),
+      ...(fullText !== undefined ? { full_text: fullText } : {}),
+      ...(createdAtMs !== null ? { created_at_ms: createdAtMs } : {}),
+      is_retweet: isRetweet,
+    },
+    user: u,
+    raw: t,
+  };
+}
+
 /** GraphQL：每个条目自带帖子和作者，这里换成和 REST 一样的形状（帖子表、用户表、条目里的帖子 ID）。 */
 function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
   let instructions = null;
@@ -84,19 +129,22 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
   for (const ins of instructions) {
     for (const entry of ins?.entries || []) {
       let knownContent = false;
-      const entryElement = entry?.content?.clientEventInfo?.element;
+      const entryElement = entry?.content?.clientEventInfo?.element ?? entry?.content?.client_event_info?.element;
       walk(entry?.content, (node) => {
-        if (node.cursorType) {
-          if (node.cursorType === 'Bottom' && typeof node.value === 'string') bottomCursor = node.value;
+        const cursorType = node.cursorType ?? node.cursor_type;
+        if (cursorType) {
+          if (cursorType === 'Bottom' && typeof node.value === 'string') bottomCursor = node.value;
           knownContent = true;
           return;
         }
         const item = node.itemContent;
         if (!item) return;
         knownContent = true;
-        if (item.itemType !== 'TimelineTweet' && !item.tweet_results?.result) {
+        const itemType = item.itemType || item.__typename;
+        const nodeElement = node.clientEventInfo?.element ?? node.client_event_info?.element ?? entryElement;
+        if (itemType !== 'TimelineTweet' && !item.tweet_results?.result) {
           if (allowNonTweet) {
-            recordNonTweet([item.itemType || item.__typename, item.notification_icon, entryElement]);
+            recordNonTweet([itemType, item.notification_icon || item.icon, nodeElement]);
             return;
           }
           unknown++;
@@ -109,26 +157,28 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
           inspect?.(t?.rest_id, 'unavailable_post');
           return;
         }
-        const l = t?.legacy;
-        if (!l || typeof l.id_str !== 'string') {
+        const norm = normalizeGraphqlTweet(t);
+        if (!norm) {
           throw new ParseError('通知里有帖子条目，但缺少帖子编号或正文结构');
         }
-        const u = t.core?.user_results?.result;
-        const userId = l.user_id_str || u?.rest_id;
+        const { tweet: nt, user: u } = norm;
+        const userId = nt.user_id_str;
         if (!userId) throw new ParseError('通知里的帖子缺少作者数字 ID，无法确认回复人');
-        tweets[l.id_str] = userId === l.user_id_str ? l : { ...l, user_id_str: userId };
-        entryIds.push(l.id_str);
+        tweets[nt.id_str] = nt;
+        entryIds.push(nt.id_str);
         if (u && !users[userId]) {
-          const blue = typeof u.is_blue_verified === 'boolean'
-            ? u.is_blue_verified
-            : (typeof u.legacy?.is_blue_verified === 'boolean' ? u.legacy.is_blue_verified : null);
+          const blue = typeof u.verification?.is_blue_verified === 'boolean'
+            ? u.verification.is_blue_verified
+            : typeof u.is_blue_verified === 'boolean'
+              ? u.is_blue_verified
+              : (typeof u.legacy?.is_blue_verified === 'boolean' ? u.legacy.is_blue_verified : null);
           const relSrc = [u.relationship_perspectives, u.legacy, u].find((s) => s && typeof s === 'object' && (typeof s.following === 'boolean' || typeof s.followed_by === 'boolean'));
           const rel = relSrc
             ? (relSrc.following === true && relSrc.followed_by === true ? 'mutual'
               : relSrc.followed_by === true ? 'fan'
               : relSrc.following === true ? 'following'
               : 'none')
-            : null;
+            : (typeof u.is_following === 'boolean' ? (u.is_following ? 'following' : 'none') : null);
           users[userId] = {
             screen_name: u.core?.screen_name ?? u.legacy?.screen_name,
             name: u.core?.name ?? u.legacy?.name ?? '',
@@ -282,8 +332,10 @@ export function notificationsTapMeta(rawUrl) {
   if (typeof rawUrl !== 'string' || rawUrl.length > 30_000) return { timeline: 'unknown', hasCursor: null };
   try {
     const vars = JSON.parse(new URL(rawUrl).searchParams.get('variables') || '{}');
-    const rawType = typeof vars?.timeline_type === 'string' ? vars.timeline_type : '';
-    const timeline = ['All', 'Mentions', 'Verified'].includes(rawType) ? rawType : (rawType ? rawType.slice(0, 32) : 'unknown');
+    const rawType = typeof vars?.timelineType === 'string'
+      ? vars.timelineType
+      : (typeof vars?.timeline_type === 'string' ? vars.timeline_type : '');
+    const timeline = ['All', 'Mentions', 'Verified', 'Priority'].includes(rawType) ? rawType : (rawType ? rawType.slice(0, 32) : 'unknown');
     return { timeline, hasCursor: Boolean(vars?.cursor) };
   } catch {
     return { timeline: 'unknown', hasCursor: null };
@@ -297,6 +349,20 @@ export function repliesTapTargetUserId(rawUrl) {
     const vars = JSON.parse(new URL(rawUrl).searchParams.get('variables') || '{}');
     const id = vars?.userId == null ? '' : String(vars.userId);
     return /^\d{1,24}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 从旁听到的 UserRepliesTimeline / UserOriginalsTimeline URL 提取目标用户 screenName，读不到返回 null。 */
+export function repliesTapTargetScreenName(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.length > 30_000) return null;
+  try {
+    const vars = JSON.parse(new URL(rawUrl).searchParams.get('variables') || '{}');
+    const name = typeof vars?.screenName === 'string'
+      ? vars.screenName.trim()
+      : (typeof vars?.screen_name === 'string' ? vars.screen_name.trim() : '');
+    return /^[A-Za-z0-9_]{1,32}$/.test(name) ? name : null;
   } catch {
     return null;
   }
@@ -318,7 +384,7 @@ export function repliesTapHasCursor(rawUrl) {
 // { legacy: { id_str, user_id_str, in_reply_to_*, conversation_id_str, ... }, core: { user_results } }。
 // 不依赖具体层级，按特征找；找不到就抛 ParseError。
 
-const NESTED = new Set(['retweeted_status_result', 'quoted_status_result', 'quotedRefResult']); // 被转发、被引用的原帖不算这个条目里的帖子
+const NESTED = new Set(['retweeted_status_result', 'retweeted_tweet_results', 'quoted_status_result', 'quoted_tweet_results', 'quotedRefResult']); // 被转发、被引用的原帖不算这个条目里的帖子
 
 function collectTweets(node, out, info) {
   if (!node || typeof node !== 'object') return;
@@ -326,13 +392,16 @@ function collectTweets(node, out, info) {
     if (info) info.unavailable++;
     return;
   }
-  const l = node.legacy;
-  const tweetNode = node.__typename === 'Tweet' || node.__typename === 'TweetWithVisibilityResults' || !!l?.user_id_str;
-  if (l && typeof l === 'object' && typeof l.id_str === 'string' && tweetNode) {
-    const u = node.core?.user_results?.result;
-    const userId = l.user_id_str || u?.rest_id;
-    if (!userId) throw new ParseError('我的回复条目缺少作者数字 ID，不能把这一页当成完整结果');
-    out.push({ ...l, user_id_str: userId, screen: u?.core?.screen_name ?? u?.legacy?.screen_name ?? null });
+  const l = node.legacy && typeof node.legacy === 'object' ? node.legacy : null;
+  const d = node.details && typeof node.details === 'object' ? node.details : null;
+  const id = (typeof l?.id_str === 'string' && l.id_str) || (typeof node.rest_id === 'string' && node.rest_id) || null;
+  const tweetNode = node.__typename === 'Tweet' || node.__typename === 'TweetWithVisibilityResults' || !!l?.user_id_str || !!d;
+  if (id && (l || d) && tweetNode) {
+    const norm = normalizeGraphqlTweet(node);
+    if (norm) {
+      if (!norm.tweet.user_id_str) throw new ParseError('我的回复条目缺少作者数字 ID，不能把这一页当成完整结果');
+      out.push(norm.tweet);
+    }
   }
   for (const [k, v] of Object.entries(node)) if (!NESTED.has(k)) collectTweets(v, out, info);
 }
@@ -358,28 +427,26 @@ function buildOutboundEvent({ id, createdAt, replyToId, toUserId, rootUser, root
   };
 }
 
-/** 解析网页端 CreateTweet / CreateNoteTweet 响应；仅在我本人发出的回复时返回可入库记录，主帖返回 not_reply，结构不符则返回错误原因。 */
+/** 解析网页端 CreateTweet / CreateNoteTweet / createTweetNoteTweetMutation 响应；仅在我本人发出的回复时返回可入库记录，主帖返回 not_reply，结构不符则返回错误原因。 */
 export function parseCreatedReply(body, me = {}) {
   if (!body || typeof body !== 'object') return { ok: false, reason: 'invalid_body' };
-  const created = body?.data?.create_tweet || body?.data?.notetweet_create || body?.data?.create_note_tweet;
+  const created = body?.data?.create_tweet || body?.data?.notetweet_create || body?.data?.create_note_tweet || body?.data?.create_tweet_note_tweet;
   if (Array.isArray(body.errors) && body.errors.length && !created) {
     return { ok: true, event: null, reason: 'api_error' };
   }
-  let raw = created?.tweet_results?.result;
-  if (raw?.__typename === 'TweetWithVisibilityResults') raw = raw.tweet;
-  const l = raw?.legacy;
-  const id = l?.id_str || raw?.rest_id;
-  if (!raw || !l || typeof id !== 'string' || !id) {
+  const norm = normalizeGraphqlTweet(created?.tweet_results?.result);
+  if (!norm) {
     return { ok: false, reason: 'missing_tweet_result' };
   }
-  const u = raw.core?.user_results?.result;
-  const userId = l.user_id_str || u?.rest_id || null;
-  const screen = u?.core?.screen_name ?? u?.legacy?.screen_name ?? null;
-  if (!isAuthorOf(me, userId, screen)) return { ok: true, event: null, reason: 'not_me' };
+  const { tweet: l, raw } = norm;
+  const id = l.id_str;
+  if (!isAuthorOf(me, l.user_id_str, l.screen)) return { ok: true, event: null, reason: 'not_me' };
   if (!l.in_reply_to_status_id_str) return { ok: true, event: null, reason: 'not_reply' };
   const conv = l.conversation_id_str;
   if (!conv) return { ok: false, reason: 'missing_conversation_id' };
-  const parsedTs = Date.parse(l.created_at);
+  const parsedTs = typeof l.created_at_ms === 'number' && Number.isFinite(l.created_at_ms)
+    ? l.created_at_ms
+    : Date.parse(l.created_at);
   const createdAt = !Number.isNaN(parsedTs) ? parsedTs
     : /^\d{15,24}$/.test(id) ? Number((BigInt(id) >> 22n) + SNOWFLAKE_EPOCH) : NaN;
   if (!Number.isFinite(createdAt)) return { ok: false, reason: 'missing_created_at' };
@@ -427,11 +494,12 @@ export function parseMyReplies(body, me) {
   let unavailableEntries = 0;
 
   for (const ins of instructions) {
-    if (ins?.type === 'TimelinePinEntry') continue; // 置顶帖可能很旧，不参与判断时间范围
+    if ((ins?.type || ins?.__typename) === 'TimelinePinEntry') continue; // 置顶帖可能很旧，不参与判断时间范围
     for (const entry of ins?.entries || []) {
       let cursorEntry = false;
-      walk(entry, (n) => { if (n?.cursorType) cursorEntry = true; });
-      if (/^cursor-/.test(entry?.entryId || '') || cursorEntry) continue;
+      walk(entry, (n) => { if (n?.cursorType || n?.cursor_type) cursorEntry = true; });
+      const entryId = entry?.entryId || entry?.entry_id || '';
+      if (/^cursor-/.test(entryId) || cursorEntry) continue;
       contentEntries++;
       const found = [];
       const info = { unavailable: 0 };
@@ -457,7 +525,7 @@ export function parseMyReplies(body, me) {
     }
   }
   walk(instructions, (n) => {
-    if (n.cursorType === 'Bottom' && typeof n.value === 'string') bottomCursor = n.value;
+    if ((n.cursorType ?? n.cursor_type) === 'Bottom' && typeof n.value === 'string') bottomCursor = n.value;
   });
   if (blankEntries) throw new ParseError('时间线里有内容条目，但解析不出帖子内容');
   if (contentEntries && !parsedEntries && unavailableEntries) {
@@ -523,16 +591,17 @@ export function parseMyLatestPost(body, me) {
   let newestTs = null;
   let count = 0;
   for (const ins of instructions) {
-    if (ins?.type === 'TimelinePinEntry') continue;
+    if ((ins?.type || ins?.__typename) === 'TimelinePinEntry') continue;
     for (const entry of ins?.entries || []) {
       let cursorEntry = false;
-      walk(entry, (n) => { if (n?.cursorType) cursorEntry = true; });
-      if (/^cursor-/.test(entry?.entryId || '') || cursorEntry) continue;
+      walk(entry, (n) => { if (n?.cursorType || n?.cursor_type) cursorEntry = true; });
+      const entryId = entry?.entryId || entry?.entry_id || '';
+      if (/^cursor-/.test(entryId) || cursorEntry) continue;
       const found = [];
       collectTweets(entry, found, { unavailable: 0 });
       for (const t of found) {
         if (!isAuthorOf(me, t.user_id_str, t.screen)) continue;
-        if (t.retweeted_status_result || t.retweeted_status_id_str) continue;
+        if (t.is_retweet || t.retweeted_status_result || t.retweeted_status_id_str) continue;
         if (t.in_reply_to_status_id_str) continue;
         const ts = tweetTime(t);
         if (!Number.isFinite(ts) || ts <= 0) continue;

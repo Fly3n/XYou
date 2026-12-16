@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ranking, outboundCounts, countsFromMe, badgeSnapshot, DAY_MS } from '../src/rank.js';
-import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseMyLatestPost, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, repliesTapTargetUserId, repliesTapHasCursor, ParseError } from '../src/x/parser.js';
+import { parseCreatedReply, parseMentions, parseNotificationsTap, parseMyReplies, parseMyLatestPost, parseScheduledTweets, parseScheduledCreate, parseScheduledDelete, notificationsTapMeta, repliesTapTargetUserId, repliesTapTargetScreenName, repliesTapHasCursor, ParseError } from '../src/x/parser.js';
 import { NOW, ev, rules } from './helpers/fixtures.mjs';
 
 // ---- 旧版提及接口（REST globalObjects）样本 ----
@@ -678,4 +678,252 @@ test('parseNotificationsTap：同时提取作者关注关系 rel（mutual/fan/fo
   assert.deepEqual(metaById['33'], { id: '33', rel: 'following' });
   assert.deepEqual(metaById['34'], { id: '34', rel: 'none' });
   assert.equal(metaById['35'], undefined, 'following/followed_by 为 null 时不得产出 rel=none');
+});
+
+test('新版 x-web：NotificationsTimeline（timelineType + snake_case 信封 + details/reply_to_* + verification）', () => {
+  const meRef = { userId: '1', handle: 'Me' };
+  const tReply = Date.parse('2026-12-16T08:00:00Z');
+  const urlPriority = 'https://api.x.com/graphql/H1/NotificationsTimeline?variables=' + encodeURIComponent(JSON.stringify({ timelineType: 'Priority', count: 40, cursor: 'C0' }));
+  const urlMentions = 'https://api.x.com/graphql/H1/NotificationsTimeline?variables=' + encodeURIComponent(JSON.stringify({ timelineType: 'Mentions', count: 40 }));
+  assert.deepEqual(notificationsTapMeta(urlPriority), { timeline: 'Priority', hasCursor: true });
+  assert.deepEqual(notificationsTapMeta(urlMentions), { timeline: 'Mentions', hasCursor: false });
+
+  const payload = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            notification_timeline: {
+              timeline: {
+                instructions: [{
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    { entry_id: 'cursor-top', content: { __typename: 'TimelineTimelineCursor', cursor_type: 'Top', value: 'T1' } },
+                    {
+                      entry_id: 'notif-follow-1',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        client_event_info: { element: 'users_followed_you' },
+                        itemContent: {
+                          __typename: 'TimelineNotification',
+                          icon: 'person_icon',
+                          template: { __typename: 'TimelineNotificationAggregateUserActions' },
+                        },
+                      },
+                    },
+                    {
+                      entry_id: 'notif-reply-1',
+                      content: {
+                        __typename: 'TimelineTimelineItem',
+                        client_event_info: { element: 'user_replied_to_your_tweet' },
+                        itemContent: {
+                          __typename: 'TimelineTweet',
+                          tweet_results: {
+                            result: {
+                              __typename: 'Tweet',
+                              rest_id: '9501',
+                              core: {
+                                user_results: {
+                                  result: {
+                                    __typename: 'User',
+                                    rest_id: '42',
+                                    core: { name: '新前端粉丝', screen_name: 'NewFan' },
+                                    avatar: { image_url: 'https://pbs.twimg.com/42.jpg' },
+                                    relationship_perspectives: { following: true, followed_by: true, blocking: false, muting: false },
+                                    verification: { is_blue_verified: true },
+                                  },
+                                },
+                              },
+                              details: {
+                                created_at_ms: tReply,
+                                full_text: '@Me 新前端回复测试',
+                                display_text_range: [4, 11],
+                              },
+                              legacy: { conversation_id_str: '800', lang: 'zh' },
+                              reply_to_results: { __typename: 'TweetResults', rest_id: '800' },
+                              reply_to_user_results: { rest_id: '1', result: { __typename: 'User', rest_id: '1', core: { screen_name: 'Me' } } },
+                            },
+                          },
+                        },
+                      },
+                    },
+                    { entry_id: 'cursor-bottom', content: { __typename: 'TimelineTimelineCursor', cursor_type: 'Bottom', value: 'B_XWEB' } },
+                  ],
+                }],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  const got = parseNotificationsTap(payload, meRef, { timeline: 'Priority' });
+  assert.equal(got.events.length, 1);
+  assert.deepEqual(got.events[0], {
+    id: '9501',
+    actor_id: '42',
+    actor_handle: 'NewFan',
+    actor_name: '新前端粉丝',
+    actor_avatar: 'https://pbs.twimg.com/42.jpg',
+    blue_verified: true,
+    created_at: tReply,
+    target_post_id: '800',
+    conversation_id: '800',
+    root_mine: true,
+    text: '新前端回复测试',
+  });
+  assert.deepEqual(got.userMeta, [{ id: '42', blue: true, rel: 'mutual' }]);
+  assert.equal(got.nonTweetEntries, 1);
+  assert.deepEqual(got.nonTweetKinds, ['TimelineNotification:person_icon:users_followed_you']);
+  assert.equal(got.bottomCursor, 'B_XWEB');
+  assert.throws(() => parseNotificationsTap(payload, meRef, { timeline: 'Mentions' }), ParseError);
+});
+
+test('新版 x-web：UserRepliesTimeline / UserOriginalsTimeline / CreateTweet / viewer_v2 scheduled_tweet_list', () => {
+  const meRef = { userId: '1', handle: 'Me' };
+  const t1 = Date.parse('2026-12-16T06:00:00Z');
+  const t2 = Date.parse('2026-12-16T09:00:00Z');
+  const tPinned = Date.parse('2026-12-16T10:00:00Z');
+
+  // screenName URL 提取
+  const repliesUrl = 'https://api.x.com/graphql/H2/UserRepliesTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'Me', count: 20, cursor: 'C2' }));
+  const origUrl = 'https://api.x.com/graphql/H3/UserOriginalsTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'Other_User', count: 20 }));
+  assert.equal(repliesTapTargetUserId(repliesUrl), null);
+  assert.equal(repliesTapTargetScreenName(repliesUrl), 'Me');
+  assert.equal(repliesTapHasCursor(repliesUrl), true);
+  assert.equal(repliesTapTargetScreenName(origUrl), 'Other_User');
+  assert.equal(repliesTapHasCursor(origUrl), false);
+  assert.equal(repliesTapTargetScreenName('https://api.x.com/graphql/H3/UserOriginalsTimeline?variables=%7B%7D'), null);
+
+  const xwebTweet = (id, uid, handle, ts, extra = {}) => ({
+    __typename: 'Tweet',
+    rest_id: id,
+    core: { user_results: { result: { __typename: 'User', rest_id: uid, core: { screen_name: handle, name: handle } } } },
+    details: { created_at_ms: ts, full_text: extra.text || `text-${id}` },
+    legacy: { conversation_id_str: extra.conv || id },
+    ...(extra.replyTo ? { reply_to_results: { __typename: 'TweetResults', rest_id: extra.replyTo } } : {}),
+    ...(extra.replyToUid ? { reply_to_user_results: { rest_id: extra.replyToUid, result: { __typename: 'User', rest_id: extra.replyToUid, core: { screen_name: extra.replyToHandle || `u${extra.replyToUid}` } } } } : {}),
+    ...(extra.quoted ? { quoted_tweet_results: { __typename: 'TweetResults', rest_id: extra.quoted.rest_id, result: extra.quoted } } : {}),
+  });
+
+  // 1. UserRepliesTimeline（profile_user_replies_timeline + __typename TimelinePinEntry + entry_id + cursor_type + quoted_tweet_results 忽略）
+  const repliesPayload = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_replies_timeline: {
+            timeline: {
+              instructions: [
+                {
+                  __typename: 'TimelinePinEntry',
+                  entry: { entry_id: 'tweet-pin', content: { __typename: 'TimelineTimelineItem', itemContent: { __typename: 'TimelineTweet', tweet_results: { result: xwebTweet('10', '1', 'Me', tPinned) } } } },
+                },
+                {
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    {
+                      entry_id: 'profile-conversation-9601',
+                      content: {
+                        __typename: 'TimelineTimelineModule',
+                        items: [
+                          { entry_id: 'item-1', item: { __typename: 'TimelineTweetItem', itemContent: { __typename: 'TimelineTweet', tweet_results: { result: xwebTweet('700', '2', 'Fan', t1) } } } },
+                          {
+                            entry_id: 'item-2',
+                            item: {
+                              __typename: 'TimelineTweetItem',
+                              itemContent: {
+                                __typename: 'TimelineTweet',
+                                tweet_results: {
+                                  result: xwebTweet('9601', '1', 'Me', t2, {
+                                    conv: '700',
+                                    replyTo: '700',
+                                    replyToUid: '2',
+                                    replyToHandle: 'Fan',
+                                    text: '@Fan 同意',
+                                    quoted: xwebTweet('999', '1', 'Me', tPinned, { conv: '998', replyTo: '998', replyToUid: '9' }),
+                                  }),
+                                },
+                              },
+                            },
+                          },
+                        ],
+                      },
+                    },
+                    { entry_id: 'cursor-bottom-xweb', content: { __typename: 'TimelineTimelineCursor', cursor_type: 'Bottom', value: 'NEXT_R' } },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+  const rOut = parseMyReplies(repliesPayload, meRef);
+  assert.equal(rOut.events.length, 1, 'quoted_tweet_results 内的帖子不得混入回复列表');
+  assert.deepEqual(
+    [rOut.events[0].id, rOut.events[0].root_user_id, rOut.events[0].root_handle, rOut.events[0].text, rOut.events[0].created_at],
+    ['9601', '2', 'Fan', '同意', t2],
+  );
+  assert.equal(rOut.bottomCursor, 'NEXT_R');
+
+  // 2. UserOriginalsTimeline（profile_user_originals_timeline + 跳过置顶与非帖子模块与引用内嵌）
+  const originalsPayload = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_originals_timeline: {
+            timeline: {
+              instructions: [
+                {
+                  __typename: 'TimelinePinEntry',
+                  entry: { entry_id: 'pin-1', content: { itemContent: { tweet_results: { result: xwebTweet('10', '1', 'Me', tPinned) } } } },
+                },
+                {
+                  __typename: 'TimelineAddEntries',
+                  entries: [
+                    { entry_id: 'who-to-follow-1', content: { __typename: 'TimelineTimelineModule', items: [] } },
+                    { entry_id: 'tweet-9701', content: { itemContent: { tweet_results: { result: xwebTweet('9701', '1', 'Me', t1) } } } },
+                    { entry_id: 'tweet-9702', content: { itemContent: { tweet_results: { result: xwebTweet('9702', '1', 'Me', t2, { quoted: xwebTweet('9799', '1', 'Me', tPinned) }) } } } },
+                    { entry_id: 'cursor-bottom-orig', content: { cursor_type: 'Bottom', value: 'NEXT_O' } },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  };
+  assert.deepEqual(parseMyLatestPost(originalsPayload, meRef), { newestTs: t2, count: 2 });
+
+  // 3. parseCreatedReply 支持新版 x-web 字段与 create_tweet_note_tweet
+  const createdXweb = parseCreatedReply({
+    data: {
+      create_tweet_note_tweet: {
+        tweet_results: {
+          result: xwebTweet('9801', '1', 'Me', t2, { conv: '700', replyTo: '700', replyToUid: '2', replyToHandle: 'Fan', text: '@Fan 新前端实时回复' }),
+        },
+      },
+    },
+  }, meRef);
+  assert.equal(createdXweb.ok, true);
+  assert.equal(createdXweb.event.id, '9801');
+  assert.equal(createdXweb.event.root_user_id, '2');
+  assert.equal(createdXweb.event.root_handle, 'Fan');
+  assert.equal(createdXweb.event.created_at, t2);
+  assert.equal(createdXweb.event.text, '新前端实时回复');
+
+  // 4. parseScheduledTweets 支持 data.viewer_v2.scheduled_tweet_list
+  const sched = parseScheduledTweets({
+    data: {
+      viewer_v2: {
+        scheduled_tweet_list: [
+          { rest_id: 'sv2-1', scheduling_info: { execute_at: 1_800_000_000 }, tweet_create_request: { status: '新版排期帖' } },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(sched, [{ id: 'sv2-1', executeAt: 1_800_000_000_000, text: '新版排期帖' }]);
 });

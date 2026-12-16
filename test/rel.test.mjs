@@ -89,3 +89,125 @@ test('关系提取：following/followed_by 为 null 时不得当成 none 覆盖�
     { id: '101', handle: 'bob', following: true, followedBy: false },
   );
 });
+
+test('新版 x-web：无 user.legacy 与精简 tweet.legacy 下提取关系、粉丝数、蓝 V、归属、指标与完整原文', () => {
+  const { extract, placeOf } = globalThis.XIRRel;
+  const ts = Date.parse('2026-12-16T08:30:00Z');
+  const body = {
+    data: {
+      home: {
+        home_timeline_urt: {
+          instructions: [{
+            __typename: 'TimelineAddEntries',
+            entries: [{
+              entry_id: 'tweet-5001',
+              content: {
+                __typename: 'TimelineTimelineItem',
+                client_event_info: { element: 'tweet' },
+                itemContent: {
+                  __typename: 'TimelineTweet',
+                  tweet_results: {
+                    result: {
+                      __typename: 'Tweet',
+                      rest_id: '5001',
+                      views: { count: '4567' },
+                      counts: { bookmark_count: 3, favorite_count: 88, quote_count: 4, reply_count: 12, retweet_count: 9 },
+                      details: {
+                        created_at_ms: ts,
+                        full_text: '@Me 看这篇文章 https://t.co/abc123 和引帖 https://t.co/q123',
+                        display_text_range: [4, 48],
+                      },
+                      legacy: {
+                        conversation_id_str: '4000',
+                        lang: 'zh',
+                        quoted_status_permalink: { url: 'https://t.co/q123', expanded: 'https://x.com/other/status/3000' },
+                      },
+                      url_entities: [{ url: 'https://t.co/abc123', expanded_url: 'https://example.com/post', display_url: 'example.com/post', indices: [10, 33] }],
+                      media_entities2: [
+                        { __typename: 'ApiMediaEntity', id_str: 'm1', type: 'photo', media_url_https: 'https://pbs.twimg.com/media/m1.jpg', expanded_url: 'https://x.com/a/status/5001/photo/1' },
+                        {
+                          __typename: 'ApiMediaEntity',
+                          id_str: 'm2',
+                          type: 'video',
+                          media_url_https: 'https://pbs.twimg.com/thumb.jpg',
+                          video_info: {
+                            variants: [
+                              { content_type: 'video/mp4', bitrate: 256000, url: 'https://video.twimg.com/low.mp4' },
+                              { content_type: 'video/mp4', bitrate: 2176000, url: 'https://video.twimg.com/high.mp4' },
+                            ],
+                          },
+                        },
+                      ],
+                      reply_to_results: { __typename: 'TweetResults', rest_id: '4000' },
+                      reply_to_user_results: { rest_id: '1', result: { __typename: 'User', rest_id: '1', core: { screen_name: 'Me' } } },
+                      core: {
+                        user_results: {
+                          result: {
+                            __typename: 'User',
+                            rest_id: '200',
+                            core: { name: '新用户', screen_name: 'XWebAuthor' },
+                            avatar: { image_url: 'https://pbs.twimg.com/200.jpg' },
+                            relationship_perspectives: { following: true, followed_by: true, blocking: false, muting: false },
+                            relationship_counts: { followers: 12345, following: 300 },
+                            verification: { is_blue_verified: true },
+                          },
+                        },
+                      },
+                      quoted_tweet_results: {
+                        __typename: 'TweetResults',
+                        rest_id: '3000',
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: '3000',
+                          details: { created_at_ms: ts - 60_000, full_text: '被引用的原帖' },
+                          legacy: { conversation_id_str: '3000' },
+                          core: {
+                            user_results: {
+                              result: {
+                                __typename: 'User',
+                                rest_id: '201',
+                                core: { name: '仅 is_following', screen_name: 'OnlyFlag' },
+                                is_following: true,
+                                relationship_counts: { followers: 88 },
+                                verification: { is_blue_verified: false },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            }],
+          }],
+        },
+      },
+    },
+  };
+
+  const got = extract(body);
+  const author = got.profiles.find((p) => p.id === '200');
+  assert.equal(author?.handle, 'xwebauthor');
+  assert.equal(author?.followers, 12345);
+  assert.deepEqual(got.userMeta.find((m) => m.id === '200'), { id: '200', blue: true, rel: 'mutual' });
+  assert.deepEqual(got.userMeta.find((m) => m.id === '201'), { id: '201', blue: false, rel: 'following' });
+
+  const twMap = new Map(got.tweets.map((t) => [t.id, t]));
+  const tw = twMap.get('5001');
+  assert.ok(tw);
+  assert.equal(tw.uid, '200');
+  assert.equal(tw.conv, '4000');
+  assert.equal(tw.rtoStatus, '4000');
+  assert.equal(tw.rtoUser, '1');
+  assert.equal(tw.views, 4567);
+  assert.equal(tw.createdAt, ts);
+  assert.equal(tw.followers, 12345);
+  assert.deepEqual(tw.counts, { favorite_count: 88, retweet_count: 9, reply_count: 12, quote_count: 4 });
+  assert.equal(
+    tw.text,
+    '看这篇文章 https://example.com/post 和引帖 https://x.com/other/status/3000\nhttps://pbs.twimg.com/media/m1.jpg\nhttps://video.twimg.com/high.mp4',
+  );
+  assert.equal(placeOf('5001', '1', twMap), 'me');
+  assert.equal(twMap.get('3000')?.text, '被引用的原帖');
+});
