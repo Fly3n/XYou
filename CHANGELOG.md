@@ -2,6 +2,13 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.3 — 2026-12-16
+
+- **全量适配 X 全新网页端架构（`x-web`：Tailwind + Base UI + `api.x.com` GraphQL），同时保持旧版 X 100% 向后兼容**：
+  - **网络旁听与解析层**（`tap.js` / `rel.js` / `parser.js` / `outbound.js` / `scheduled.js`）：放行跨子域 `https://api.x.com/graphql/` 旁听与新接口路由（`UserOriginalsTimeline`、`scheduledPostsQuery`、`composeOpeningsScheduledListQuery`、`createTweetNoteTweetMutation`），支持 `NotificationsTimeline` 的 `timelineType` 参数与 snake_case 信封、本人主页按 `screenName` 校验归属，以及新版 `Tweet`/`User` 字段（`rest_id`、`details.created_at_ms`/`full_text`、`reply_to_results`/`reply_to_user_results`、`media_entities2`、`url_entities`、`quoted_tweet_results`、`counts`、`relationship_counts.followers`、`verification.is_blue_verified`）。
+  - **页面底座与推文/菜单 UI**（`page-core.js` / `content.js` / `views.js` / `velocity.js` / `ai-tag.js` / `share-copy.js` / `badge.css`）：全面适配无 `data-testid` / 无 `<time>` 的新版 DOM（嵌套 `<article>` 引用帖隔离、`[id$="-author"]` 与详情页主帖/个人主页 `<main>` 资料卡识别、侧边栏 `nav a` 登录账号识别、`data-engagement-action` 与 SVG `<use>` 图标锚点、`[data-share-menu]` / `xds-menu-item` 写入 `div.flex-1` 保留原生 `<svg>` 图标、虚拟列表通知页 `div[role="article"]` CSS 隐藏与 Base UI `Escape` 关菜单）。
+  - **发帖排期弹窗**（`schedule-ui.js`）：适配新版 Base UI 日历网格与时间列表弹窗，语言无关识别主弹窗并排除时钟子弹窗，支持自动跨月翻页选日期、整 15 分钟直选以及通过时钟子弹窗精确填入 ±1–3 分钟微调时间（绝不代点提交）。
+
 ## 0.59.2 — 2026-12-15
 
 - **榜单下拉列表悬停提示即时化**：将展开明细中的 AI 标记按钮（`🤖`）、榜单行名字旁的 `🤖` 徽标与「未上榜」原因提示全部由延迟较长的浏览器原生 `title` 升级为 0.1 秒纯 CSS 即时浮层（带方向箭头、适配深浅主题），悬停即显不等待。
