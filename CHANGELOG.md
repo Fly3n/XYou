@@ -2,6 +2,14 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.8 — 2026-12-16
+
+- **深度审计尾部细节收口**：
+  - `page-core.js`：`handleOf()` 支持 `nameEl` 自身为裸 `<a href="/...">`，避免极端兜底分支漏标；`RESERVED` 补齐 `premium_sign_up`、`logout`、`login`、`signup`、`account`、`tos`、`privacy`。
+  - `rel.js` & `content.js`：为 `scheduledTaps` 增加冷启动缓冲队列（切号同步清空），避免直达或刷新发帖/排期页时漏掉早期排期列表响应。
+  - `share-copy.js` & `views.js`：分享按钮在 0 互动无 `[role="group"]` 推文下直接支持 `#icon-share-ios` 识别，且已注入时立即 `stopShareWatch()` 避免观察器多跑 2.1 秒；`views.js` 无 `[role="group"]` 兜底同步补齐图标选择器。
+  - `ai-tag.js` & `tap.js`：补充 `···` 菜单键盘 `Enter`/`Space` 触发，修正 SSR 页面缺 ID 提示为「请切换标签或滚动加载后重试」；`tap.js` XHR JSON 响应改用缓存的 `jsonStringify`；同步修正 `docs/x-endpoints.md` 关系字段说明。
+
 ## 0.59.7 — 2026-12-16
 
 - **全量真机排查与对抗复审修复多项 `x-web` 细节问题**：
