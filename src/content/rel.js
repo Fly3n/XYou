@@ -173,13 +173,11 @@ const XIRRel = (() => {
         const lower = handle.toLowerCase();
         const name = o.core?.name || lg?.name || o.name || handle;
         const rawFollowers = needMetrics ? (o.relationship_counts?.followers ?? lg?.followers_count ?? o.followers_count) : null;
-        const followers = rawFollowers != null && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
+        const followers = rawFollowers != null && rawFollowers !== '' && Number.isFinite(Number(rawFollowers)) && Number(rawFollowers) >= 0 ? Math.floor(Number(rawFollowers)) : null;
         profiles.push({ id: uid, handle: lower, rawHandle: handle, name: typeof name === 'string' ? name : handle, followers });
         // 关系字段只在为真时出现的情况也有，但 null/undefined 属于未知，必须至少有一个明确的布尔值才算已知
         const relSrc = [o.relationship_perspectives, lg, o].find((s) => s && typeof s === 'object' && (typeof s.following === 'boolean' || typeof s.followed_by === 'boolean'));
-        const relObj = relSrc
-          ? { following: relSrc.following === true, followedBy: relSrc.followed_by === true }
-          : (typeof o.is_following === 'boolean' ? { following: o.is_following, followedBy: false } : null);
+        const relObj = relSrc ? { following: relSrc.following === true, followedBy: relSrc.followed_by === true } : null;
         if (needRel && relObj) {
           users.push({ id: uid, handle: lower, ...relObj });
         }
@@ -222,25 +220,26 @@ const XIRRel = (() => {
             : (typeof t.created_at === 'string' ? Date.parse(t.created_at) : NaN);
           createdAt = Number.isFinite(parsedTs) ? parsedTs : null;
           const rawAuthorFollowers = authorUser?.relationship_counts?.followers ?? authorUser?.legacy?.followers_count;
-          followers = rawAuthorFollowers != null && Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
+          followers = rawAuthorFollowers != null && rawAuthorFollowers !== '' && Number.isFinite(Number(rawAuthorFollowers)) && Number(rawAuthorFollowers) >= 0 ? Math.floor(Number(rawAuthorFollowers)) : null;
           const rawFav = o.counts?.favorite_count ?? t.favorite_count;
           const rawRt = o.counts?.retweet_count ?? t.retweet_count;
           const rawReply = o.counts?.reply_count ?? t.reply_count;
           const rawQuote = o.counts?.quote_count ?? t.quote_count;
+          const numOrNull = (v) => (v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
           if (rawFav != null || rawRt != null || rawReply != null || rawQuote != null) {
             counts = {
-              favorite_count: Number.isFinite(Number(rawFav)) ? Number(rawFav) : null,
-              retweet_count: Number.isFinite(Number(rawRt)) ? Number(rawRt) : null,
-              reply_count: Number.isFinite(Number(rawReply)) ? Number(rawReply) : null,
-              quote_count: Number.isFinite(Number(rawQuote)) ? Number(rawQuote) : null,
+              favorite_count: numOrNull(rawFav),
+              retweet_count: numOrNull(rawRt),
+              reply_count: numOrNull(rawReply),
+              quote_count: numOrNull(rawQuote),
             };
           }
         }
         tweets.push({
           id: tid,
           uid: t.user_id_str || authorUser?.rest_id || null,
-          conv: t.conversation_id_str || null,
-          rtoStatus: o.reply_to_results?.rest_id || t.in_reply_to_status_id_str || null,
+          conv: t.conversation_id_str || o.conversation_id_str || null,
+          rtoStatus: o.reply_to_results?.rest_id || o.reply_to_results?.result?.rest_id || t.in_reply_to_status_id_str || null,
           rtoUser: o.reply_to_user_results?.rest_id || o.reply_to_user_results?.result?.rest_id || t.in_reply_to_user_id_str || null,
           text: formatted?.text || null,
           isNote: Boolean(formatted?.isNote),
@@ -248,7 +247,7 @@ const XIRRel = (() => {
           createdAt,
           followers,
           ...(counts ? { counts } : {}),
-          isRetweet: Boolean(o.retweeted_status_result || o.retweeted_tweet_results || t.retweeted_status_id_str),
+          isRetweet: Boolean(o.retweeted_status_result?.result || o.retweeted_tweet_results?.result || o.retweeted_tweet_results?.rest_id || t.retweeted_status_result?.result || t.retweeted_status_id_str),
         });
       }
       for (const k in o) {
@@ -402,7 +401,7 @@ const XIRRel = (() => {
           views: t.views ?? prev?.views ?? null,
           createdAt: t.createdAt ?? prev?.createdAt ?? null,
           followers: t.followers ?? prev?.followers ?? null,
-          isReply: Boolean(t.rtoStatus),
+          isReply: Boolean(nextTweet.rtoStatus || prev?.isReply),
           isRetweet: Boolean(t.isRetweet || prev?.isRetweet),
         };
         if (!prev || prev.views !== nextMetric.views || prev.followers !== nextMetric.followers) changed = true;

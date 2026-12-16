@@ -73,7 +73,7 @@ function normalizeGraphqlTweet(raw) {
   const u = t.core?.user_results?.result || t.core?.user_result?.result || null;
   const userId = l?.user_id_str || u?.rest_id || null;
   const screen = u?.core?.screen_name ?? u?.legacy?.screen_name ?? null;
-  const inReplyToStatusId = l?.in_reply_to_status_id_str || t.reply_to_results?.rest_id || null;
+  const inReplyToStatusId = l?.in_reply_to_status_id_str || t.reply_to_results?.rest_id || t.reply_to_results?.result?.rest_id || null;
   const inReplyToUserId = l?.in_reply_to_user_id_str || t.reply_to_user_results?.rest_id || t.reply_to_user_results?.result?.rest_id || null;
   const inReplyToScreenName = l?.in_reply_to_screen_name
     || t.reply_to_user_results?.result?.core?.screen_name
@@ -82,7 +82,7 @@ function normalizeGraphqlTweet(raw) {
   const conv = l?.conversation_id_str || t.conversation_id_str || null;
   const createdAtMs = typeof d?.created_at_ms === 'number' && Number.isFinite(d.created_at_ms) ? d.created_at_ms : null;
   const fullText = d?.full_text ?? l?.full_text ?? l?.text;
-  const isRetweet = Boolean(t.retweeted_status_result || t.retweeted_tweet_results || l?.retweeted_status_result || l?.retweeted_status_id_str);
+  const isRetweet = Boolean(t.retweeted_status_result?.result || t.retweeted_tweet_results?.result || t.retweeted_tweet_results?.rest_id || l?.retweeted_status_result?.result || l?.retweeted_status_id_str);
   return {
     tweet: {
       ...(l || {}),
@@ -178,7 +178,7 @@ function fromGraphql(body, inspect, { allowNonTweet = false } = {}) {
               : relSrc.followed_by === true ? 'fan'
               : relSrc.following === true ? 'following'
               : 'none')
-            : (typeof u.is_following === 'boolean' ? (u.is_following ? 'following' : 'none') : null);
+            : null;
           users[userId] = {
             screen_name: u.core?.screen_name ?? u.legacy?.screen_name,
             name: u.core?.name ?? u.legacy?.name ?? '',
@@ -384,7 +384,7 @@ export function repliesTapHasCursor(rawUrl) {
 // { legacy: { id_str, user_id_str, in_reply_to_*, conversation_id_str, ... }, core: { user_results } }。
 // 不依赖具体层级，按特征找；找不到就抛 ParseError。
 
-const NESTED = new Set(['retweeted_status_result', 'retweeted_tweet_results', 'quoted_status_result', 'quoted_tweet_results', 'quotedRefResult']); // 被转发、被引用的原帖不算这个条目里的帖子
+const NESTED = new Set(['retweeted_status_result', 'retweeted_tweet_results', 'quoted_status_result', 'quoted_tweet_results', 'quotedRefResult', 'reply_to_results']); // 被转发、被引用、被回复内嵌的原帖不算这个条目里的帖子
 
 function collectTweets(node, out, info) {
   if (!node || typeof node !== 'object') return;
@@ -601,7 +601,7 @@ export function parseMyLatestPost(body, me) {
       collectTweets(entry, found, { unavailable: 0 });
       for (const t of found) {
         if (!isAuthorOf(me, t.user_id_str, t.screen)) continue;
-        if (t.is_retweet || t.retweeted_status_result || t.retweeted_status_id_str) continue;
+        if (t.is_retweet || t.retweeted_status_result?.result || t.retweeted_status_id_str) continue;
         if (t.in_reply_to_status_id_str) continue;
         const ts = tweetTime(t);
         if (!Number.isFinite(ts) || ts <= 0) continue;

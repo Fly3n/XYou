@@ -274,3 +274,118 @@ test('新版 x-web：放行 https://api.x.com/graphql/ 跨域旁听与新 op 路
   assert.equal(postEvents.length, 1);
   assert.equal(postEvents[0].op, 'CreateScheduledTweet');
 });
+
+test('P2-3 / P2-2 回归：isTrustedUrl 统一拦跨域、fetch(URL)/fetch(Request) 捕获 reqBody、rel 保留 prev.isReply', async () => {
+  const h = makeHarness();
+  const { doc, window, globals } = h;
+  class FakeRequest {
+    constructor(url, init = {}) {
+      this.url = url;
+      this.method = init.method || 'GET';
+      this._body = init.body || '';
+      this.bodyUsed = false;
+    }
+    clone() {
+      if (this.bodyUsed) throw new Error('body already used');
+      return new FakeRequest(this.url, { method: this.method, body: this._body });
+    }
+    async text() {
+      this.bodyUsed = true;
+      return this._body;
+    }
+  }
+  const origFetch = window.fetch;
+  window.fetch = function (input, init) {
+    if (input instanceof FakeRequest) input.bodyUsed = true;
+    return origFetch.call(this, input, init);
+  };
+  const tapGlobals = { ...globals, Request: FakeRequest };
+  const isolated = { ...globals, Request: FakeRequest };
+  runInNewContext(tap, tapGlobals);
+  runInNewContext(rel, isolated);
+  await flush();
+
+  doc.cookie = 'twid=u%3D1';
+  assert.equal(isolated.XIRRel.session().account, 'uid-1');
+
+  const notifDelivered = [];
+  const postEvents = [];
+  isolated.XIRRel.onNotificationsTap = (item) => notifDelivered.push(item);
+  isolated.XIRRel.onPostEvent = (ev) => postEvents.push(ev);
+
+  // 1. 非白名单跨域 fetch 不得 clone 响应体也不得投递
+  let evilCloned = 0;
+  let p = window.fetch('https://evil.example/i/api/graphql/h1/NotificationsTimeline?variables=%7B%7D');
+  h.settle({ status: 200, headers: new Map(), clone() { evilCloned++; return { text: async () => '{"data":{}}' }; } });
+  await p;
+  await flush();
+  assert.equal(evilCloned, 0, '非白名单跨域不得 clone 响应体');
+  assert.equal(notifDelivered.length, 0);
+
+  // 2. fetch(new URL(...)) 正常旁听
+  const urlObj = new URL('https://api.x.com/graphql/h1/NotificationsTimeline?variables=%7B%7D');
+  p = window.fetch(urlObj);
+  h.settle({ status: 200, headers: new Map(), clone: () => ({ text: async () => '{"data":{}}' }) });
+  await p;
+  await flush();
+  assert.equal(notifDelivered.length, 1);
+  assert.equal(notifDelivered[0].url, urlObj.href);
+
+  // 3. fetch(new Request(...)) POST CreateScheduledTweet 在 origFetch 消费 body 前 clone 并捕获 reqBody
+  const req = new FakeRequest('https://api.x.com/graphql/h7/CreateScheduledTweet', {
+    method: 'POST',
+    body: '{"variables":{"execute_at":1810000000}}',
+  });
+  p = window.fetch(req);
+  h.settle({ status: 200, headers: new Map(), clone: () => ({ text: async () => '{"data":{"tweet":{"rest_id":"s9"}}}' }) });
+  await p;
+  await flush();
+  assert.equal(postEvents.length, 1);
+  assert.equal(postEvents[0].op, 'CreateScheduledTweet');
+  assert.match(postEvents[0].req, /1810000000/);
+
+  // 4. P2-2: rel.js take() 遇到后续缺少 rtoStatus 的部分载荷时保留 prev.isReply
+  h.getStorageChanged()({ 'snap:uid-1': { newValue: { show: { rel: true, shareCopy: true, velocity: true } } } }, 'local');
+  const feedUrl = 'https://api.x.com/graphql/h9/HomeTimeline';
+  p = window.fetch(feedUrl);
+  h.settle({
+    status: 200, headers: new Map(),
+    clone: () => ({
+      text: async () => JSON.stringify({
+        data: {
+          t: {
+            rest_id: '7001',
+            views: { count: '120' },
+            details: { created_at_ms: 1_700_000_000_000, full_text: 'reply' },
+            legacy: { conversation_id_str: '7000' },
+            reply_to_results: { rest_id: '7000' },
+          },
+        },
+      }),
+    }),
+  });
+  await p;
+  await flush();
+  assert.equal(isolated.XIRRel.tweetMetric('7001')?.isReply, true);
+
+  // 第二次仅更新浏览量，不带 reply_to_results
+  p = window.fetch(feedUrl);
+  h.settle({
+    status: 200, headers: new Map(),
+    clone: () => ({
+      text: async () => JSON.stringify({
+        data: {
+          t: {
+            rest_id: '7001',
+            views: { count: '250' },
+            legacy: { conversation_id_str: '7000' },
+          },
+        },
+      }),
+    }),
+  });
+  await p;
+  await flush();
+  assert.equal(isolated.XIRRel.tweetMetric('7001')?.views, 250);
+  assert.equal(isolated.XIRRel.tweetMetric('7001')?.isReply, true, '后续部分载荷不得将已知 isReply 冲回 false');
+});

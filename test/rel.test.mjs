@@ -191,7 +191,8 @@ test('新版 x-web：无 user.legacy 与精简 tweet.legacy 下提取关系、�
   assert.equal(author?.handle, 'xwebauthor');
   assert.equal(author?.followers, 12345);
   assert.deepEqual(got.userMeta.find((m) => m.id === '200'), { id: '200', blue: true, rel: 'mutual' });
-  assert.deepEqual(got.userMeta.find((m) => m.id === '201'), { id: '201', blue: false, rel: 'following' });
+  assert.deepEqual(got.userMeta.find((m) => m.id === '201'), { id: '201', blue: false });
+  assert.equal(got.users.some((u) => u.id === '201'), false, '仅 is_following 不得伪造 followedBy: false 进入 users');
 
   const twMap = new Map(got.tweets.map((t) => [t.id, t]));
   const tw = twMap.get('5001');
@@ -210,4 +211,54 @@ test('新版 x-web：无 user.legacy 与精简 tweet.legacy 下提取关系、�
   );
   assert.equal(placeOf('5001', '1', twMap), 'me');
   assert.equal(twMap.get('3000')?.text, '被引用的原帖');
+});
+
+test('回归：is_following 单独出现不得覆盖已知 mutual/fan；空转推对象与部分载荷指标不污染已有事实', () => {
+  const { extract } = globalThis.XIRRel;
+  // P1-1: is_following: true / false 不得产出 users 或 userMeta.rel
+  const resFlag = extract({
+    data: {
+      u1: { rest_id: '301', core: { screen_name: 'KnownMutual' }, is_following: true },
+      u2: { rest_id: '302', core: { screen_name: 'KnownFan' }, is_following: false, verification: { is_blue_verified: true } },
+    },
+  });
+  assert.deepEqual(resFlag.users, []);
+  assert.deepEqual(resFlag.userMeta, [{ id: '302', blue: true }]);
+
+  // P2-1 / P2-2 / P2-4: 空 retweeted_status_result / retweeted_tweet_results 不误判为转推；
+  // legacy.retweeted_status_result.result 正确识别为转推；null/'' 指标不强转 0；o.conversation_id_str 与 reply_to_results.result.rest_id 生效
+  const resTweets = extract({
+    data: {
+      t1: {
+        rest_id: '6001',
+        conversation_id_str: '5999',
+        details: { created_at_ms: 1_700_000_000_000, full_text: '原帖不是转推' },
+        counts: { favorite_count: 10, retweet_count: null, reply_count: '', quote_count: undefined },
+        retweeted_status_result: {},
+        retweeted_tweet_results: {},
+        reply_to_results: { result: { rest_id: '5999' } },
+        core: { user_results: { result: { rest_id: '401', core: { screen_name: 'Author1' }, relationship_counts: { followers: '' } } } },
+      },
+      t2: {
+        rest_id: '6002',
+        legacy: {
+          id_str: '6002',
+          user_id_str: '402',
+          conversation_id_str: '6002',
+          retweeted_status_result: { result: { rest_id: '5000' } },
+        },
+      },
+    },
+  });
+  const t1 = resTweets.tweets.find((t) => t.id === '6001');
+  assert.ok(t1);
+  assert.equal(t1.isRetweet, false);
+  assert.equal(t1.conv, '5999');
+  assert.equal(t1.rtoStatus, '5999');
+  assert.equal(t1.followers, null);
+  assert.deepEqual(t1.counts, { favorite_count: 10, retweet_count: null, reply_count: null, quote_count: null });
+
+  const t2 = resTweets.tweets.find((t) => t.id === '6002');
+  assert.ok(t2);
+  assert.equal(t2.isRetweet, true);
 });

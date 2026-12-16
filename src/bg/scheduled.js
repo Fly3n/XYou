@@ -186,6 +186,7 @@ export async function handlePostsTap(msg, sender) {
   if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   const targetUserId = repliesTapTargetUserId(url);
   const targetScreenName = targetUserId ? null : repliesTapTargetScreenName(url);
+  let needBodyOwnerCheck = false;
   if (targetUserId) {
     if (me.userId && targetUserId !== me.userId) {
       await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
@@ -193,8 +194,7 @@ export async function handlePostsTap(msg, sender) {
     }
   } else if (targetScreenName) {
     if (!me.handle || targetScreenName.toLowerCase() !== me.handle.toLowerCase()) {
-      await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'other_user' });
-      return { skipped: 'other_user' };
+      needBodyOwnerCheck = true;
     }
   } else {
     await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason: 'missing_target_user' });
@@ -211,6 +211,14 @@ export async function handlePostsTap(msg, sender) {
   } catch {
     await record('scheduled_posts_tap_failed', { account, source: 'posts_tap', category: 'invalid_json' });
     return { ok: false };
+  }
+  if (needBodyOwnerCheck) {
+    const ownerId = body?.data?.user_result_by_screen_name?.result?.rest_id;
+    if (!(typeof ownerId === 'string' && me.userId && ownerId === me.userId)) {
+      const reason = !me.handle ? 'missing_handle' : 'other_user';
+      await record('scheduled_posts_tap_skipped', { account, source: 'posts_tap', reason });
+      return { skipped: reason };
+    }
   }
   let parsed;
   try {

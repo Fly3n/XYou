@@ -71,6 +71,14 @@
     // 忽略
   }
 
+  const isTrustedUrl = (urlStr) => {
+    try {
+      const u = new URL(urlStr, location.href);
+      return u.origin === location.origin || u.origin === 'https://api.x.com';
+    } catch {
+      return false;
+    }
+  };
   const opOf = (url) => {
     try {
       return String(url).match(OP)?.[1] || null;
@@ -144,7 +152,7 @@
     xhrMeta.delete(this);
     try {
       const urlStr = String(url);
-      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && approved();
+      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr) && approved();
       if (session) {
         const meta = note(urlStr, method, session);
         xhrMeta.set(this, meta);
@@ -172,23 +180,40 @@
 
   const origFetch = window.fetch;
   window.fetch = function (input, init) {
-    const p = origFetch.apply(this, arguments);
+    let reqBodyPromise = null;
+    let session = null;
+    let meta = null;
     try {
-      const url = typeof input === 'string' ? input : input?.url;
-      const urlStr = String(url);
-      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && approved();
+      const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input?.url);
+      const urlStr = typeof url === 'string' ? url : String(url ?? '');
+      session = API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr) && approved();
       if (session) {
-        const meta = note(urlStr, init?.method || input?.method, session);
-        if (meta.upper === 'POST' && POST_OP.test(meta.op) && typeof init?.body === 'string' && init.body.length < MAX_POST) {
-          meta.reqBody = init.body;
+        meta = note(urlStr, init?.method || input?.method, session);
+        if (meta.upper === 'POST' && POST_OP.test(meta.op)) {
+          if (typeof init?.body === 'string' && init.body.length < MAX_POST) {
+            meta.reqBody = init.body;
+          } else if (typeof Request === 'function' && input instanceof Request && !init?.body) {
+            try {
+              reqBodyPromise = input.clone().text().then((bodyText) => {
+                if (typeof bodyText === 'string' && bodyText.length < MAX_POST) meta.reqBody = bodyText;
+              }).catch(() => {});
+            } catch {
+              // 忽略
+            }
+          }
         }
-        p.then((res) => {
-          if (approved() !== session) return;
-          return res.clone().text().then((text) => post(text, meta, (name) => res.headers.get(name), res.status));
-        }).catch(() => {});
       }
     } catch {
       // 忽略
+    }
+    const p = origFetch.apply(this, arguments);
+    if (session && meta) {
+      p.then((res) => {
+        if (approved() !== session) return;
+        const readRes = res.clone().text();
+        const done = reqBodyPromise ? Promise.all([readRes, reqBodyPromise]).then(([text]) => text) : readRes;
+        return done.then((text) => post(text, meta, (name) => res.headers.get(name), res.status));
+      }).catch(() => {});
     }
     return p;
   };

@@ -374,3 +374,110 @@ test('新版 x-web：UserRepliesTimeline / UserOriginalsTimeline 通过 screenNa
   assert.equal(rOrig.updated, true);
   assert.equal(store['lastPostAt:me'], tPost);
 });
+
+test('P1-2 回归：me.handle 缺失或改名时通过 user_result_by_screen_name.result.rest_id 校验归属', async () => {
+  const now = Date.now();
+  const tReply = now - 20_000;
+  const tPost = now - 5_000;
+  const prevHandle = store.accounts.me.handle;
+  try {
+    store.accounts.me = { ...store.accounts.me, handle: null };
+    await send({ type: 'setSettings', account: 'me', patch: { tapOutEnabled: true, showSchedule: true } });
+
+    const repliesUrl = 'https://api.x.com/graphql/H2/UserRepliesTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'AnyName', count: 20 }));
+    const origUrl = 'https://api.x.com/graphql/H3/UserOriginalsTimeline?variables=' + encodeURIComponent(JSON.stringify({ screenName: 'AnyName', count: 20 }));
+
+    const makeRepliesBody = (ownerRestId, id) => ({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: ownerRestId,
+            profile_user_replies_timeline: {
+              timeline: {
+                instructions: [{
+                  __typename: 'TimelineAddEntries',
+                  entries: [{
+                    entry_id: `profile-conversation-${id}`,
+                    content: {
+                      itemContent: {
+                        __typename: 'TimelineTweet',
+                        tweet_results: {
+                          result: {
+                            __typename: 'Tweet',
+                            rest_id: id,
+                            core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                            details: { created_at_ms: tReply, full_text: '@fan 兜底校验' },
+                            legacy: { conversation_id_str: '610' },
+                            reply_to_results: { rest_id: '610' },
+                            reply_to_user_results: { rest_id: '2', result: { rest_id: '2', core: { screen_name: 'fan' } } },
+                          },
+                        },
+                      },
+                    },
+                  }],
+                }],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const makeOrigBody = (ownerRestId, id) => ({
+      data: {
+        user_result_by_screen_name: {
+          result: {
+            rest_id: ownerRestId,
+            profile_user_originals_timeline: {
+              timeline: {
+                instructions: [{
+                  __typename: 'TimelineAddEntries',
+                  entries: [{
+                    entry_id: `tweet-${id}`,
+                    content: {
+                      itemContent: {
+                        __typename: 'TimelineTweet',
+                        tweet_results: {
+                          result: {
+                            __typename: 'Tweet',
+                            rest_id: id,
+                            core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                            details: { created_at_ms: tPost, full_text: '主帖兜底校验' },
+                            legacy: { conversation_id_str: id },
+                          },
+                        },
+                      },
+                    },
+                  }],
+                }],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    // me.handle === null 且 rest_id 不匹配 -> 静默跳过，reason 为 missing_handle
+    assert.deepEqual(
+      await pageSend({ type: 'xir:replies:tap', url: repliesUrl, status: 200, text: JSON.stringify(makeRepliesBody('999', '9850')) }),
+      { skipped: 'missing_handle' },
+    );
+    assert.deepEqual(
+      await pageSend({ type: 'xir:posts:tap', url: origUrl, status: 200, text: JSON.stringify(makeOrigBody('999', '9860')) }),
+      { skipped: 'missing_handle' },
+    );
+
+    // me.handle === null 但 rest_id === me.userId ('1') -> 放行入库
+    const rRep = await pageSend({ type: 'xir:replies:tap', url: repliesUrl, status: 200, text: JSON.stringify(makeRepliesBody('1', '9851')) });
+    assert.equal(rRep.ok, true);
+    assert.equal(rRep.added, 1);
+
+    store['lastPostAt:me'] = tPost - 3_600_000;
+    const rOrig = await pageSend({ type: 'xir:posts:tap', url: origUrl, status: 200, text: JSON.stringify(makeOrigBody('1', '9861')) });
+    assert.equal(rOrig.ok, true);
+    assert.equal(rOrig.updated, true);
+    assert.equal(store['lastPostAt:me'], tPost);
+  } finally {
+    store.accounts.me = { ...store.accounts.me, handle: prevHandle };
+  }
+});

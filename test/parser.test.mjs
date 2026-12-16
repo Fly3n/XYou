@@ -927,3 +927,142 @@ test('新版 x-web：UserRepliesTimeline / UserOriginalsTimeline / CreateTweet /
   });
   assert.deepEqual(sched, [{ id: 'sv2-1', executeAt: 1_800_000_000_000, text: '新版排期帖' }]);
 });
+
+test('回归：is_following 不得伪造 rel；空转推对象不误判；reply_to_results.result.rest_id 生效且内嵌父帖不混入', () => {
+  const meRef = { userId: '1', handle: 'Me' };
+  const t1 = Date.parse('2026-12-16T06:00:00Z');
+  const t2 = Date.parse('2026-12-16T09:00:00Z');
+
+  // P1-1: NotificationsTimeline 中仅返回 is_following: true/false 且无 relationship_perspectives 时，不产出 rel
+  const notifPayload = {
+    data: {
+      viewer_v2: {
+        user_results: {
+          result: {
+            notification_timeline: {
+              timeline: {
+                instructions: [{
+                  entries: [{
+                    entry_id: 'notif-1',
+                    content: {
+                      itemContent: {
+                        __typename: 'TimelineTweet',
+                        tweet_results: {
+                          result: {
+                            __typename: 'Tweet',
+                            rest_id: '9901',
+                            core: {
+                              user_results: {
+                                result: {
+                                  rest_id: '77',
+                                  core: { screen_name: 'FlagOnly', name: 'FlagOnly' },
+                                  is_following: true,
+                                  verification: { is_blue_verified: true },
+                                },
+                              },
+                            },
+                            details: { created_at_ms: t2, full_text: '@Me hello' },
+                            legacy: { conversation_id_str: '800' },
+                            reply_to_results: { result: { rest_id: '800' } },
+                            reply_to_user_results: { rest_id: '1' },
+                          },
+                        },
+                      },
+                    },
+                  }],
+                }],
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const notifRes = parseNotificationsTap(notifPayload, meRef, { timeline: 'All' });
+  assert.equal(notifRes.events.length, 1);
+  assert.equal(notifRes.events[0].target_post_id, '800');
+  assert.deepEqual(notifRes.userMeta, [{ id: '77', blue: true }]);
+
+  // P2-1: 空 {} 的 retweeted_status_result / retweeted_tweet_results 不误判为转推
+  const origPayload = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_originals_timeline: {
+            timeline: {
+              instructions: [{
+                __typename: 'TimelineAddEntries',
+                entries: [{
+                  entry_id: 'tweet-9910',
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: '9910',
+                          core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                          details: { created_at_ms: t2, full_text: '主帖' },
+                          legacy: { conversation_id_str: '9910', retweeted_status_result: {} },
+                          retweeted_status_result: {},
+                          retweeted_tweet_results: {},
+                        },
+                      },
+                    },
+                  },
+                }],
+              }],
+            },
+          },
+        },
+      },
+    },
+  };
+  assert.deepEqual(parseMyLatestPost(origPayload, meRef), { newestTs: t2, count: 1 });
+
+  // P2-4: reply_to_results 内嵌被回复的本人帖子不混入 parseMyReplies，且支持 reply_to_results.result.rest_id
+  const repliesPayload = {
+    data: {
+      user_result_by_screen_name: {
+        result: {
+          profile_user_replies_timeline: {
+            timeline: {
+              instructions: [{
+                __typename: 'TimelineAddEntries',
+                entries: [{
+                  entry_id: 'tweet-9920',
+                  content: {
+                    itemContent: {
+                      tweet_results: {
+                        result: {
+                          __typename: 'Tweet',
+                          rest_id: '9920',
+                          core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                          details: { created_at_ms: t2, full_text: '@Fan 回复正文' },
+                          legacy: { conversation_id_str: '700' },
+                          reply_to_results: {
+                            result: {
+                              __typename: 'Tweet',
+                              rest_id: '700',
+                              core: { user_results: { result: { rest_id: '1', core: { screen_name: 'Me' } } } },
+                              details: { created_at_ms: t1, full_text: '被内嵌的父帖' },
+                              legacy: { conversation_id_str: '700', in_reply_to_status_id_str: '699' },
+                            },
+                          },
+                          reply_to_user_results: { rest_id: '2', result: { rest_id: '2', core: { screen_name: 'Fan' } } },
+                        },
+                      },
+                    },
+                  },
+                }],
+              }],
+            },
+          },
+        },
+      },
+    },
+  };
+  const repRes = parseMyReplies(repliesPayload, meRef);
+  assert.equal(repRes.events.length, 1);
+  assert.equal(repRes.events[0].id, '9920');
+  assert.equal(repRes.events[0].reply_to_id, '700');
+});

@@ -102,6 +102,7 @@ export async function handleRepliesTap(msg, sender) {
   const tabId = sender?.tab?.id ?? null;
   const targetUserId = repliesTapTargetUserId(url);
   const targetScreenName = targetUserId ? null : repliesTapTargetScreenName(url);
+  let needBodyOwnerCheck = false;
   if (targetUserId) {
     if (me.userId && targetUserId !== me.userId) {
       await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
@@ -109,8 +110,7 @@ export async function handleRepliesTap(msg, sender) {
     }
   } else if (targetScreenName) {
     if (!me.handle || targetScreenName.toLowerCase() !== me.handle.toLowerCase()) {
-      await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'other_user' });
-      return { skipped: 'other_user' };
+      needBodyOwnerCheck = true;
     }
   } else {
     await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason: 'missing_target_user' });
@@ -132,6 +132,14 @@ export async function handleRepliesTap(msg, sender) {
       account, source: 'replies_tap', tabId, hasCursor, status: validStatus, category: 'invalid_json',
     });
     return { ok: false };
+  }
+  if (needBodyOwnerCheck) {
+    const ownerId = body?.data?.user_result_by_screen_name?.result?.rest_id;
+    if (!(typeof ownerId === 'string' && me.userId && ownerId === me.userId)) {
+      const reason = !me.handle ? 'missing_handle' : 'other_user';
+      await record('outbound_replies_tap_skipped', { account, source: 'replies_tap', tabId, reason });
+      return { skipped: reason };
+    }
   }
   let parsed;
   try {
