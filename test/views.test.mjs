@@ -811,9 +811,9 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   const dupAuthors = XIRPage.authorsOf(focalDup);
   assert.equal(dupAuthors.length, 1, '焦点主帖只应返回 1 个作者容器，绝不重复');
   assert.equal(dupAuthors[0], realAuthor);
-  assert.equal(XIRPage.badgeHostOf(realAuthor), handleRow, '焦点主帖标签必须固定挂在 @handle 行，绝不漂到昵称行');
+  assert.equal(XIRPage.badgeHostOf(realAuthor), nameRow, '焦点主帖标签应挂在第一行昵称（蓝V 后），与右侧流速角标同一水平线');
 
-  // ---- 焦点主帖昵称含 emoji <img>、蓝标 <div>，或临时无 flex-col class 时，始终钉死在 @handle 行绝不钻进蓝标 div ----
+  // ---- 焦点主帖昵称含 emoji <img>、蓝标 <div> 时，始终钉死在第一行昵称行末尾绝不钻进蓝标 div ----
   const focalEmoji = makeDomEl('article');
   const emojiAuthor = makeDomEl('div', { class: 'flex flex-col items-start min-w-0' });
   const emojiNameRow = makeDomEl('span', { class: 'flex shrink-0 items-center gap-1' });
@@ -829,16 +829,16 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   body.append(focalEmoji);
 
   assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiAuthor, '昵称含 twemoji <img> 时 findDetailAuthor 不得拒判');
-  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiHandleRow, '即使昵称含 @ 与蓝标 div，badgeHostOf 必须钉在 @handle 行');
+  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiNameRow, '即使昵称含 @ 与蓝标 div，badgeHostOf 应钉在第一行昵称行末尾（蓝V 后）');
   assert.equal(XIRPage.badgeHostOf(emojiNameRow), emojiNameRow, '传入昵称行时 badgeHostOf 绝不得钻进蓝标 <div> 内部');
 
-  // 核心回归（evanpunk2077 实测往返跳动）：.xir-badge（2860）与 .xir-rel（互）挂入 @evanpunk2077 后，
-  // 原始 textContent 拼成 "@evanpunk20772860互"（16 位字母数字超过 15 位上限）；再次扫描时必须靠 ownTextOf 免疫，绝不漂移或回退
+  // 核心回归（evanpunk2077 实测往返跳动）：.xir-badge（2860）与 .xir-rel（互）挂入昵称行后，
+  // 再次扫描时必须靠 ownTextOf 免疫，绝不漂移或回退
   const mountedBadge = makeDomEl('span', { class: 'xir-badge', textContent: '2860' });
   const mountedRel = makeDomEl('span', { class: 'xir-chip xir-rel', textContent: '互' });
-  emojiHandleRow.append(mountedBadge, mountedRel);
-  assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiAuthor, '已挂 .xir-badge（数字拼接超 15 位）后 findDetailAuthor 仍须命中原容器');
-  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiHandleRow, '已挂 .xir-badge 后 badgeHostOf 仍须钉在 @handle 行，绝不回落到 flex-col 换行');
+  emojiNameRow.append(mountedBadge, mountedRel);
+  assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiAuthor, '已挂 .xir-badge 后 findDetailAuthor 仍须命中原容器');
+  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiNameRow, '已挂 .xir-badge 后 badgeHostOf 仍须钉在第一行昵称行，绝不上下跳动');
   assert.equal(XIRPage.handleOf(emojiAuthor), 'evanpunk2077', 'handleOf 必须忽略 .xir-badge 文本');
 
   // 短 handle + 徽章数字（如 @lingo24 + 17919 -> @lingo2417919 <= 15 位）在无 <a> 容器中也绝不得误拼 handle

@@ -195,7 +195,7 @@ const XIRPage = (() => {
     return [...out];
   }
 
-  /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版固定钉在 @handle 行，绝不钻进蓝标容器或 <a> 内）。 */
+  /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版时间线单行直挂、详情页两行主帖挂第一行昵称+蓝V 后与流速对齐，绝不钻进蓝标容器或 <a> 内）。 */
   function badgeHostOf(nameEl) {
     if (!nameEl) return null;
     const anchor = nameEl.tagName === 'A' ? nameEl : nameEl.closest?.('a');
@@ -210,6 +210,11 @@ const XIRPage = (() => {
     if (nameEl.matches?.(SEL.xwebAuthor)) return nameEl;
     const children = [...(nameEl.children || [])].filter((c) => c.tagName !== 'A' && !c.closest?.('a') && !isOurs(c));
     const exactHandleRow = children.find((c) => /^@[A-Za-z0-9_]{1,15}\b/.test(ownTextOf(c).trim()));
+    // 详情页两行焦点主帖（div.flex.flex-col.items-start）：挂到第一行昵称（蓝V 后），与右侧流速角标及操作按钮同一水平线
+    if (nameEl.matches?.(SEL.xwebDetailAuthor) && exactHandleRow) {
+      const nameRow = children.find((c) => c !== exactHandleRow && (ownTextOf(c).trim() || c.querySelector?.('a[href^="/"], img[alt]')));
+      if (nameRow) return nameRow;
+    }
     if (exactHandleRow) return exactHandleRow;
     const anyHandleRow = [...children].reverse().find((c) => /@[A-Za-z0-9_]{1,15}\b/.test(ownTextOf(c)));
     if (anyHandleRow) return anyHandleRow;
