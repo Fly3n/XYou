@@ -388,4 +388,92 @@ test('P2-3 / P2-2 回归：isTrustedUrl 统一拦跨域、fetch(URL)/fetch(Reque
   await flush();
   assert.equal(isolated.XIRRel.tweetMetric('7001')?.views, 250);
   assert.equal(isolated.XIRRel.tweetMetric('7001')?.isReply, true, '后续部分载荷不得将已知 isReply 冲回 false');
+
+  // 冷启动首屏：snap:<account> 尚未加载完成时应默认采集 tweetMetrics（不丢首屏浏览量/流速）
+  const coldH = makeHarness();
+  const coldIso = { ...coldH.globals };
+  // 延迟 snap:<account> 读取，模拟冷启动时首屏接口先于 snap 返回
+  const origGet = coldH.globals.chrome.storage.local.get;
+  let resolveSnap = null;
+  coldH.globals.chrome.storage.local.get = (k) => {
+    if (typeof k === 'string' && k.startsWith('snap:')) {
+      return new Promise((r) => { resolveSnap = r; });
+    }
+    return origGet(k);
+  };
+  runInNewContext(tap, { ...coldH.globals });
+  runInNewContext(rel, coldIso);
+  await flush();
+  coldH.doc.cookie = 'twid=u%3D1';
+  assert.equal(coldIso.XIRRel.session().account, 'uid-1');
+  const coldP = coldH.window.fetch(feedUrl);
+  coldH.settle({
+    status: 200, headers: new Map(),
+    clone: () => ({
+      text: async () => JSON.stringify({
+        data: { t: { rest_id: '8001', views: { count: '987' }, details: { created_at_ms: 1_700_000_000_000 } } },
+      }),
+    }),
+  });
+  await coldP;
+  await flush();
+  assert.equal(coldIso.XIRRel.tweetMetric('8001')?.views, 987, '冷启动 snap 未就绪前也应采集首屏 views 指标');
+  resolveSnap?.({ 'snap:uid-1': { show: { views: false, velocity: false } } });
+  await flush();
+  assert.equal(coldIso.XIRRel.tweetMetric('8001'), null, 'snap 加载后确认关闭 views/velocity 时应立即清空指标缓存');
+
+  // 冷启动 accounts 审批竞态：fetch 早于 chrome.storage.local.get('accounts') 发起，响应到达前同号审批落盘，仍须完整旁听且切号绝不串号
+  const raceH = makeHarness();
+  raceH.doc.cookie = 'twid=u%3D1';
+  const raceIso = { ...raceH.globals };
+  let resolveAccounts = null;
+  raceH.globals.chrome.storage.local.get = (k) => {
+    if (k === 'accounts') return new Promise((r) => { resolveAccounts = r; });
+    return Promise.resolve({ 'snap:uid-1': { show: { views: true } } });
+  };
+  runInNewContext(tap, { ...raceH.globals });
+  runInNewContext(rel, raceIso);
+  // 此时 accounts 尚未返回，tap.js 的 approvalReady 为 false；页面已抢先发出首屏 GraphQL fetch
+  const earlyP = raceH.window.fetch(feedUrl);
+  // 随后 accounts 返回并批准 uid-1
+  resolveAccounts?.({ accounts: { 'uid-1': { enabled: true, userId: '1', activation: 9 } } });
+  await flush();
+  raceH.settle({
+    status: 200, headers: new Map(),
+    clone: () => ({
+      text: async () => JSON.stringify({
+        data: { t: { rest_id: '8002', views: { count: '4321' }, details: { created_at_ms: 1_700_000_000_000 } } },
+      }),
+    }),
+  });
+  await earlyP;
+  await flush();
+  assert.equal(raceIso.XIRRel.tweetMetric('8002')?.views, 4321, '冷启动抢跑的同号首屏请求在审批落盘后必须完整旁听');
+
+  // 跨号隔离回归：冷启动抢跑时为 u=9，响应前切到已启用的 u=1，绝不得串号读取
+  const crossH = makeHarness();
+  crossH.doc.cookie = 'twid=u%3D9';
+  const crossIso = { ...crossH.globals };
+  let resolveCrossAccounts = null;
+  crossH.globals.chrome.storage.local.get = (k) => {
+    if (k === 'accounts') return new Promise((r) => { resolveCrossAccounts = r; });
+    return Promise.resolve({});
+  };
+  runInNewContext(tap, { ...crossH.globals });
+  runInNewContext(rel, crossIso);
+  let crossCloned = 0;
+  const crossP = crossH.window.fetch(feedUrl);
+  crossH.doc.cookie = 'twid=u%3D1';
+  resolveCrossAccounts?.({ accounts: { 'uid-1': { enabled: true, userId: '1', activation: 9 } } });
+  await flush();
+  crossH.settle({
+    status: 200, headers: new Map(),
+    clone: () => {
+      crossCloned++;
+      return { text: async () => '{"data":{"t":{"rest_id":"8003","views":{"count":"999"}}}}' };
+    },
+  });
+  await crossP;
+  await flush();
+  assert.equal(crossCloned, 0, '冷启动抢跑后若期间切换账号，响应到达时绝不得 clone 或串号入库');
 });

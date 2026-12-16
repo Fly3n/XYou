@@ -304,11 +304,11 @@ const XIRRel = (() => {
     const followers = m.followers ?? (m.uid ? usersById.get(m.uid)?.followers ?? null : null);
     return { ...m, followers };
   };
-  // 按当前账号 snap:<account>.show 门控提取项，关闭某功能时跳过无用计算与内存填充（默认首屏加载前全开）
-  let collectFlags = { needRel: true, needText: true, needMetrics: false };
+  // 按当前账号 snap:<account>.show 门控提取项，关闭某功能时跳过无用计算与内存填充（默认首屏加载前全开，snap 加载后按实际开关裁剪）
+  let collectFlags = { needRel: true, needText: true, needMetrics: true };
   const applyShowFlags = (show) => {
     if (!show || typeof show !== 'object') {
-      collectFlags = { needRel: true, needText: true, needMetrics: false };
+      collectFlags = { needRel: true, needText: true, needMetrics: true };
       return;
     }
     collectFlags = {

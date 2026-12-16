@@ -16,8 +16,9 @@
   const CE = CustomEvent;
   const jsonParse = JSON.parse;
   const jsonStringify = JSON.stringify;
-  // 只有隔离脚本确认本页账号已开启后，才读取响应。请求发出时固定会话，切号后丢弃迟到的结果。
+  // 只有隔离脚本确认本页账号已开启后，才读取响应。请求发出时固定会话（冷启动未就绪时先记录起发 twid，响应到达再核验同号审批），切号后丢弃迟到的结果。
   let approval = null;
+  let approvalReady = false;
   let toIso = null;
   const sessionId = () => {
     const raw = document.cookie.match(/(?:^|;\s*)twid=([^;]*)/)?.[1];
@@ -53,7 +54,10 @@
         if (typeof ev?.detail !== 'string') return;
         try {
           const msg = jsonParse(ev.detail);
-          if (msg?.t === 's') approval = msg.s;
+          if (msg?.t === 's') {
+            approvalReady = true;
+            approval = msg.s;
+          }
         } catch {
           // 忽略
         }
@@ -86,10 +90,10 @@
       return null;
     }
   };
-  const note = (url, method, session) => {
+  const note = (url, method, session, startUid) => {
     try {
       const op = opOf(url);
-      if (!op) return { session };
+      if (!op) return { session, startUid };
       const upper = String(method || 'GET').toUpperCase();
       let tapUrl = null;
       if (TAP_URL_OP.test(op)) {
@@ -99,18 +103,27 @@
       const notifUrl = op === 'NotificationsTimeline' && upper === 'GET' ? tapUrl : null;
       const repliesUrl = /^User\w*Replies/.test(op) && upper === 'GET' ? tapUrl : null;
       const postsUrl = (op === 'UserTweets' || op === 'UserOriginalsTimeline') && upper === 'GET' ? tapUrl : null;
-      return { op, upper, notifUrl, repliesUrl, postsUrl, session };
+      return { op, upper, notifUrl, repliesUrl, postsUrl, session, startUid };
     } catch {
-      return { session };
+      return { session, startUid };
     }
   };
   const MAX = 8_000_000; // 太大的返回不转
   const MAX_POST = 200_000; // 排期增删请求/响应体上限
 
+  const matchMetaSession = (meta) => {
+    const current = approved();
+    if (!current || !meta) return null;
+    if (meta.session) {
+      return current.userId === meta.session.userId && current.activation === meta.session.activation ? current : null;
+    }
+    return meta.startUid && current.userId === meta.startUid ? current : null;
+  };
+
   const post = (text, meta, readHeader, status) => {
     try {
-      const current = approved();
-      if (!current || current.userId !== meta.session.userId || current.activation !== meta.session.activation) return;
+      const current = matchMetaSession(meta);
+      if (!current) return;
       if (typeof text === 'string' && text.length < MAX && text[0] === '{') {
         const ev = meta?.notifUrl ? { url: meta.notifUrl, status } : undefined;
         const rv = meta?.repliesUrl ? { url: meta.repliesUrl, status } : undefined;
@@ -140,7 +153,7 @@
   const onXhrLoad = function () {
     try {
       const meta = xhrMeta.get(this);
-      if (!meta || approved() !== meta.session) return;
+      if (!meta || !matchMetaSession(meta)) return;
       const header = (name) => this.getResponseHeader(name);
       if (this.responseType === '' || this.responseType === 'text') post(this.responseText, meta, header, this.status);
       else if (this.responseType === 'json') post(JSON.stringify(this.response), meta, header, this.status);
@@ -152,13 +165,16 @@
     xhrMeta.delete(this);
     try {
       const urlStr = String(url);
-      const session = API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr) && approved();
-      if (session) {
-        const meta = note(urlStr, method, session);
-        xhrMeta.set(this, meta);
-        if (!xhrBound.has(this)) {
-          xhrBound.add(this);
-          this.addEventListener('load', onXhrLoad);
+      if (API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr)) {
+        const session = approved();
+        const startUid = session ? session.userId : (!approvalReady ? sessionId() : null);
+        if (session || startUid) {
+          const meta = note(urlStr, method, session, startUid);
+          xhrMeta.set(this, meta);
+          if (!xhrBound.has(this)) {
+            xhrBound.add(this);
+            this.addEventListener('load', onXhrLoad);
+          }
         }
       }
     } catch {
@@ -181,24 +197,26 @@
   const origFetch = window.fetch;
   window.fetch = function (input, init) {
     let reqBodyPromise = null;
-    let session = null;
     let meta = null;
     try {
       const url = typeof input === 'string' ? input : (input instanceof URL ? input.href : input?.url);
       const urlStr = typeof url === 'string' ? url : String(url ?? '');
-      session = API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr) && approved();
-      if (session) {
-        meta = note(urlStr, init?.method || input?.method, session);
-        if (meta.upper === 'POST' && POST_OP.test(meta.op)) {
-          if (typeof init?.body === 'string' && init.body.length < MAX_POST) {
-            meta.reqBody = init.body;
-          } else if (typeof Request === 'function' && input instanceof Request && !init?.body) {
-            try {
-              reqBodyPromise = input.clone().text().then((bodyText) => {
-                if (typeof bodyText === 'string' && bodyText.length < MAX_POST) meta.reqBody = bodyText;
-              }).catch(() => {});
-            } catch {
-              // 忽略
+      if (API.test(urlStr) && !IGNORE_API.test(urlStr) && isTrustedUrl(urlStr)) {
+        const session = approved();
+        const startUid = session ? session.userId : (!approvalReady ? sessionId() : null);
+        if (session || startUid) {
+          meta = note(urlStr, init?.method || input?.method, session, startUid);
+          if (meta.upper === 'POST' && POST_OP.test(meta.op)) {
+            if (typeof init?.body === 'string' && init.body.length < MAX_POST) {
+              meta.reqBody = init.body;
+            } else if (typeof Request === 'function' && input instanceof Request && !init?.body) {
+              try {
+                reqBodyPromise = input.clone().text().then((bodyText) => {
+                  if (typeof bodyText === 'string' && bodyText.length < MAX_POST) meta.reqBody = bodyText;
+                }).catch(() => {});
+              } catch {
+                // 忽略
+              }
             }
           }
         }
@@ -207,9 +225,9 @@
       // 忽略
     }
     const p = origFetch.apply(this, arguments);
-    if (session && meta) {
+    if (meta) {
       p.then((res) => {
-        if (approved() !== session) return;
+        if (!matchMetaSession(meta)) return;
         const readRes = res.clone().text();
         const done = reqBodyPromise ? Promise.all([readRes, reqBodyPromise]).then(([text]) => text) : readRes;
         return done.then((text) => post(text, meta, (name) => res.headers.get(name), res.status));
