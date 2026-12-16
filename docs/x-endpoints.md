@@ -54,7 +54,7 @@
 
 - 仅当 `showSchedule` 开启时由 `scheduled.js` 旁听处理，零主动请求：
   - **列表查询**：2026-12-16 实测点击「查看预排期帖子」发出 `GET https://api.x.com/graphql/<hash>/scheduledPostsQuery?variables=%7B%7D`，返回 `{"data":{"viewer_v2":{"scheduled_tweet_list":[...]}}}`；`rel.js` 同时识别 `scheduledPostsQuery`、`composeOpeningsScheduledListQuery` 与旧版 `FetchScheduledTweets`，由 `parseScheduledTweets` 递归定位 `scheduled_tweet_list` 并兼容秒/毫秒 `execute_at`。
-  - **增删变更**：`CreateScheduledTweet` / `DeleteScheduledTweet`：`tap.js` 同时截取请求体与响应体（上限 200 KB），`parseScheduledCreate` / `parseScheduledDelete` 增量增删本地缓存。
+  - **增删改变更**：2026-12-16 从 `x-web` 静态脚本核对确认新版 op 名为 `scheduleTweetCreateMutation`（`data.scheduledtweet_v2_insert`）、`scheduleTweetUpdateMutation`（`data.scheduledtweet_put`）与 `deleteScheduledTweetMutation`（`data.scheduledtweet_delete`），入参继续使用 `execute_at`、`post_tweet_request` 与 `scheduled_tweet_id`；`tap.js` 与 `scheduled.js` 同时兼容新旧 op 名，由 `parseScheduledCreate` / `parseScheduledDelete` 增量增删改本地缓存。
 
 ### 6. 页面关系、归属与完整原文旁听（`rel.js`，纯内存不落盘）
 
@@ -65,7 +65,7 @@
 
 ## 未确认 / 待实测清单
 
-1. **新版 `createTweetNoteTweetMutation` / `CreateScheduledTweet` / `DeleteScheduledTweet` 实发载荷**：已在代码侧兼容 op 名与新旧 Tweet 字段，待开启 72 小时调试日志在真实账号实际发长文与增删排期后复测载荷细节。
+1. **新版长文 `createTweetNoteTweetMutation` 实发载荷**：普通发帖/发回复 `CreateTweet` 已于 2026-12-16 实测通过（14 次实时入库），排期增删改 mutation 名已从 `x-web` 编译产物核实并在代码侧全量兼容；长文 `createTweetNoteTweetMutation` 待后续实际发长文时顺手核对日志确认。
 2. **通知页「全部」/「优先」（`timelineType: "All" | "Priority"`）折叠形态**：若 X 对密集回复出现新折叠条目，可通过开启 72 小时调试日志导出 `inbound_tap` 事件核对 `nonTweetKinds` 与 `decisions`。
 3. **关系 / `M` 旁听字段兼容性**：`relationship_perspectives` / 旧 `legacy` 如遇 X 改版，仅不显示小标，不影响榜单。
 4. **X 发版导致的结构变更**：接口解析失败时不静默吞错或冒充空结果，结构不符即记录异常或提示用户。
