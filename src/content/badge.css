@@ -136,6 +136,11 @@ article.xir-ai-hidden,
   .xir-vel[data-xir-v="viral"] svg { animation: none; }
 }
 .xir-badge + .xir-chip { margin-left: 6px; }
+.flex-col > .xir-badge,
+.flex-col > .xir-chip {
+  align-self: flex-start;
+  margin-left: 0;
+}
 
 /*
  * 调色板：8 种颜色，名字与 rank.js 的 COLORS 一一对应；弹窗里的色块和次数小块也用这一份。

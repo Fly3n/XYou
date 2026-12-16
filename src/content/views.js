@@ -82,13 +82,20 @@
   const isInsideQuote = (el, article, mainAuthor) => XIRPage.isInsideQuote(el, article, mainAuthor);
   const tweetIdOf = (article, mainAuthor) => XIRPage.tweetIdOf(article, mainAuthor);
 
+  function parseOpaqueRgb(bg) {
+    const m = String(bg || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    if (m[4] !== undefined && Number(m[4]) === 0) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+
   /** 识别 X 三种主题：浅色 light / 暗蓝 dim / 纯黑 dark，精确对齐原生按钮文字色。 */
   function pageTheme() {
     try {
-      const bg = globalThis.getComputedStyle?.(document.body)?.backgroundColor || '';
-      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      if (!m) return 'light';
-      const [r, g, b] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      const rgb = parseOpaqueRgb(globalThis.getComputedStyle?.(document.body)?.backgroundColor)
+        || parseOpaqueRgb(globalThis.getComputedStyle?.(document.documentElement)?.backgroundColor);
+      if (!rgb) return 'light';
+      const [r, g, b] = rgb;
       if (r * 299 + g * 587 + b * 114 >= 128_000) return 'light';
       return b >= 28 && b > r + 10 ? 'dim' : 'dark';
     } catch {
@@ -124,10 +131,26 @@
     return icon?.closest?.('button, a, [role="button"]') || icon || null;
   }
 
-  /** 找到推文底部操作栏（点赞所在 [role="group"]）及应插入的位置（点赞槽位之后、收藏/分享之前）。 */
+  /** 找到推文底部操作栏（点赞所在 [role="group"]，或 x-web 0 互动时无 role="group" 的操作栏容器）及应插入的位置（点赞槽位之后、收藏/分享之前）。 */
   function findActionMount(article, nameEl) {
     const groups = article.querySelectorAll ? [...article.querySelectorAll(SEL.group)] : [];
-    const group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (findActionEl(g, SEL.like, SEL.likeIcon) || findActionEl(g, SEL.reply, SEL.replyIcon)));
+    let group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (findActionEl(g, SEL.like, SEL.likeIcon) || findActionEl(g, SEL.reply, SEL.replyIcon))) || null;
+    if (!group && article.querySelectorAll) {
+      const likes = [...article.querySelectorAll(SEL.like)];
+      const likeHit = likes.find((el) => !isInsideQuote(el, article, nameEl));
+      const replies = !likeHit ? [...article.querySelectorAll(SEL.reply)] : [];
+      const anchor = likeHit || replies.find((el) => !isInsideQuote(el, article, nameEl)) || null;
+      if (anchor) {
+        let cur = anchor.parentElement;
+        while (cur && cur !== article) {
+          if (!isInsideQuote(cur, article, nameEl) && findActionEl(cur, SEL.like, SEL.likeIcon) && findActionEl(cur, SEL.reply, SEL.replyIcon)) {
+            group = cur;
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      }
+    }
     if (!group) return null;
     if (hasNativeViews(article, group, nameEl)) return { skip: true, group };
     const likeEl = findActionEl(group, SEL.like, SEL.likeIcon);

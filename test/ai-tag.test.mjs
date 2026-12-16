@@ -499,14 +499,72 @@ test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] �
   assert.equal(authorA.querySelector('.xir-ai-chip'), null, '不得塞进 <a> 链接内');
   assert.ok(author.querySelector('.xir-ai-chip'), '应在 [id$="-author"] 行内展示 🤖');
 
-  // 2) 个人主页顶部资料卡：挂在 handleRow（@aibot 旁），左导航 logoH1 不受影响
+  // P1-3: 非个人主页路径（/notifications）下不得触发 markProfileHeader
+  assert.equal(handleRow.querySelector('.xir-ai-chip'), null, '通知页不得误标个人主页头部');
+
+  // 2) 切到个人主页路径 /aibot：顶部资料卡挂在 handleRow（@aibot 旁），左导航 logoH1 与 <article> 内 h1 不受影响
+  const articleWithH1 = new MiniEl('article');
+  const artH1 = new MiniEl('h1');
+  artH1.textContent = 'Article Title @aibot';
+  articleWithH1.appendChild(artH1);
+  main.children.unshift(articleWithH1);
+  articleWithH1.parentElement = main;
+  sandbox.location.pathname = '/aibot';
+  sandbox.__XIRAiTagTest.scanPage();
   assert.ok(handleRow.querySelector('.xir-ai-chip'), 'x-web 个人主页应在 @handle 行挂 🤖');
   assert.equal(nav.querySelector('.xir-ai-chip'), null, '左导航 X Logo h1 不得被误标');
+  assert.equal(articleWithH1.querySelector('.xir-ai-chip'), null, '<article> 内 h1 不得被误判为个人主页头部');
+  articleWithH1.remove();
 
-  // 3) 点击 x-web 更多按钮并打开 Base UI 菜单：克隆项文本写进 div.flex-1 且保留 <span><svg></span>
+  // P1-4: 虚拟滚动残留的 .xir-ai-hidden（不再属于当前隐藏集合的节点）在下次扫描时自动清理
+  const staleHidden = new MiniEl('div', { role: 'article', class: 'xir-ai-hidden' });
+  main.appendChild(staleHidden);
+  sandbox.__XIRAiTagTest.scanPage();
+  assert.equal(staleHidden.classList.contains('xir-ai-hidden'), false, '虚拟滚动残留的 .xir-ai-hidden 应被自动清理');
+  staleHidden.remove();
+
+  // P1-7: 自己的推文即使没有解析到 userId，仅凭 myHandle 也不得被标记或注入菜单
+  const myArt = new MiniEl('article');
+  const myAuthor = new MiniEl('div', { id: 'p999-author' });
+  const myA = new MiniEl('a', { href: '/me' });
+  myA.textContent = '@me';
+  myAuthor.appendChild(myA);
+  const myMoreBtn = new MiniEl('button', { 'data-slot': 'xds-menu-trigger' });
+  const myMoreSvg = new MiniEl('svg');
+  myMoreSvg.appendChild(new MiniEl('use', { href: '#icon-more-dots-hor' }));
+  myMoreBtn.appendChild(myMoreSvg);
+  myArt.appendChild(myAuthor);
+  myArt.appendChild(myMoreBtn);
+  main.appendChild(myArt);
+  for (const fn of docListeners.get('click') || []) fn({ target: myMoreBtn });
+  const ownMenu = new MiniEl('div', { role: 'menu' });
+  ownMenu.appendChild(new MiniEl('div', { role: 'menuitem' }));
+  body.appendChild(ownMenu);
+  sandbox.__XIRAiTagTest.injectAiMenuItem();
+  assert.equal(ownMenu.querySelector('.xir-ai-menu-item'), null, '点击自己推文的 ···（仅靠 handle 匹配）不得注入 AI 菜单项');
+  ownMenu.remove();
+  myArt.remove();
+
+  // P2-9: 点了推文 ··· 后又点了外部非菜单区域，应取消 pendingCaret，后续弹出的无关菜单不得误插
+  for (const fn of docListeners.get('click') || []) fn({ target: moreBtn });
+  for (const fn of docListeners.get('click') || []) fn({ target: main });
+  const unrelatedMenu = new MiniEl('div', { role: 'menu' });
+  unrelatedMenu.appendChild(new MiniEl('div', { role: 'menuitem' }));
+  body.appendChild(unrelatedMenu);
+  sandbox.__XIRAiTagTest.injectAiMenuItem();
+  assert.equal(unrelatedMenu.querySelector('.xir-ai-menu-item'), null, '点击非菜单区域后应取消 pendingCaret');
+  unrelatedMenu.remove();
+
+  // 3) 点击 x-web 更多按钮并打开 Base UI 菜单：克隆项文本写进 div.flex-1、保留 <svg>，且剥离 id 与 data-highlighted (P2-12)
   for (const fn of docListeners.get('click') || []) fn({ target: moreBtn });
   const menu = new MiniEl('div', { role: 'menu', 'data-slot': 'xds-menu-content' });
-  const origItem = new MiniEl('div', { role: 'menuitem', 'data-slot': 'xds-menu-item' });
+  const origItem = new MiniEl('div', {
+    role: 'menuitem',
+    'data-slot': 'xds-menu-item',
+    id: 'base-ui-item-1',
+    'data-highlighted': '',
+    'data-testid': 'orig-item',
+  });
   const iconSpan = new MiniEl('span', { class: 'relative shrink-0' });
   iconSpan.appendChild(new MiniEl('svg'));
   const labelDiv = new MiniEl('div', { class: 'relative min-w-0 flex-1' });
@@ -522,4 +580,7 @@ test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] �
   assert.equal(menu.children[0], injected, 'AI 菜单项应插在更多菜单最上方');
   assert.ok(injected.querySelector('span')?.querySelector('svg'), '不得清空包裹 <svg> 的 <span>');
   assert.equal(injected.querySelector('div.flex-1')?.textContent, '取消 AI 标记', '文案应写入 div.flex-1');
+  assert.equal(injected.getAttribute('id'), null, '克隆菜单项必须剥离 id');
+  assert.equal(injected.getAttribute('data-highlighted'), null, '克隆菜单项必须剥离 data-highlighted');
+  assert.equal(injected.getAttribute('data-testid'), null, '克隆菜单项必须剥离 data-testid');
 });

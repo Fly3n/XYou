@@ -464,3 +464,323 @@ test('views.js + page-core.js 新版 x-web DOM：无 data-testid / 无 <time>、
   assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '2.6万');
   assert.equal(notifLikeCard.querySelector('.xir-views'), null, '非推文通知卡不应被误处理');
 });
+
+test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 审计修复全覆盖', async () => {
+  const contentCode = readFileSync(new URL('../src/content/content.js', import.meta.url), 'utf8');
+
+  function makeDomEl(tag, attrs = {}) {
+    const el = {
+      tagName: String(tag).toUpperCase(),
+      nodeType: 1,
+      attrs: { ...attrs },
+      dataset: {},
+      children: [],
+      parentElement: null,
+      _text: attrs.textContent || '',
+      get className() { return this.attrs.class || ''; },
+      set className(v) { this.attrs.class = String(v || ''); },
+      get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join('') : this._text; },
+      set textContent(v) { this.children = []; this._text = String(v ?? ''); },
+      get lastElementChild() { return this.children[this.children.length - 1] || null; },
+      get nextElementSibling() {
+        if (!this.parentElement) return null;
+        const idx = this.parentElement.children.indexOf(this);
+        return idx >= 0 ? this.parentElement.children[idx + 1] || null : null;
+      },
+      getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      hasAttribute(k) { return k in this.attrs; },
+      append(...nodes) {
+        for (const n of nodes) {
+          n.parentElement = this;
+          this.children.push(n);
+        }
+      },
+      appendChild(n) { this.append(n); return n; },
+      insertBefore(node, ref) {
+        if (node.parentElement) {
+          const i = node.parentElement.children.indexOf(node);
+          if (i >= 0) node.parentElement.children.splice(i, 1);
+        }
+        node.parentElement = this;
+        const idx = ref ? this.children.indexOf(ref) : -1;
+        if (idx >= 0) this.children.splice(idx, 0, node);
+        else this.children.push(node);
+      },
+      remove() {
+        if (!this.parentElement) return;
+        const idx = this.parentElement.children.indexOf(this);
+        if (idx >= 0) this.parentElement.children.splice(idx, 1);
+        this.parentElement = null;
+      },
+      contains(other) {
+        let cur = other;
+        while (cur) { if (cur === this) return true; cur = cur.parentElement; }
+        return false;
+      },
+      matchesSimple(part) {
+        let rest = part.trim();
+        const tagM = rest.match(/^[a-zA-Z0-9_-]+/);
+        if (tagM) {
+          if (this.tagName !== tagM[0].toUpperCase()) return false;
+          rest = rest.slice(tagM[0].length);
+        }
+        for (const m of rest.matchAll(/\.([a-zA-Z0-9_-]+)/g)) {
+          if (!this.className.split(/\s+/).includes(m[1])) return false;
+        }
+        for (const m of rest.matchAll(/\[([^\]=*^$]+)(?:([*^$]?=)"([^"]*)")?\]/g)) {
+          const [, attr, op, val] = m;
+          const actual = this.getAttribute(attr);
+          if (actual === null) return false;
+          if (op === '=' && actual !== val) return false;
+          if (op === '*=' && !actual.includes(val)) return false;
+          if (op === '^=' && !actual.startsWith(val)) return false;
+          if (op === '$=' && !actual.endsWith(val)) return false;
+        }
+        return true;
+      },
+      matches(sel) {
+        return sel.split(',').some((branch) => {
+          const tokens = branch.trim().split(/\s+/).filter(Boolean);
+          if (!tokens.length || !this.matchesSimple(tokens[tokens.length - 1])) return false;
+          let cur = this.parentElement;
+          for (let i = tokens.length - 2; i >= 0; i--) {
+            let ok = false;
+            while (cur) {
+              if (cur.matchesSimple(tokens[i])) { ok = true; cur = cur.parentElement; break; }
+              cur = cur.parentElement;
+            }
+            if (!ok) return false;
+          }
+          return true;
+        });
+      },
+      closest(sel) {
+        let cur = this;
+        while (cur) { if (cur.matches(sel)) return cur; cur = cur.parentElement; }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (c.matches(sel)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(this);
+        return out;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    };
+    return el;
+  }
+
+  // ---- P1-1: detectHandle & RESERVED ----
+  const body = makeDomEl('body');
+  const htmlEl = makeDomEl('html');
+  htmlEl.append(body);
+
+  // <main> nav 中的其他用户链接绝不能被 detectHandle 误认
+  const mainEl = makeDomEl('main');
+  const mainNav = makeDomEl('nav');
+  mainNav.append(makeDomEl('a', { href: '/stranger_in_main' }));
+  mainEl.append(mainNav);
+
+  // <header> nav 包含保留路由（/money, /creator-studio）和带 icon-person 的个人资料链接
+  const headerEl = makeDomEl('header');
+  const headerNav = makeDomEl('nav');
+  headerNav.append(
+    makeDomEl('a', { href: '/home' }),
+    makeDomEl('a', { href: '/money' }),
+    makeDomEl('a', { href: '/creator-studio' }),
+    makeDomEl('a', { href: '/some_other_link' }),
+  );
+  const profileA = makeDomEl('a', { href: '/real_me' });
+  const profileSvg = makeDomEl('svg');
+  profileSvg.append(makeDomEl('use', { href: '#icon-person' }));
+  profileA.append(profileSvg);
+  headerNav.append(profileA);
+  headerEl.append(headerNav);
+  body.append(mainEl, headerEl);
+
+  let msgListener = null;
+  let bodyBg = 'rgba(0, 0, 0, 0)';
+  let htmlBg = 'rgb(21, 32, 43)'; // dim
+  const stableSession = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'real_me' };
+  const doc = {
+    documentElement: htmlEl,
+    body,
+    visibilityState: 'visible',
+    createElement: (t) => makeDomEl(t),
+    createElementNS: (_ns, t) => makeDomEl(t),
+    querySelector: (s) => body.querySelector(s),
+    querySelectorAll: (s) => body.querySelectorAll(s),
+    addEventListener: () => {},
+  };
+  const sandbox = {
+    location: { pathname: '/alice/status/5000' },
+    document: doc,
+    window: { addEventListener: () => {} },
+    getComputedStyle: (el) => ({ backgroundColor: el === htmlEl ? htmlBg : bodyBg }),
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: {
+      runtime: {
+        id: 'test-ext',
+        getManifest: () => ({ version: '0.47.0' }),
+        onMessage: { addListener: (fn) => { msgListener = fn; } },
+        sendMessage: async () => null,
+      },
+      storage: {
+        local: { get: async () => ({ 'snap:uid-1': { show: { views: true } } }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    XIRRel: {
+      session: () => stableSession,
+      sessionUserId: () => '1',
+      onSession: () => {},
+      onDataChange: () => {},
+      notificationsTaps: [],
+      repliesTaps: [],
+      postsTaps: [],
+      rel: new Map(),
+      tweets: new Map(),
+      convOwners: new Map(),
+      tweetMetric: (id) => (id === '7001' ? { id: '7001', views: 500 } : null),
+    },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
+  runInNewContext(contentCode, sandbox);
+  runInNewContext(viewsCode, sandbox);
+  await new Promise((r) => setTimeout(r, 10));
+
+  const { XIRPage, XIRViews } = sandbox;
+  assert.ok(XIRPage.RESERVED.has('money') && XIRPage.RESERVED.has('creator-studio') && XIRPage.RESERVED.has('articles'));
+
+  let pingRes = null;
+  msgListener({ type: 'xir:ping' }, {}, (r) => { pingRes = r; });
+  assert.equal(pingRes.handle, 'real_me', '应优先匹配 header nav 中带 icon-person 的个人资料链接，跳过 /money 与 <main> nav');
+
+  // 移除 profileA 的 icon，改用 aria-label="个人资料"
+  profileA.children = [];
+  profileA.setAttribute('aria-label', '个人资料');
+  msgListener({ type: 'xir:ping' }, {}, (r) => { pingRes = r; });
+  assert.equal(pingRes.handle, 'real_me', '应匹配 aria-label="个人资料"');
+
+  // 移除 profileA，验证绝不拾取 <main> nav
+  profileA.remove();
+  headerNav.children = [makeDomEl('a', { href: '/money' }), makeDomEl('a', { href: '/articles' })];
+  msgListener({ type: 'xir:ping' }, {}, (r) => { pingRes = r; });
+  assert.equal(pingRes.handle, null, 'header nav 只有保留路由时绝不越界拾取 <main> nav');
+
+  // ---- P1-6: transparent body alpha -> fallback to documentElement, then light ----
+  assert.equal(XIRPage.isDarkPage(), true, 'body rgba(0,0,0,0) 应回退检查 html rgb(21,32,43) 识别为暗色');
+  const dimTweet = makeDomEl('article', { 'data-testid': 'tweet' });
+  dimTweet.append(
+    makeDomEl('div', { 'data-testid': 'User-Name' }),
+    makeDomEl('a', { href: '/u/status/7001' }),
+  );
+  const dimGroup = makeDomEl('div', { role: 'group' });
+  const dimLikeSlot = makeDomEl('div');
+  dimLikeSlot.append(makeDomEl('button', { 'data-testid': 'like' }));
+  dimGroup.append(dimLikeSlot);
+  dimTweet.append(dimGroup);
+  body.append(dimTweet);
+  XIRViews.scanPage();
+  assert.equal(dimGroup.querySelector('.xir-views')?.dataset.xirTheme, 'dim', 'views.js 应识别 html 的 dim 主题');
+
+  htmlBg = 'rgba(0, 0, 0, 0)';
+  assert.equal(XIRPage.isDarkPage(), false, 'body 与 html 均透明时应默认浅色');
+  XIRViews.scanPage();
+  assert.equal(dimGroup.querySelector('.xir-views')?.dataset.xirTheme, 'light', 'views.js 均透明时应默认 light');
+  dimTweet.remove();
+
+  // ---- P1-2: tweetIdOf excludes text links, prioritizes data-href over links[0], focal detail fallback ----
+  const notifWrap = makeDomEl('div', { 'data-href': '/alice/status/4001' });
+  const notifArt = makeDomEl('article');
+  const notifAuthor = makeDomEl('div', { id: 'p4001-author' });
+  notifAuthor.append(makeDomEl('a', { href: '/alice', textContent: '@alice' }));
+  const notifText = makeDomEl('div', { id: 'p4001-text' });
+  notifText.append(makeDomEl('a', { href: '/other/status/9999' })); // 正文内引用链接应被排除
+  const mediaLink = makeDomEl('a', { href: '/alice/status/8888/photo/1' }); // 非精确 links[0]
+  notifArt.append(notifAuthor, notifText, mediaLink);
+  notifWrap.append(notifArt);
+  body.append(notifWrap);
+  assert.equal(XIRPage.tweetIdOf(notifArt), '4001', '应排除正文内 status 链接并优先使用 closest([data-href]) 而非非精确 links[0]');
+  notifWrap.remove();
+
+  // 详情页 /alice/status/5000：上方父帖无 status 链接也不应抢占 pathId，焦点主帖含 xwebDetailAuthor 才回退 pathId
+  const parentArt = makeDomEl('article');
+  const parentAuthor = makeDomEl('div', { id: 'parent-author' });
+  parentAuthor.append(makeDomEl('a', { href: '/bob', textContent: '@bob' }));
+  parentArt.append(parentAuthor);
+
+  const focalArt = makeDomEl('article');
+  const outerCol = makeDomEl('div', { class: 'flex flex-col items-start' });
+  const innerAuthor = makeDomEl('div', { class: 'flex flex-col items-start' });
+  const focalLink = makeDomEl('a', { href: '/alice', textContent: '@alice' });
+  innerAuthor.append(focalLink);
+  const focalText = makeDomEl('div', { id: 'p5000-text', textContent: '正文' });
+  outerCol.append(innerAuthor, focalText);
+  focalArt.append(outerCol);
+  body.append(parentArt, focalArt);
+
+  assert.equal(XIRPage.tweetIdOf(parentArt), null, '详情页上方父帖不应盲目回退为 pathId');
+  assert.equal(XIRPage.tweetIdOf(focalArt), '5000', '详情页焦点主帖（含 detailAuthor）应回退为 pathId');
+
+  // ---- P1-5: mainAuthorOf innermost xwebDetailAuthor & badgeHostOf never returns <a> or inside <a> ----
+  assert.equal(XIRPage.mainAuthorOf(focalArt), innerAuthor, 'mainAuthorOf 应选不含 [id$="-text"] 的最内层 flex-col');
+  assert.equal(XIRPage.badgeHostOf(innerAuthor), innerAuthor, '子元素是 <a> 时 badgeHostOf 应返回父容器而非 <a>');
+  assert.equal(XIRPage.badgeHostOf(focalLink), innerAuthor, '传入 <a> 本身时 badgeHostOf 应返回其父容器');
+  const spanInA = makeDomEl('span', { textContent: '@alice' });
+  focalLink.append(spanInA);
+  assert.equal(XIRPage.badgeHostOf(spanInA), innerAuthor, '传入 <a> 内部节点时 badgeHostOf 应跳出 <a> 返回外部父容器');
+  parentArt.remove();
+  focalArt.remove();
+
+  // ---- P2-8: isTweetArticle direct-article marker check ----
+  const notifOuter = makeDomEl('article');
+  const embeddedQuote = makeDomEl('article');
+  embeddedQuote.append(makeDomEl('div', { id: 'q1-author' }), makeDomEl('div', { role: 'group' }));
+  notifOuter.append(embeddedQuote);
+  body.append(notifOuter);
+  assert.equal(XIRPage.tweetsOf(body).includes(notifOuter), false, '仅靠嵌套引用帖标记的通知卡不得被误判为推文');
+  notifOuter.remove();
+
+  // ---- P2-11: merge legacy & x-web in tweetsOf / authorsOf ----
+  const legacyArt = makeDomEl('article', { 'data-testid': 'tweet' });
+  const legacyName = makeDomEl('div', { 'data-testid': 'User-Name' });
+  legacyArt.append(legacyName);
+  const xwebArt = makeDomEl('article');
+  const xwebName = makeDomEl('div', { id: 'x1-author' });
+  xwebArt.append(xwebName);
+  body.append(legacyArt, xwebArt);
+  const mergedTweets = XIRPage.tweetsOf(body);
+  assert.ok(mergedTweets.includes(legacyArt) && mergedTweets.includes(xwebArt), 'tweetsOf 应合并旧版与 x-web 推文');
+  const mergedAuthors = XIRPage.authorsOf(body);
+  assert.ok(mergedAuthors.includes(legacyName) && mergedAuthors.includes(xwebName), 'authorsOf 应合并旧版与 x-web 作者');
+
+  // ---- 0 互动回复无 role="group" 时 views.js 仍能挂载在 like 槽位之后 ----
+  const zeroReply = makeDomEl('article');
+  const zeroAuthor = makeDomEl('div', { id: 'z1-author' });
+  zeroAuthor.append(makeDomEl('a', { href: '/bob', textContent: '@bob' }));
+  const zeroTime = makeDomEl('a', { id: 'z1-time', href: '/bob/status/7001' });
+  const zeroBar = makeDomEl('div'); // 无 role="group"
+  const zReply = makeDomEl('div', { 'data-engagement-action': 'reply' });
+  const zRt = makeDomEl('div', { 'data-engagement-action': 'retweet' });
+  const zLike = makeDomEl('div', { 'data-engagement-action': 'like' });
+  const zBm = makeDomEl('div', { 'data-engagement-action': 'bookmark' });
+  zeroBar.append(zReply, zRt, zLike, zBm);
+  zeroReply.append(zeroAuthor, zeroTime, zeroBar);
+  body.append(zeroReply);
+  XIRViews.scanPage();
+  const zViews = zeroBar.querySelector('.xir-views');
+  assert.ok(zViews, '0 互动回复无 role="group" 时也应渲染 .xir-views');
+  assert.equal(zeroBar.children.indexOf(zViews), zeroBar.children.indexOf(zLike) + 1, '应插在 like 槽位之后');
+  assert.equal(zeroBar.children.indexOf(zViews) + 1, zeroBar.children.indexOf(zBm), '应插在 bookmark 槽位之前');
+});

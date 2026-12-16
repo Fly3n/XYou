@@ -60,10 +60,18 @@
     return { userId, handle: handle || prof?.handle || '', rawHandle, name };
   }
 
-  function isTaggedUser(info) {
+  function isOwnUser(info) {
     if (!info) return false;
     const myId = XIRRel.sessionUserId?.() || currentSession?.userId || null;
-    if (info.userId && myId && info.userId === myId) return false;
+    if (info.userId && myId && info.userId === myId) return true;
+    const myHandle = (currentSession?.handle || '').toLowerCase();
+    const infoHandle = (info.handle || '').toLowerCase();
+    if (infoHandle && myHandle && infoHandle === myHandle) return true;
+    return false;
+  }
+
+  function isTaggedUser(info) {
+    if (!info || isOwnUser(info)) return false;
     if (info.userId) return aiIds.has(info.userId);
     if (info.handle && aiHandles.has(info.handle)) return true;
     return false;
@@ -107,6 +115,8 @@
     return { hide: false, mainStatusId: null };
   }
 
+  const PROFILE_PATH_RE = /^\/([A-Za-z0-9_]{1,15})(?:\/(with_replies|highlights|articles|media|likes|followers|following|verified_followers|affiliates|subs))?\/?$/i;
+
   /** 定位个人主页顶部资料卡（旧版 [data-testid="UserName"] / 新版 x-web <main> h1 + @handle 行）。 */
   function findProfileHeader() {
     const legacy = document.querySelector?.(SEL.profileUserName);
@@ -114,7 +124,7 @@
     const main = document.querySelector?.('main') || document.body;
     if (!main?.querySelectorAll) return null;
     for (const h1 of main.querySelectorAll('h1')) {
-      if (h1.querySelector?.('a[href="/home"]') || h1.closest?.('nav, header')) continue;
+      if (h1.querySelector?.('a[href="/home"]') || h1.closest?.('nav, header, article')) continue;
       let cur = h1.parentElement;
       for (let depth = 0; cur && depth < 3; depth++, cur = cur.parentElement) {
         if (cur.tagName === 'MAIN' || cur.tagName === 'BODY') break;
@@ -128,13 +138,16 @@
     return null;
   }
 
-  /** 个人主页顶部资料卡解析 handle 并补标 AI 小标。 */
+  /** 个人主页顶部资料卡解析 handle 并补标 AI 小标（严格限定在个人主页路径下）。 */
   function markProfileHeader() {
+    const pathMatch = (location.pathname || '').match(PROFILE_PATH_RE);
+    if (!pathMatch) return;
+    const pathHandle = pathMatch[1].toLowerCase();
+    if (XIRPage.RESERVED.has(pathHandle)) return;
     const found = findProfileHeader();
     if (!found) return;
     const { container: profileEl, host } = found;
-    const pathMatch = (location.pathname || '').match(/^\/([A-Za-z0-9_]{1,15})(?:\/|$)/);
-    let handle = pathMatch && !XIRPage.RESERVED.has(pathMatch[1].toLowerCase()) ? pathMatch[1].toLowerCase() : null;
+    let handle = pathHandle;
     if (!handle) {
       const atMatch = (profileEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})\b/);
       if (atMatch && !XIRPage.RESERVED.has(atMatch[1].toLowerCase())) handle = atMatch[1].toLowerCase();
@@ -164,6 +177,7 @@
       return;
     }
     const ctx = shouldHideContext();
+    const hiddenSet = new Set();
     for (const article of XIRPage.tweetsOf(document)) {
       const mainName = XIRPage.mainAuthorOf(article);
       const tid = mainName ? tweetIdOf(article, mainName) : null;
@@ -174,7 +188,11 @@
       const isMainPost = !!(ctx.mainStatusId && tid === ctx.mainStatusId);
       const hideThis = ctx.hide && mainTagged && !isMainPost;
       const hideTarget = article.closest?.('div[role="article"]') || article;
+      if (hideThis) hiddenSet.add(hideTarget);
       hideTarget.classList.toggle('xir-ai-hidden', hideThis);
+    }
+    for (const el of document.querySelectorAll('.xir-ai-hidden')) {
+      if (!hiddenSet.has(el)) el.classList.remove('xir-ai-hidden');
     }
     // 通知列表非 article 卡片或其他位置的作者容器也补标 AI
     for (const nameEl of XIRPage.authorsOf(document)) {
@@ -197,6 +215,8 @@
     const item = anchor.cloneNode(true);
     item.classList.add('xir-ai-menu-item');
     item.removeAttribute('data-testid');
+    item.removeAttribute('id');
+    item.removeAttribute('data-highlighted');
     const svg = item.querySelector('svg');
     if (svg) {
       svg.setAttribute('viewBox', '0 0 24 24');
@@ -306,14 +326,17 @@
   document.addEventListener('click', (e) => {
     if (!isActive()) return;
     const caret = findCaretButton(e.target);
-    if (!caret) return;
-    const article = XIRPage.closestTweet(caret);
-    if (!article) return;
+    const article = caret ? XIRPage.closestTweet(caret) : null;
+    if (!caret || !article) {
+      if (pendingCaret && !e.target?.closest?.(`${SEL.dropdown}, ${SEL.menu}`)) stopMenuWatch();
+      return;
+    }
     const nameEl = XIRPage.mainAuthorOf(article);
     const info = resolveUser(nameEl, article);
-    const myId = XIRRel.sessionUserId?.() || currentSession?.userId || null;
-    if (info.userId && myId && info.userId === myId) return;
-    if (!info.userId && !info.handle) return;
+    if (isOwnUser(info) || (!info.userId && !info.handle)) {
+      stopMenuWatch();
+      return;
+    }
     pendingCaret = { ...info, article, nameEl, at: Date.now() };
     clearTimeout(menuWatchTimer);
     menuWatchTimer = setTimeout(stopMenuWatch, MENU_PENDING_TTL_MS);

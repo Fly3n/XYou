@@ -19,6 +19,9 @@ const XIRPage = (() => {
   const RESERVED = new Set([
     'home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag',
     'grok', 'lists', 'bookmarks', 'communities', 'premium', 'jobs', 'live', 'chat',
+    'money', 'articles', 'spaces', 'creators', 'pro', 'business', 'history', 'ads',
+    'monetization', 'affiliates', 'subscriptions', 'following', 'followers', 'verified',
+    'analytics', 'media', 'highlights', 'likes', 'creator-studio',
   ]);
   const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
 
@@ -35,15 +38,18 @@ const XIRPage = (() => {
     if (!article) return false;
     if (article.getAttribute?.('data-testid') === 'tweet') return true;
     if (article.parentElement?.closest?.(SEL.article)) return false;
-    return Boolean(article.querySelector?.(SEL.xwebTweetMarker));
+    return [...(article.querySelectorAll?.(SEL.xwebTweetMarker) || [])]
+      .some((el) => el.closest?.(SEL.article) === article);
   }
 
-  /** 返回页面或子树内的顶层推文 <article>（同时兼容旧版 data-testid="tweet" 与新版 x-web DOM）。 */
+  /** 返回页面或子树内的顶层推文 <article>（同时兼容旧版 data-testid="tweet" 与新版 x-web DOM，合并去重）。 */
   function tweetsOf(root = document) {
     if (!root?.querySelectorAll) return [];
-    const legacy = [...root.querySelectorAll(SEL.tweet)];
-    if (legacy.length) return legacy;
-    return [...root.querySelectorAll(SEL.article)].filter(isTweetArticle);
+    const out = new Set(root.querySelectorAll(SEL.tweet));
+    for (const art of root.querySelectorAll(SEL.article)) {
+      if (isTweetArticle(art)) out.add(art);
+    }
+    return [...out];
   }
 
   /** 从任意子节点向上查找所属顶层推文 <article>（跳过嵌套引用帖 <article> 与非推文通知卡）。 */
@@ -70,6 +76,18 @@ const XIRPage = (() => {
     return null;
   }
 
+  function findDetailAuthor(article) {
+    const candidates = [...(article.querySelectorAll?.(SEL.xwebDetailAuthor) || [])].filter((el) => {
+      const owner = el.closest?.(SEL.article);
+      if (owner && owner !== article) return false;
+      if (el.querySelector?.('[id$="-text"], [role="group"]')) return false;
+      return /@[A-Za-z0-9_]{1,15}\b/.test(el.textContent || '') && Boolean(handleOf(el));
+    });
+    if (!candidates.length) return null;
+    return candidates.find((el) => !candidates.some((other) => other !== el && el.contains?.(other)))
+      || candidates[candidates.length - 1];
+  }
+
   /** 返回推文主作者容器（旧版 User-Name / 新版 [id$="-author"] / 详情页主帖作者块 / 通知回复作者块）。 */
   function mainAuthorOf(article) {
     if (!article) return null;
@@ -79,11 +97,8 @@ const XIRPage = (() => {
       const owner = el.closest?.(SEL.article);
       if (!owner || owner === article) return el;
     }
-    for (const el of article.querySelectorAll?.(SEL.xwebDetailAuthor) || []) {
-      const owner = el.closest?.(SEL.article);
-      if (owner && owner !== article) continue;
-      if (/@[A-Za-z0-9_]{1,15}\b/.test(el.textContent || '') && handleOf(el)) return el;
-    }
+    const detailAuthor = findDetailAuthor(article);
+    if (detailAuthor) return detailAuthor;
     // 通知页回复项或引用帖兜底：找头部非正文/非头像/非操作栏的个人主页链接容器
     for (const a of article.querySelectorAll?.('a[href^="/"]') || []) {
       const owner = a.closest?.(SEL.article);
@@ -98,19 +113,17 @@ const XIRPage = (() => {
     return null;
   }
 
-  /** 返回页面或子树内全部作者容器（主帖 + 引用帖，兼容旧版与新版 x-web DOM）。 */
+  /** 返回页面或子树内全部作者容器（主帖 + 引用帖，兼容旧版与新版 x-web DOM 并合并去重）。 */
   function authorsOf(root = document) {
     if (!root?.querySelectorAll) return [];
-    const legacy = [...root.querySelectorAll(SEL.userName)];
-    if (legacy.length) return legacy;
-    const out = new Set();
+    const out = new Set(root.querySelectorAll(SEL.userName));
     for (const el of root.querySelectorAll(SEL.xwebAuthor)) out.add(el);
     const articles = root.tagName === 'ARTICLE' ? [root] : tweetsOf(root);
     for (const article of articles) {
       const main = mainAuthorOf(article);
       if (main) out.add(main);
       for (const nested of article.querySelectorAll?.(SEL.article) || []) {
-        const qAuthor = nested.querySelector?.(SEL.xwebAuthor) || mainAuthorOf(nested);
+        const qAuthor = nested.querySelector?.(SEL.userName) || nested.querySelector?.(SEL.xwebAuthor) || mainAuthorOf(nested);
         if (qAuthor) out.add(qAuthor);
       }
     }
@@ -120,12 +133,18 @@ const XIRPage = (() => {
   /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版避免塞进 <a> 内）。 */
   function badgeHostOf(nameEl) {
     if (!nameEl) return null;
+    const anchor = nameEl.tagName === 'A' ? nameEl : nameEl.closest?.('a');
+    if (anchor) {
+      return anchor.parentElement || nameEl.parentElement || nameEl;
+    }
     if (nameEl.getAttribute?.('data-testid') === 'User-Name') {
-      return nameEl.lastElementChild || nameEl;
+      const last = nameEl.lastElementChild;
+      if (last && last.tagName !== 'A' && !last.closest?.('a') && !isOurs(last)) return last;
+      return nameEl;
     }
     if (nameEl.matches?.(SEL.xwebAuthor)) return nameEl;
     const last = nameEl.lastElementChild;
-    if (last && last.tagName !== 'A' && !isOurs(last)) return last;
+    if (last && last.tagName !== 'A' && !last.closest?.('a') && !isOurs(last)) return last;
     return nameEl;
   }
 
@@ -149,29 +168,64 @@ const XIRPage = (() => {
     return false;
   }
 
+  function directTweetIdOf(article, main) {
+    const links = [...(article.querySelectorAll?.(SEL.statusLink) || [])].filter(
+      (a) => !isInsideQuote(a, article, main) && !a.closest?.('[data-testid="tweetText"], [id$="-text"]'),
+    );
+    const xwebTime = links.find((a) => String(a.getAttribute?.('id') || '').endsWith('-time'));
+    const timeLink = xwebTime || links.find((a) => a.querySelector?.('time'));
+    const timeHit = timeLink?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
+    if (timeHit) return timeHit;
+
+    const exactLink = links.find((a) => /^\/[^/]+\/status\/(\d+)$/.test(a.getAttribute?.('href') || ''));
+    const exactHit = exactLink?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
+    if (exactHit) return exactHit;
+
+    const wrapHref = article.closest?.('[data-href]')?.getAttribute?.('data-href')
+      || article.parentElement?.getAttribute?.('data-href')
+      || '';
+    const wrapHit = wrapHref.match(/\/status\/(\d+)/)?.[1];
+    if (wrapHit) return wrapHit;
+
+    const firstHit = links[0]?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
+    if (firstHit) return firstHit;
+
+    return null;
+  }
+
   function tweetIdOf(article, mainAuthor = null) {
     if (!article) return null;
     const main = mainAuthor || mainAuthorOf(article) || null;
-    const links = [...(article.querySelectorAll?.(SEL.statusLink) || [])].filter((a) => !isInsideQuote(a, article, main));
-    const xwebTime = links.find((a) => String(a.getAttribute?.('id') || '').endsWith('-time'));
-    const timeLink = xwebTime || links.find((a) => a.querySelector?.('time'));
-    const exactLink = timeLink || links.find((a) => /^\/[^/]+\/status\/(\d+)$/.test(a.getAttribute?.('href') || ''));
-    const hit = (exactLink || links[0])?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
-    if (hit) return hit;
-    const wrapHref = article.parentElement?.getAttribute?.('data-href') || '';
-    const wrapHit = wrapHref.match(/\/status\/(\d+)/)?.[1];
-    if (wrapHit) return wrapHit;
+    const direct = directTweetIdOf(article, main);
+    if (direct) return direct;
+
     const pathId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1];
-    if (pathId && tweetsOf(document)[0] === article) return pathId;
-    return null;
+    if (!pathId) return null;
+
+    const hasFocalAnalytics = [...(article.querySelectorAll?.('a[href*="/analytics"]') || [])]
+      .some((a) => !isInsideQuote(a, article, main));
+    const hasDetailAuthor = Boolean(findDetailAuthor(article));
+    if (!hasFocalAnalytics && !hasDetailAuthor) return null;
+
+    const otherHasPathId = tweetsOf(document).some((other) => other !== article && directTweetIdOf(other, null) === pathId);
+    if (otherHasPathId) return null;
+
+    return pathId;
+  }
+
+  function parseOpaqueRgb(bg) {
+    const m = String(bg || '').match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (!m) return null;
+    if (m[4] !== undefined && Number(m[4]) === 0) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3])];
   }
 
   function isDarkPage() {
     try {
-      const bg = globalThis.getComputedStyle?.(document.body)?.backgroundColor || '';
-      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-      if (!m) return false;
-      return (Number(m[1]) * 299 + Number(m[2]) * 587 + Number(m[3]) * 114) < 128_000;
+      const rgb = parseOpaqueRgb(globalThis.getComputedStyle?.(document.body)?.backgroundColor)
+        || parseOpaqueRgb(globalThis.getComputedStyle?.(document.documentElement)?.backgroundColor);
+      if (!rgb) return false;
+      return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) < 128_000;
     } catch {
       return false;
     }

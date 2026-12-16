@@ -668,9 +668,9 @@ test('share-copy.js 新版 x-web DOM：data-share-menu 识别、div.flex-1 保�
   await new Promise((r) => setImmediate(r));
 
   doc.dispatchEvent(new FakeEvent('click', { target: shareBtn }));
-  // 打开 Base UI 分享菜单（不在 #layers 内，带 data-share-menu，菜单项 label 在 div.flex-1）
+  // 打开 Base UI 分享菜单（不在 #layers 内，带 data-share-menu，菜单项 label 在 div.flex-1，含 id/data-highlighted 供验证剥离）
   const shareMenu = el('div', { role: 'menu', 'data-slot': 'xds-menu-content', 'data-share-menu': '' }, [
-    el('div', { role: 'menuitem', 'data-slot': 'xds-menu-item' }, [
+    el('div', { role: 'menuitem', 'data-slot': 'xds-menu-item', id: 'share-item-1', 'data-highlighted': '', 'data-testid': 'share-orig' }, [
       el('span', { class: 'relative shrink-0' }, [el('svg', { viewBox: '0 0 24 24' }, [el('use', { href: '#icon-link' })])]),
       el('div', { class: 'relative min-w-0 flex-1' }, ['复制链接']),
     ]),
@@ -683,6 +683,9 @@ test('share-copy.js 新版 x-web DOM：data-share-menu 识别、div.flex-1 保�
   assert.ok(copyItem, '应在 x-web 分享菜单顶部注入复制原文');
   assert.ok(copyItem.querySelector('span')?.querySelector('svg'), '不得清空包裹 <svg> 的 <span>');
   assert.equal(copyItem.querySelector('div.flex-1')?.textContent, '复制原文', '文案应写入 div.flex-1');
+  assert.equal(copyItem.getAttribute('id'), null, '克隆分享菜单项必须剥离 id');
+  assert.equal(copyItem.getAttribute('data-highlighted'), null, '克隆分享菜单项必须剥离 data-highlighted');
+  assert.equal(copyItem.getAttribute('data-testid'), null, '克隆分享菜单项必须剥离 data-testid');
 
   copyItem.dispatchEvent(new FakeEvent('click', { target: copyItem }));
   await new Promise((r) => setImmediate(r));

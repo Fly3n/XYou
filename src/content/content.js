@@ -7,6 +7,7 @@
   const SEL = {
     profileLink: 'a[data-testid="AppTabBar_Profile_Link"]',
     navLinks: 'nav a[href^="/"]',
+    profileIcon: 'use[href^="#icon-person"], svg[data-icon^="icon-person"]',
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
     statusLink: 'a[href*="/status/"]', // 帖子里带时间的那个链接，从它拿帖子 ID
@@ -73,8 +74,15 @@
   function detectHandle() {
     const href = document.querySelector(SEL.profileLink)?.getAttribute('href') || '';
     const m = href.match(/^\/([A-Za-z0-9_]{1,15})$/);
-    if (m) return m[1];
-    for (const a of document.querySelectorAll(SEL.navLinks)) {
+    if (m && !XIRPage.RESERVED.has(m[1].toLowerCase())) return m[1];
+    const navLinks = [...document.querySelectorAll(SEL.navLinks)].filter((a) => !a.closest?.('main, article'));
+    for (const a of navLinks) {
+      const hm = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})$/);
+      if (!hm || XIRPage.RESERVED.has(hm[1].toLowerCase())) continue;
+      const label = (a.getAttribute('aria-label') || '').trim();
+      if (a.querySelector?.(SEL.profileIcon) || /^(profile|个人资料)$/i.test(label)) return hm[1];
+    }
+    for (const a of navLinks) {
       const hm = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})$/);
       if (hm && !XIRPage.RESERVED.has(hm[1].toLowerCase())) return hm[1];
     }

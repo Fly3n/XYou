@@ -143,6 +143,8 @@
     const item = anchor.cloneNode(true);
     item.classList.add('xir-copy-item');
     item.removeAttribute('data-testid');
+    item.removeAttribute('id');
+    item.removeAttribute('data-highlighted');
     const svg = item.querySelector('svg');
     if (svg) {
       svg.setAttribute('viewBox', '0 0 24 24');

@@ -106,10 +106,11 @@
     return svg;
   }
 
-  function isColumnFlex(el) {
+  function isRowFlex(el) {
     try {
       const st = globalThis.getComputedStyle?.(el);
-      return Boolean(st && st.display === 'flex' && typeof st.flexDirection === 'string' && st.flexDirection.startsWith('column'));
+      if (!st || (st.display !== 'flex' && st.display !== 'inline-flex')) return false;
+      return !String(st.flexDirection || 'row').startsWith('column');
     } catch {
       return false;
     }
@@ -159,16 +160,16 @@
           const firstVis = visibleSlotChildren(rowFallback)[0] || rowFallback.firstElementChild || null;
           if (firstVis) return { container: rowFallback, before: firstVis };
         }
-        if (!isColumnFlex(node) && branch !== nameEl && !branch.contains?.(nameEl)) {
+        if (isRowFlex(node) && branch !== nameEl && !branch.contains?.(nameEl)) {
           return { container: node, before: branch };
         }
         return null;
       }
       const kids = visibleSlotChildren(node);
-      if (kids.length >= 2 && !isColumnFlex(node)) {
+      if (kids.length >= 2 && isRowFlex(node)) {
         return { container: node, before: kids[0] };
       }
-      if (!isColumnFlex(node)) rowFallback = node;
+      if (isRowFlex(node)) rowFallback = node;
       branch = node;
       node = node.parentElement;
     }
