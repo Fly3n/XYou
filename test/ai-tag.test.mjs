@@ -284,3 +284,241 @@ test('内容脚本 ai-tag.js：小标挂载位置、通知/评论区 CSS 隐藏�
   assert.equal(replyBot.article.classList.contains('xir-ai-hidden'), false);
   assert.ok(typeof sessionCb === 'function');
 });
+
+test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] 隐藏、个人主页 <main> h1（排除左导航）、xds-menu-item 文本写进 div.flex-1 保 <svg>', async () => {
+  class MiniEl {
+    constructor(tag, attrs = {}) {
+      this.tagName = tag.toUpperCase();
+      this.nodeType = 1;
+      this.children = [];
+      this.parentElement = null;
+      this.attrs = new Map(Object.entries(attrs));
+      this.dataset = {};
+      this._text = '';
+      this.title = '';
+      this.listeners = new Map();
+      this._classes = new Set((attrs.class || '').split(/\s+/).filter(Boolean));
+      this.classList = {
+        add: (...cs) => cs.forEach((c) => this._classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => this._classes.delete(c)),
+        contains: (c) => this._classes.has(c),
+        toggle: (c, force) => {
+          const next = force === undefined ? !this._classes.has(c) : Boolean(force);
+          if (next) this._classes.add(c);
+          else this._classes.delete(c);
+          return next;
+        },
+      };
+    }
+    set className(v) { this._classes = new Set(String(v || '').split(/\s+/).filter(Boolean)); }
+    get className() { return [...this._classes].join(' '); }
+    get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join('') : this._text; }
+    set textContent(v) { this.children = []; this._text = String(v ?? ''); }
+    get firstChild() { return this.children[0] || null; }
+    get lastElementChild() { return this.children[this.children.length - 1] || null; }
+    setAttribute(k, v) {
+      if (k === 'class') this.className = v;
+      this.attrs.set(k, String(v));
+    }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    hasAttribute(k) { return this.attrs.has(k); }
+    removeAttribute(k) { this.attrs.delete(k); }
+    appendChild(child) {
+      if (child.parentElement) child.remove();
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    }
+    insertAdjacentElement(pos, el) {
+      if (!this.parentElement) return el;
+      if (el.parentElement) el.remove();
+      el.parentElement = this.parentElement;
+      const idx = this.parentElement.children.indexOf(this);
+      this.parentElement.children.splice(pos === 'afterend' ? idx + 1 : idx, 0, el);
+      return el;
+    }
+    remove() {
+      if (!this.parentElement) return;
+      const idx = this.parentElement.children.indexOf(this);
+      if (idx >= 0) this.parentElement.children.splice(idx, 1);
+      this.parentElement = null;
+    }
+    cloneNode(deep) {
+      const copy = new MiniEl(this.tagName);
+      for (const [k, v] of this.attrs) copy.attrs.set(k, v);
+      copy._classes = new Set(this._classes);
+      copy._text = this._text;
+      if (deep) for (const c of this.children) copy.appendChild(c.cloneNode(true));
+      return copy;
+    }
+    contains(node) {
+      let cur = node;
+      while (cur) { if (cur === this) return true; cur = cur.parentElement; }
+      return false;
+    }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, []);
+      this.listeners.get(type).push(fn);
+    }
+    matches(sel) {
+      return sel.split(',').some((part) => {
+        const s = part.trim();
+        if (s === 'article') return this.tagName === 'ARTICLE';
+        if (s === 'h1') return this.tagName === 'H1';
+        if (s === 'main') return this.tagName === 'MAIN';
+        if (s === 'nav') return this.tagName === 'NAV';
+        if (s === 'header') return this.tagName === 'HEADER';
+        if (s === 'button') return this.tagName === 'BUTTON';
+        if (s === 'div') return this.tagName === 'DIV';
+        if (s === 'span') return this.tagName === 'SPAN';
+        if (s === 'svg') return this.tagName === 'SVG';
+        if (s === '[role="button"]') return this.getAttribute('role') === 'button';
+        if (s === '[role="menu"]') return this.getAttribute('role') === 'menu';
+        if (s === '[role="menuitem"]') return this.getAttribute('role') === 'menuitem';
+        if (s === 'div[role="article"]') return this.tagName === 'DIV' && this.getAttribute('role') === 'article';
+        if (s === 'div.flex-1') return this.tagName === 'DIV' && this._classes.has('flex-1');
+        if (s === '[id$="-author"]') return (this.getAttribute('id') || '').endsWith('-author');
+        if (s === '[data-post-avatar]') return this.hasAttribute('data-post-avatar');
+        if (s === '[role="group"]') return this.getAttribute('role') === 'group';
+        if (s === 'a[href="/home"]') return this.tagName === 'A' && this.getAttribute('href') === '/home';
+        if (s === 'a[href^="/"]') return this.tagName === 'A' && (this.getAttribute('href') || '').startsWith('/');
+        if (s === 'a[href*="/status/"]') return this.tagName === 'A' && (this.getAttribute('href') || '').includes('/status/');
+        if (s === 'button[data-slot="xds-menu-trigger"]') return this.tagName === 'BUTTON' && this.getAttribute('data-slot') === 'xds-menu-trigger';
+        if (s === 'use[href="#icon-more-dots-hor"]') return this.tagName === 'USE' && this.getAttribute('href') === '#icon-more-dots-hor';
+        if (s.startsWith('.')) return this._classes.has(s.slice(1));
+        return false;
+      });
+    }
+    closest(sel) {
+      let cur = this;
+      while (cur) { if (cur.matches(sel)) return cur; cur = cur.parentElement; }
+      return null;
+    }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => { for (const c of n.children) { if (c.matches(sel)) out.push(c); walk(c); } };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  }
+
+  const body = new MiniEl('body');
+  // 左导航 X Logo h1（不得误标）
+  const nav = new MiniEl('nav');
+  const logoH1 = new MiniEl('h1');
+  const logoA = new MiniEl('a', { href: '/home' });
+  logoH1.appendChild(logoA);
+  nav.appendChild(logoH1);
+  body.appendChild(nav);
+
+  const main = new MiniEl('main');
+  body.appendChild(main);
+
+  // 通知页回复项：div[role="article"][data-href] > article[role="none"]
+  const notifWrap = new MiniEl('div', { role: 'article', 'data-href': '/aibot/status/501' });
+  const notifArt = new MiniEl('article', { role: 'none' });
+  const avatar = new MiniEl('div', { 'data-post-avatar': 'true' });
+  const author = new MiniEl('div', { id: 'p501-author' });
+  const authorA = new MiniEl('a', { href: '/aibot' });
+  authorA.textContent = '@aibot';
+  author.appendChild(authorA);
+  const moreBtn = new MiniEl('button', { 'data-slot': 'xds-menu-trigger' });
+  const moreSvg = new MiniEl('svg');
+  moreSvg.appendChild(new MiniEl('use', { href: '#icon-more-dots-hor' }));
+  moreBtn.appendChild(moreSvg);
+  notifArt.appendChild(avatar);
+  notifArt.appendChild(author);
+  notifArt.appendChild(moreBtn);
+  notifWrap.appendChild(notifArt);
+  main.appendChild(notifWrap);
+
+  // 个人主页顶部资料卡（x-web）
+  const profileBox = new MiniEl('div', { class: 'min-w-0 flex flex-col items-start' });
+  const nameWrap = new MiniEl('span');
+  const profH1 = new MiniEl('h1');
+  profH1.textContent = 'AI Bot';
+  nameWrap.appendChild(profH1);
+  const handleRow = new MiniEl('span', { class: 'flex items-center gap-2' });
+  const handleSpan = new MiniEl('span');
+  handleSpan.textContent = '@aibot';
+  handleRow.appendChild(handleSpan);
+  profileBox.appendChild(nameWrap);
+  profileBox.appendChild(handleRow);
+  main.appendChild(profileBox);
+
+  const docListeners = new Map();
+  const session = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const snapData = {
+    'snap:uid-1': {
+      show: { aiTag: true, aiHideNotifications: true, aiHideHome: false, aiHideReplies: false },
+      aiTags: { ids: ['9001'], handles: { aibot: '9001' } },
+    },
+  };
+  const sandbox = {
+    location: { pathname: '/notifications' },
+    document: {
+      body,
+      createElement: (t) => new MiniEl(t),
+      createElementNS: (_ns, t) => new MiniEl(t),
+      querySelector: (s) => body.querySelector(s),
+      querySelectorAll: (s) => body.querySelectorAll(s),
+      addEventListener: (t, fn) => {
+        if (!docListeners.has(t)) docListeners.set(t, []);
+        docListeners.get(t).push(fn);
+      },
+    },
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: {
+      runtime: { id: 'test-ext', sendMessage: async () => ({ ok: true, tagged: true }) },
+      storage: {
+        local: { get: async (k) => ({ [k]: snapData[k] }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    XIRRel: {
+      session: () => session,
+      sessionUserId: () => '1',
+      onSession: () => {},
+      onDataChange: () => {},
+      tweets: new Map([['501', { uid: '9001' }]]),
+      userById: (id) => (id === '9001' ? { id: '9001', handle: 'aibot', rawHandle: 'aibot', name: 'AI Bot' } : null),
+      userByHandle: (h) => (h === 'aibot' ? { id: '9001', handle: 'aibot', rawHandle: 'aibot', name: 'AI Bot' } : null),
+    },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
+  runInNewContext(aiTagCode, sandbox);
+  await new Promise((r) => setTimeout(r, 0));
+
+  // 1) 通知页回复项：.xir-ai-hidden 切在 div[role="article"]，作者行挂 🤖（且不塞进 <a> 内）
+  assert.equal(notifWrap.classList.contains('xir-ai-hidden'), true, 'x-web 通知页应在 div[role="article"] 上切隐藏类');
+  assert.equal(authorA.querySelector('.xir-ai-chip'), null, '不得塞进 <a> 链接内');
+  assert.ok(author.querySelector('.xir-ai-chip'), '应在 [id$="-author"] 行内展示 🤖');
+
+  // 2) 个人主页顶部资料卡：挂在 handleRow（@aibot 旁），左导航 logoH1 不受影响
+  assert.ok(handleRow.querySelector('.xir-ai-chip'), 'x-web 个人主页应在 @handle 行挂 🤖');
+  assert.equal(nav.querySelector('.xir-ai-chip'), null, '左导航 X Logo h1 不得被误标');
+
+  // 3) 点击 x-web 更多按钮并打开 Base UI 菜单：克隆项文本写进 div.flex-1 且保留 <span><svg></span>
+  for (const fn of docListeners.get('click') || []) fn({ target: moreBtn });
+  const menu = new MiniEl('div', { role: 'menu', 'data-slot': 'xds-menu-content' });
+  const origItem = new MiniEl('div', { role: 'menuitem', 'data-slot': 'xds-menu-item' });
+  const iconSpan = new MiniEl('span', { class: 'relative shrink-0' });
+  iconSpan.appendChild(new MiniEl('svg'));
+  const labelDiv = new MiniEl('div', { class: 'relative min-w-0 flex-1' });
+  labelDiv.textContent = '屏蔽 @aibot';
+  origItem.appendChild(iconSpan);
+  origItem.appendChild(labelDiv);
+  menu.appendChild(origItem);
+  body.appendChild(menu);
+  sandbox.__XIRAiTagTest.injectAiMenuItem();
+
+  const injected = menu.querySelector('.xir-ai-menu-item');
+  assert.ok(injected, '应在 x-web 更多菜单注入 AI 菜单项');
+  assert.ok(injected.querySelector('span')?.querySelector('svg'), '不得清空包裹 <svg> 的 <span>');
+  assert.equal(injected.querySelector('div.flex-1')?.textContent, '取消 AI 标记', '文案应写入 div.flex-1');
+});

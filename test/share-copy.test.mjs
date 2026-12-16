@@ -331,12 +331,14 @@ function createMiniDom() {
     for (const m of rest.matchAll(/\.([a-zA-Z0-9_-]+)/g)) {
       if (!el.classList.contains(m[1])) return false;
     }
-    for (const m of rest.matchAll(/\[([^\]=*^$]+)(?:(\*?=)"([^"]*)")?\]/g)) {
+    for (const m of rest.matchAll(/\[([^\]=*^$]+)(?:([*^$]?=)"([^"]*)")?\]/g)) {
       const [, attr, op, val] = m;
       const actual = el.getAttribute(attr);
       if (actual === null) return false;
       if (op === '=' && actual !== val) return false;
       if (op === '*=' && !actual.includes(val)) return false;
+      if (op === '^=' && !actual.startsWith(val)) return false;
+      if (op === '$=' && !actual.endsWith(val)) return false;
     }
     return true;
   }
@@ -595,4 +597,97 @@ test('分享菜单注入「复制原文」：优先旁听长文、无旁听走�
   const menuNoAcc = openMenu('share');
   assert.equal(menuNoAcc.dropdown.querySelector('.xir-copy-item'), null, '未开启账号页面不应注入复制原文');
   menuNoAcc.layerWrap.remove();
+});
+
+test('share-copy.js 新版 x-web DOM：data-share-menu 识别、div.flex-1 保留 <svg>、Escape 关闭与 [id$="-text"] + 媒体 DOM 回退', async () => {
+  const dom = createMiniDom();
+  const { el, body, doc } = dom;
+  const copied = [];
+  let escCount = 0;
+  doc.activeElement.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') escCount++;
+  });
+
+  // 构造新版 x-web 推文（无 data-testid，含嵌套引用 <article> 与媒体图）
+  const shareBtn = el('button', { 'data-engagement-action': 'share' }, [
+    el('svg', { viewBox: '0 0 24 24' }, [el('use', { href: '#icon-share-ios' })]),
+  ]);
+  const group = el('div', { role: 'group' }, [shareBtn]);
+  const author = el('div', { id: 'p8001-author' }, [el('a', { href: '/xuser' }, ['@xuser'])]);
+  const timeLink = el('a', { id: 'p8001-time', href: '/xuser/status/8001' }, ['2m']);
+  const textEl = el('div', { id: 'p8001-text' }, ['新版正文内容']);
+  const mediaBox = el('div', { 'data-engagement-action': 'media' }, [
+    el('img', { src: 'https://pbs.twimg.com/media/xweb_main.jpg' }),
+  ]);
+  const quoteArt = el('article', {}, [
+    el('div', { id: 'p9999-author' }, ['Quoted @q']),
+    el('div', { id: 'p9999-text' }, ['引用正文绝不混入']),
+    el('img', { src: 'https://pbs.twimg.com/media/xweb_quote.jpg' }),
+  ]);
+  const article = el('article', {}, [author, timeLink, textEl, mediaBox, quoteArt, group]);
+  body.appendChild(article);
+
+  const rafQueue = [];
+  const flushRaf = () => { while (rafQueue.length) rafQueue.shift()(); };
+  class FakeEvent {
+    constructor(type, init = {}) { this.type = type; Object.assign(this, init); }
+    preventDefault() {}
+    stopPropagation() {}
+  }
+
+  const session = { account: 'uid-1', userId: '1', activation: 1, handle: 'me' };
+  doc.createElementNS = (_ns, tag) => new dom.FakeElement(tag);
+  const ctx = {
+    window: { innerWidth: 1200, innerHeight: 800, addEventListener: () => {} },
+    document: doc,
+    Element: dom.FakeElement,
+    location: { pathname: '/home', href: 'https://x.com/home' },
+    navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
+    MutationObserver: dom.MutationObserver,
+    MouseEvent: FakeEvent,
+    PointerEvent: FakeEvent,
+    KeyboardEvent: FakeEvent,
+    requestAnimationFrame: (fn) => rafQueue.push(fn),
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    chrome: {
+      runtime: { id: 'test-extension' },
+      storage: {
+        local: { get: async (k) => ({ [k]: { show: { shareCopy: true } } }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    XIRRel: {
+      session: () => session,
+      onSession: () => {},
+      tweetText: () => null,
+    },
+  };
+  runInNewContext(pageCoreCode, ctx);
+  runInNewContext(shareCopyCode, ctx);
+  await new Promise((r) => setImmediate(r));
+
+  doc.dispatchEvent(new FakeEvent('click', { target: shareBtn }));
+  // 打开 Base UI 分享菜单（不在 #layers 内，带 data-share-menu，菜单项 label 在 div.flex-1）
+  const shareMenu = el('div', { role: 'menu', 'data-slot': 'xds-menu-content', 'data-share-menu': '' }, [
+    el('div', { role: 'menuitem', 'data-slot': 'xds-menu-item' }, [
+      el('span', { class: 'relative shrink-0' }, [el('svg', { viewBox: '0 0 24 24' }, [el('use', { href: '#icon-link' })])]),
+      el('div', { class: 'relative min-w-0 flex-1' }, ['复制链接']),
+    ]),
+  ]);
+  body.appendChild(shareMenu);
+  dom.triggerMutation([shareMenu]);
+  flushRaf();
+
+  const copyItem = shareMenu.querySelector('.xir-copy-item');
+  assert.ok(copyItem, '应在 x-web 分享菜单顶部注入复制原文');
+  assert.ok(copyItem.querySelector('span')?.querySelector('svg'), '不得清空包裹 <svg> 的 <span>');
+  assert.equal(copyItem.querySelector('div.flex-1')?.textContent, '复制原文', '文案应写入 div.flex-1');
+
+  copyItem.dispatchEvent(new FakeEvent('click', { target: copyItem }));
+  await new Promise((r) => setImmediate(r));
+  flushRaf();
+
+  assert.equal(copied[0], '新版正文内容\nhttps://pbs.twimg.com/media/xweb_main.jpg', '纯 DOM 回退应拿到主帖正文与主图且排除嵌套引用帖');
+  assert.equal(escCount, 1, '关闭 Base UI 菜单应派发 Escape');
 });

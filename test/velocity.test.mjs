@@ -355,3 +355,134 @@ test('velocity.js 挂载位置（2026-12-15 实测无 Grok 单 ··· 按钮）�
   assert.equal(inserted[0].before, 'caretCol');
   assert.equal(nameEl.contains(inserted[0].node), false, '绝不应落进 User-Name 内部');
 });
+
+test('velocity.js 新版 x-web DOM：支持 [id$="-author"]、无 <time> 与 xds-menu-trigger (use#icon-more-dots-hor)', async () => {
+  const inserted = [];
+  const makeNode = (tag, attrs = {}, { style = { display: 'flex', flexDirection: 'row' } } = {}) => ({
+    tagName: tag.toUpperCase(),
+    attrs: { ...attrs },
+    style,
+    children: [],
+    dataset: {},
+    parentElement: null,
+    get firstElementChild() { return this.children[0] || null; },
+    get lastElementChild() { return this.children[this.children.length - 1] || null; },
+    getAttribute(k) { return this.attrs[k] ?? null; },
+    hasAttribute(k) { return k in this.attrs; },
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    matches(sel) {
+      return sel.split(',').some((part) => {
+        const s = part.trim();
+        if (s === 'article') return this.tagName === 'ARTICLE';
+        if (s === 'button') return this.tagName === 'BUTTON';
+        if (s === '[role="button"]') return this.attrs.role === 'button';
+        if (s === '[id$="-author"]') return String(this.attrs.id || '').endsWith('-author');
+        if (s === '[role="group"]') return this.attrs.role === 'group';
+        if (s === 'a[href*="/status/"]') return this.tagName === 'A' && String(this.attrs.href || '').includes('/status/');
+        if (s === 'button[data-slot="xds-menu-trigger"]') return this.tagName === 'BUTTON' && this.attrs['data-slot'] === 'xds-menu-trigger';
+        if (s === 'use[href="#icon-more-dots-hor"]') return this.tagName === 'USE' && this.attrs.href === '#icon-more-dots-hor';
+        return false;
+      });
+    },
+    closest(sel) {
+      let cur = this;
+      while (cur) {
+        if (cur.matches(sel)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    },
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => {
+        for (const c of n.children) {
+          if (c.matches(sel)) out.push(c);
+          walk(c);
+        }
+      };
+      walk(this);
+      return out;
+    },
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    append(...kids) {
+      for (const k of kids) {
+        if (k && typeof k === 'object') k.parentElement = this;
+        this.children.push(k);
+      }
+    },
+    appendChild(k) { this.append(k); return k; },
+    insertBefore(node, ref) {
+      node.parentElement = this;
+      const idx = ref ? this.children.indexOf(ref) : -1;
+      if (idx >= 0) this.children.splice(idx, 0, node);
+      else this.children.push(node);
+      inserted.push({ container: this.attrs.id || this.tagName, before: ref?.attrs?.id || ref?.tagName || null, node });
+    },
+    contains(target) {
+      let cur = target;
+      while (cur) {
+        if (cur === this) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    },
+  });
+
+  const body = makeNode('body', { id: 'body' });
+  const article = makeNode('article', { id: 'art-1' });
+  const header = makeNode('div', { id: 'header' });
+  const author = makeNode('div', { id: 't-9003-author' });
+  author.append(makeNode('a', { href: '/creator' }));
+  const timeLink = makeNode('a', { id: 't-9003-time', href: '/creator/status/9003' });
+  const rightBtns = makeNode('div', { id: 'rightBtns' });
+  const grokBtn = makeNode('button', { id: 'grokBtn' });
+  const moreBtn = makeNode('button', { id: 'moreBtn', 'data-slot': 'xds-menu-trigger' });
+  const moreSvg = makeNode('svg');
+  moreSvg.append(makeNode('use', { href: '#icon-more-dots-hor' }));
+  moreBtn.append(moreSvg);
+  rightBtns.append(grokBtn, moreBtn);
+  header.append(author, timeLink, rightBtns);
+  article.append(header);
+  body.append(article);
+
+  const NOW = Date.now();
+  const session = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const doc = {
+    body,
+    createElement: (tag) => makeNode(tag),
+    createElementNS: (_ns, tag) => makeNode(tag),
+    querySelector: (s) => body.querySelector(s),
+    querySelectorAll: (s) => body.querySelectorAll(s),
+  };
+  const sandbox = {
+    location: { pathname: '/home' },
+    getComputedStyle: (el) => el?.style || { display: 'flex', flexDirection: 'row', backgroundColor: 'rgb(255, 255, 255)' },
+    document: doc,
+    requestAnimationFrame: (fn) => fn(),
+    setTimeout,
+    clearTimeout,
+    MutationObserver: class { observe() {} disconnect() {} },
+    chrome: {
+      runtime: { id: 'test-ext' },
+      storage: {
+        local: { get: async (k) => ({ [k]: { show: { velocity: true } } }) },
+        onChanged: { addListener: () => {} },
+      },
+    },
+    XIRRel: {
+      session: () => session,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: (id) => (id === '9003' ? { id: '9003', views: 5000, createdAt: NOW - 3_600_000, isReply: false } : null),
+    },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(pageCoreCode, sandbox);
+  runInNewContext(velocityCode, sandbox);
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(inserted.length, 1);
+  assert.equal(inserted[0].container, 'rightBtns', '应挂在 x-web 右上角按钮组容器内');
+  assert.equal(inserted[0].before, 'grokBtn', '应插在 Grok / ··· 左侧');
+  assert.equal(inserted[0].node.dataset.xirV, 'hot');
+});

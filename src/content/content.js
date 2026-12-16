@@ -6,11 +6,11 @@
   // 页面结构相关的选择器集中在这里，X 改版时只改这一处
   const SEL = {
     profileLink: 'a[data-testid="AppTabBar_Profile_Link"]',
+    navLinks: 'nav a[href^="/"]',
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
     statusLink: 'a[href*="/status/"]', // 帖子里带时间的那个链接，从它拿帖子 ID
   };
-  const RESERVED = new Set(['home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag']);
 
   let account = null; // 当前账号（小写 handle）
   let users = {}; // 快照：handle -> { rank, count, color, last }
@@ -73,7 +73,12 @@
   function detectHandle() {
     const href = document.querySelector(SEL.profileLink)?.getAttribute('href') || '';
     const m = href.match(/^\/([A-Za-z0-9_]{1,15})$/);
-    return m ? m[1] : null;
+    if (m) return m[1];
+    for (const a of document.querySelectorAll(SEL.navLinks)) {
+      const hm = (a.getAttribute('href') || '').match(/^\/([A-Za-z0-9_]{1,15})$/);
+      if (hm && !XIRPage.RESERVED.has(hm[1].toLowerCase())) return hm[1];
+    }
+    return null;
   }
 
   let currentSession = null;
@@ -239,9 +244,8 @@
       badge.append(makeIcon(ICON_RANK_D), rankEl, makeIcon(ICON_REPLY_D), countEl, outEl);
     }
     // 标签放进用户名区域的最后一行里（@handle · 时间 那一行），不直接挂在用户名区域下面：
-    // 别的插件（实测 FeedSieve）会把「用户名区域的最后一个子节点」当成那一行，往里塞自己的标记；
-    // 我们要是成了最后一个子节点，它的标记就会塞进我们的标签里，把标签撑长。
-    const host = nameEl.lastElementChild || nameEl;
+    // 旧版保持 FeedSieve 兼容；新版 x-web [id$="-author"] 直接作为横向行挂载，避免塞进 <a> 内。
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     // 名次标签排在关系标签前面
     const next = host.querySelector(':scope > .xir-chip');
     if (badge.parentElement !== host || (next && badge.nextElementSibling !== next)) host.insertBefore(badge, next);
@@ -294,10 +298,9 @@
   /** 通知列表里，这个用户名所在的那条帖子是在谁的帖子下；不在通知列表或看不出来返回 null。 */
   function placeFor(nameEl) {
     if (!location.pathname.startsWith('/notifications')) return null;
-    const article = nameEl.closest(SEL.tweet);
-    if (!article || article.querySelector(SEL.userName) !== nameEl) return null; // 只标这条帖子的作者，不标被引用的帖子
-    const link = [...article.querySelectorAll(SEL.statusLink)].find((a) => a.querySelector('time'));
-    const id = link?.getAttribute('href').match(/\/status\/(\d+)/)?.[1];
+    const article = XIRPage.closestTweet(nameEl);
+    if (!article || XIRPage.mainAuthorOf(article) !== nameEl) return null; // 只标这条帖子的作者，不标被引用的帖子
+    const id = XIRPage.tweetIdOf(article, nameEl);
     if (!id) return null;
     const known = XIRRel.placeOf(id, XIRRel.sessionUserId(), XIRRel.tweets, XIRRel.convOwners);
     if (known) return known;
@@ -320,7 +323,7 @@
       el = document.createElement('span');
       el.className = `xir-chip ${cls}`;
     }
-    const host = nameEl.lastElementChild || nameEl;
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     if (el.parentElement !== host || (before && el.nextElementSibling !== before)) host.insertBefore(el, before?.parentElement === host ? before : null);
     if (el.textContent !== text) el.textContent = text;
     el.dataset.xirK = kind;
@@ -340,9 +343,9 @@
   let reported = null;
   function checkDomStructure() {
     if (!alive || reported === false || !XIRRel.session()) return;
-    const tweets = document.querySelectorAll(SEL.tweet).length;
-    if (!tweets) return;
-    const broken = document.querySelectorAll(`${SEL.tweet} ${SEL.userName}`).length === 0;
+    const tweets = XIRPage.tweetsOf(document);
+    if (!tweets.length) return;
+    const broken = !tweets.some((t) => Boolean(XIRPage.mainAuthorOf(t)));
     if (broken !== reported) {
       reported = broken;
       sendForSession({ type: 'xir:dom', broken });
@@ -351,7 +354,7 @@
 
   function rescan() {
     const myHandle = (detectHandle() || currentSession?.handle)?.toLowerCase() || null;
-    for (const nameEl of document.querySelectorAll(SEL.userName)) mark(nameEl, myHandle);
+    for (const nameEl of XIRPage.authorsOf(document)) mark(nameEl, myHandle);
     checkDomStructure();
   }
 

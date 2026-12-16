@@ -10,11 +10,12 @@
     profileUserName: '[data-testid="UserName"]',
     statusLink: 'a[href*="/status/"]',
     caret: 'button[data-testid="caret"]',
+    xwebCaret: 'button[data-slot="xds-menu-trigger"]',
+    xwebCaretIcon: 'use[href="#icon-more-dots-hor"], svg[data-icon="icon-more-dots-hor"]',
     dropdown: '[data-testid="Dropdown"]',
     menu: '[role="menu"]',
     menuItem: '[role="menuitem"]',
   };
-  const RESERVED = new Set(['home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag']);
   const MENU_PENDING_TTL_MS = 2_000;
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const AI_ICON_PATH = 'M12 2a2 2 0 0 1 2 2v1h3.5A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9A2.5 2.5 0 0 1 6.5 5H10V4a2 2 0 0 1 2-2zm-5.5 5a.5.5 0 0 0-.5.5v9a.5.5 0 0 0 .5.5h11a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 0-.5-.5h-11zM9.25 10.5a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zm5.5 0a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zM8.5 15h7v1.5h-7V15z';
@@ -50,7 +51,7 @@
     const handle = handleOf(nameEl);
     const tid = precomputedTid !== undefined
       ? precomputedTid
-      : (article && article.querySelector(SEL.userName) === nameEl ? tweetIdOf(article, nameEl) : null);
+      : (article && XIRPage.mainAuthorOf(article) === nameEl ? tweetIdOf(article, nameEl) : null);
     const tweetUid = tid ? XIRRel.tweets?.get(tid)?.uid || null : null;
     const prof = (tweetUid && XIRRel.userById?.(tweetUid)) || (handle && XIRRel.userByHandle?.(handle)) || null;
     const userId = tweetUid || prof?.id || (handle && aiHandles.get(handle)) || null;
@@ -85,7 +86,7 @@
       chip.textContent = '🤖';
       chip.title = '已手动标记为 AI 账号';
     }
-    const host = nameEl.lastElementChild || nameEl;
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     if (chip.parentElement !== host) host.appendChild(chip);
     return true;
   }
@@ -106,15 +107,37 @@
     return { hide: false, mainStatusId: null };
   }
 
-  /** 个人主页顶部资料卡（[data-testid="UserName"]）解析 handle 并补标 AI 小标。 */
+  /** 定位个人主页顶部资料卡（旧版 [data-testid="UserName"] / 新版 x-web <main> h1 + @handle 行）。 */
+  function findProfileHeader() {
+    const legacy = document.querySelector?.(SEL.profileUserName);
+    if (legacy) return { container: legacy, host: legacy.lastElementChild || legacy };
+    const main = document.querySelector?.('main') || document.body;
+    if (!main?.querySelectorAll) return null;
+    for (const h1 of main.querySelectorAll('h1')) {
+      if (h1.querySelector?.('a[href="/home"]') || h1.closest?.('nav, header')) continue;
+      let cur = h1.parentElement;
+      for (let depth = 0; cur && depth < 3; depth++, cur = cur.parentElement) {
+        if (cur.tagName === 'MAIN' || cur.tagName === 'BODY') break;
+        if (/@[A-Za-z0-9_]{1,15}\b/.test(cur.textContent || '')) {
+          const children = [...(cur.children || [])];
+          const handleRow = children.find((c) => !c.contains?.(h1) && /@[A-Za-z0-9_]{1,15}\b/.test(c.textContent || ''));
+          return { container: cur, host: handleRow || cur.lastElementChild || cur };
+        }
+      }
+    }
+    return null;
+  }
+
+  /** 个人主页顶部资料卡解析 handle 并补标 AI 小标。 */
   function markProfileHeader() {
-    const profileEl = document.querySelector?.(SEL.profileUserName);
-    if (!profileEl) return;
+    const found = findProfileHeader();
+    if (!found) return;
+    const { container: profileEl, host } = found;
     const pathMatch = (location.pathname || '').match(/^\/([A-Za-z0-9_]{1,15})(?:\/|$)/);
-    let handle = pathMatch && !RESERVED.has(pathMatch[1].toLowerCase()) ? pathMatch[1].toLowerCase() : null;
+    let handle = pathMatch && !XIRPage.RESERVED.has(pathMatch[1].toLowerCase()) ? pathMatch[1].toLowerCase() : null;
     if (!handle) {
-      const atMatch = (profileEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})/);
-      if (atMatch && !RESERVED.has(atMatch[1].toLowerCase())) handle = atMatch[1].toLowerCase();
+      const atMatch = (profileEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})\b/);
+      if (atMatch && !XIRPage.RESERVED.has(atMatch[1].toLowerCase())) handle = atMatch[1].toLowerCase();
     }
     const prof = handle ? XIRRel.userByHandle?.(handle) : null;
     const userId = prof?.id || (handle && aiHandles.get(handle)) || null;
@@ -131,7 +154,6 @@
       chip.textContent = '🤖';
       chip.title = '已手动标记为 AI 账号';
     }
-    const host = profileEl.lastElementChild || profileEl;
     if (chip.parentElement !== host) host.appendChild(chip);
   }
 
@@ -142,20 +164,21 @@
       return;
     }
     const ctx = shouldHideContext();
-    for (const article of document.querySelectorAll(SEL.tweet)) {
-      const mainName = article.querySelector(SEL.userName);
+    for (const article of XIRPage.tweetsOf(document)) {
+      const mainName = XIRPage.mainAuthorOf(article);
       const tid = mainName ? tweetIdOf(article, mainName) : null;
       const mainTagged = mainName ? markNameEl(mainName, article, tid) : false;
-      for (const nameEl of article.querySelectorAll(SEL.userName)) {
+      for (const nameEl of XIRPage.authorsOf(article)) {
         if (nameEl !== mainName) markNameEl(nameEl, article, null);
       }
       const isMainPost = !!(ctx.mainStatusId && tid === ctx.mainStatusId);
       const hideThis = ctx.hide && mainTagged && !isMainPost;
-      article.classList.toggle('xir-ai-hidden', hideThis);
+      const hideTarget = article.closest?.('div[role="article"]') || article;
+      hideTarget.classList.toggle('xir-ai-hidden', hideThis);
     }
-    // 通知列表非 article 卡片或其他位置的 User-Name 也补标 AI
-    for (const nameEl of document.querySelectorAll(SEL.userName)) {
-      if (nameEl.closest(SEL.tweet)) continue;
+    // 通知列表非 article 卡片或其他位置的作者容器也补标 AI
+    for (const nameEl of XIRPage.authorsOf(document)) {
+      if (XIRPage.closestTweet(nameEl)) continue;
       markNameEl(nameEl, null);
     }
     // 个人主页顶部资料卡名字旁补标 AI
@@ -186,9 +209,7 @@
       svg.appendChild(g);
     }
     const label = tagged ? '取消 AI 标记' : '标记为 AI';
-    const spans = item.querySelectorAll('span');
-    if (spans.length) spans[spans.length - 1].textContent = label;
-    else item.textContent = label;
+    XIRPage.setMenuItemText(item, label);
 
     const run = async (e) => {
       e.preventDefault();
@@ -249,6 +270,7 @@
         stopMenuWatch();
         return;
       }
+      if (dropdown.hasAttribute?.('data-share-menu')) continue;
       const items = [...dropdown.querySelectorAll(SEL.menuItem)];
       if (!items.length) continue;
       // 跳过分享菜单（含「复制链接」），避免与 share-copy 混在一起
@@ -271,13 +293,23 @@
     });
   }
 
+  function findCaretButton(target) {
+    const legacy = target?.closest?.(SEL.caret);
+    if (legacy) return legacy;
+    const trigger = target?.closest?.(SEL.xwebCaret);
+    if (trigger?.querySelector?.(SEL.xwebCaretIcon)) return trigger;
+    const btn = target?.closest?.('button, [role="button"]');
+    if (btn?.querySelector?.(SEL.xwebCaretIcon)) return btn;
+    return null;
+  }
+
   document.addEventListener('click', (e) => {
     if (!isActive()) return;
-    const caret = e.target?.closest?.(SEL.caret);
+    const caret = findCaretButton(e.target);
     if (!caret) return;
-    const article = caret.closest(SEL.tweet);
+    const article = XIRPage.closestTweet(caret);
     if (!article) return;
-    const nameEl = article.querySelector(SEL.userName);
+    const nameEl = XIRPage.mainAuthorOf(article);
     const info = resolveUser(nameEl, article);
     const myId = XIRRel.sessionUserId?.() || currentSession?.userId || null;
     if (info.userId && myId && info.userId === myId) return;

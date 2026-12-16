@@ -18,6 +18,8 @@
 }
 
 .xir-badge svg {
+  flex-shrink: 0;
+  display: block;
   width: 11px;
   height: 11px;
   margin-right: 2px;
@@ -41,6 +43,9 @@
 
 /* 单字小标：关系（互 / 粉）和「在我的帖子下」（M），各自一个，跟在名次标签后面。颜色固定，X 的三种主题下都看得清 */
 .xir-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   align-self: center;
   box-sizing: border-box;
@@ -71,7 +76,8 @@
   font-size: 14px;
   line-height: 1;
 }
-article.xir-ai-hidden {
+article.xir-ai-hidden,
+[role="article"].xir-ai-hidden {
   display: none !important;
 }
 /* 推文流速角标（固定并列于推文右上角 ··· 左侧，全档位统一圆角胶囊：浅绿 → 浅红 → 实心红，适配 X 亮/暗主题） */
@@ -479,6 +485,7 @@ article.xir-ai-hidden {
   display: flex;
   flex: 1 1 0%;
   align-items: center;
+  align-self: center;
   justify-content: flex-start;
   min-width: 0;
   color: rgb(83, 100, 113);
@@ -555,6 +562,7 @@ article.xir-ai-hidden {
 }
 .xir-views-icon svg {
   position: relative;
+  display: block;
   width: 18.75px;
   height: 18.75px;
   fill: currentColor;

@@ -7,11 +7,19 @@
 const XIRPage = (() => {
   const SEL = {
     tweet: 'article[data-testid="tweet"]',
+    article: 'article',
     userName: '[data-testid="User-Name"]',
+    xwebAuthor: '[id$="-author"]',
+    xwebTimeLink: 'a[id$="-time"][href*="/status/"]',
+    xwebDetailAuthor: 'div.flex.flex-col.items-start',
+    xwebTweetMarker: '[data-post-avatar], [id$="-author"], [role="group"], [data-engagement-action]',
     statusLink: 'a[href*="/status/"]',
     menu: '[role="menu"]',
   };
-  const RESERVED = new Set(['home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag']);
+  const RESERVED = new Set([
+    'home', 'explore', 'notifications', 'messages', 'i', 'search', 'settings', 'compose', 'hashtag',
+    'grok', 'lists', 'bookmarks', 'communities', 'premium', 'jobs', 'live', 'chat',
+  ]);
   const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
@@ -23,39 +31,138 @@ const XIRPage = (() => {
     return [...(r?.addedNodes || [])].every(isOurs) && [...(r?.removedNodes || [])].every(isOurs);
   };
 
-  /** 判断 el 是否位于引用帖内部：向上回溯一旦包含主作者节点立即早停，避免每层重复 querySelectorAll。 */
+  function isTweetArticle(article) {
+    if (!article) return false;
+    if (article.getAttribute?.('data-testid') === 'tweet') return true;
+    if (article.parentElement?.closest?.(SEL.article)) return false;
+    return Boolean(article.querySelector?.(SEL.xwebTweetMarker));
+  }
+
+  /** 返回页面或子树内的顶层推文 <article>（同时兼容旧版 data-testid="tweet" 与新版 x-web DOM）。 */
+  function tweetsOf(root = document) {
+    if (!root?.querySelectorAll) return [];
+    const legacy = [...root.querySelectorAll(SEL.tweet)];
+    if (legacy.length) return legacy;
+    return [...root.querySelectorAll(SEL.article)].filter(isTweetArticle);
+  }
+
+  /** 从任意子节点向上查找所属顶层推文 <article>（跳过嵌套引用帖 <article> 与非推文通知卡）。 */
+  function closestTweet(el) {
+    if (!el?.closest) return null;
+    const legacy = el.closest(SEL.tweet);
+    if (legacy) return legacy;
+    let cur = el.closest(SEL.article);
+    if (!cur) return null;
+    while (cur.parentElement?.closest?.(SEL.article)) {
+      cur = cur.parentElement.closest(SEL.article);
+    }
+    return isTweetArticle(cur) ? cur : null;
+  }
+
+  function handleOf(nameEl) {
+    if (!nameEl) return null;
+    for (const a of nameEl.querySelectorAll?.('a[href^="/"]') || []) {
+      const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
+      if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
+    }
+    const at = (nameEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})\b/);
+    if (at && !RESERVED.has(at[1].toLowerCase())) return at[1].toLowerCase();
+    return null;
+  }
+
+  /** 返回推文主作者容器（旧版 User-Name / 新版 [id$="-author"] / 详情页主帖作者块 / 通知回复作者块）。 */
+  function mainAuthorOf(article) {
+    if (!article) return null;
+    const legacy = article.querySelector?.(SEL.userName);
+    if (legacy) return legacy;
+    for (const el of article.querySelectorAll?.(SEL.xwebAuthor) || []) {
+      const owner = el.closest?.(SEL.article);
+      if (!owner || owner === article) return el;
+    }
+    for (const el of article.querySelectorAll?.(SEL.xwebDetailAuthor) || []) {
+      const owner = el.closest?.(SEL.article);
+      if (owner && owner !== article) continue;
+      if (/@[A-Za-z0-9_]{1,15}\b/.test(el.textContent || '') && handleOf(el)) return el;
+    }
+    // 通知页回复项或引用帖兜底：找头部非正文/非头像/非操作栏的个人主页链接容器
+    for (const a of article.querySelectorAll?.('a[href^="/"]') || []) {
+      const owner = a.closest?.(SEL.article);
+      if (owner && owner !== article) continue;
+      if (a.closest?.('[data-post-avatar], [id$="-text"], [role="group"]')) continue;
+      const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
+      if (!m || RESERVED.has(m[1].toLowerCase())) continue;
+      const box = a.parentElement;
+      if (box && box !== article && !box.querySelector?.('[role="group"]')) return box;
+      return a;
+    }
+    return null;
+  }
+
+  /** 返回页面或子树内全部作者容器（主帖 + 引用帖，兼容旧版与新版 x-web DOM）。 */
+  function authorsOf(root = document) {
+    if (!root?.querySelectorAll) return [];
+    const legacy = [...root.querySelectorAll(SEL.userName)];
+    if (legacy.length) return legacy;
+    const out = new Set();
+    for (const el of root.querySelectorAll(SEL.xwebAuthor)) out.add(el);
+    const articles = root.tagName === 'ARTICLE' ? [root] : tweetsOf(root);
+    for (const article of articles) {
+      const main = mainAuthorOf(article);
+      if (main) out.add(main);
+      for (const nested of article.querySelectorAll?.(SEL.article) || []) {
+        const qAuthor = nested.querySelector?.(SEL.xwebAuthor) || mainAuthorOf(nested);
+        if (qAuthor) out.add(qAuthor);
+      }
+    }
+    return [...out];
+  }
+
+  /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版避免塞进 <a> 内）。 */
+  function badgeHostOf(nameEl) {
+    if (!nameEl) return null;
+    if (nameEl.getAttribute?.('data-testid') === 'User-Name') {
+      return nameEl.lastElementChild || nameEl;
+    }
+    if (nameEl.matches?.(SEL.xwebAuthor)) return nameEl;
+    const last = nameEl.lastElementChild;
+    if (last && last.tagName !== 'A' && !isOurs(last)) return last;
+    return nameEl;
+  }
+
+  /** 判断 el 是否位于引用帖内部：新版直接检测嵌套 <article>，旧版向上回溯一旦包含主作者节点立即早停。 */
   function isInsideQuote(el, article, mainAuthor = null) {
     if (!el || !article) return false;
-    const main = mainAuthor || article.querySelector?.(SEL.userName) || null;
+    const closestArt = el.closest?.(SEL.article);
+    if (closestArt && closestArt !== article && article.contains?.(closestArt)) return true;
+    const main = mainAuthor || mainAuthorOf(article) || null;
     if (main && (el === main || main.contains?.(el))) return false;
+    const isLegacyMain = main?.getAttribute?.('data-testid') === 'User-Name';
     let cur = el.parentElement;
     while (cur && cur !== article) {
       if (main && (cur === main || cur.contains?.(main))) return false;
-      const hit = cur.querySelector?.(SEL.userName);
+      const hit = isLegacyMain
+        ? cur.querySelector?.(SEL.userName)
+        : (cur.querySelector?.(SEL.userName) || cur.querySelector?.(SEL.xwebAuthor));
       if (hit && hit !== main) return true;
       cur = cur.parentElement;
     }
     return false;
   }
 
-  function handleOf(nameEl) {
-    if (!nameEl) return null;
-    for (const a of nameEl.querySelectorAll('a[href^="/"]')) {
-      const m = a.getAttribute('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
-      if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
-    }
-    return null;
-  }
-
   function tweetIdOf(article, mainAuthor = null) {
     if (!article) return null;
-    const main = mainAuthor || article.querySelector?.(SEL.userName) || null;
+    const main = mainAuthor || mainAuthorOf(article) || null;
     const links = [...(article.querySelectorAll?.(SEL.statusLink) || [])].filter((a) => !isInsideQuote(a, article, main));
-    const timeLink = links.find((a) => a.querySelector?.('time'));
-    const hit = (timeLink || links[0])?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
+    const xwebTime = links.find((a) => String(a.getAttribute?.('id') || '').endsWith('-time'));
+    const timeLink = xwebTime || links.find((a) => a.querySelector?.('time'));
+    const exactLink = timeLink || links.find((a) => /^\/[^/]+\/status\/(\d+)$/.test(a.getAttribute?.('href') || ''));
+    const hit = (exactLink || links[0])?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
     if (hit) return hit;
+    const wrapHref = article.parentElement?.getAttribute?.('data-href') || '';
+    const wrapHit = wrapHref.match(/\/status\/(\d+)/)?.[1];
+    if (wrapHit) return wrapHit;
     const pathId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1];
-    if (pathId && document.querySelector?.(SEL.tweet) === article) return pathId;
+    if (pathId && tweetsOf(document)[0] === article) return pathId;
     return null;
   }
 
@@ -114,7 +221,35 @@ const XIRPage = (() => {
       }
     }
     const esc = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true });
-    (document.activeElement || document).dispatchEvent(esc);
+    const target = (document.activeElement?.dispatchEvent && (!document.contains || document.contains(document.activeElement)))
+      ? document.activeElement
+      : (document.dispatchEvent ? document : document.activeElement);
+    target?.dispatchEvent?.(esc);
+  }
+
+  /** 安全设置克隆菜单项的文本：x-web (data-slot="xds-menu-item") 文本在 div.flex-1（span 包着 <svg>），旧版在末尾 span。 */
+  function setMenuItemText(item, text) {
+    if (!item) return;
+    if (item.getAttribute?.('data-slot') === 'xds-menu-item') {
+      const labelDiv = item.querySelector?.('div.flex-1')
+        || [...(item.querySelectorAll?.('div') || [])].find((d) => !d.querySelector?.('svg'));
+      if (labelDiv) {
+        labelDiv.textContent = text;
+        return;
+      }
+    }
+    const spans = [...(item.querySelectorAll?.('span') || [])].filter((s) => !s.querySelector?.('svg'));
+    if (spans.length) {
+      spans[spans.length - 1].textContent = text;
+      return;
+    }
+    const textDiv = item.querySelector?.('div.flex-1')
+      || [...(item.querySelectorAll?.('div') || [])].find((d) => !d.querySelector?.('svg'));
+    if (textDiv) {
+      textDiv.textContent = text;
+      return;
+    }
+    item.textContent = text;
   }
 
   // ---------- 单一共享常驻 MutationObserver（按需启停、零空转） ----------
@@ -244,12 +379,18 @@ const XIRPage = (() => {
     OURS,
     isOurs,
     onlyOurs,
+    tweetsOf,
+    closestTweet,
+    mainAuthorOf,
+    authorsOf,
+    badgeHostOf,
     isInsideQuote,
     handleOf,
     tweetIdOf,
     isDarkPage,
     showToast,
     closeMenu,
+    setMenuItemText,
     watchDom,
     unwatchDom,
     disconnectAll,

@@ -8,9 +8,12 @@
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
     group: '[role="group"]',
-    like: '[data-testid="like"], [data-testid="unlike"]',
-    reply: '[data-testid="reply"]',
-    bookmark: '[data-testid="bookmark"], [data-testid="removeBookmark"]',
+    like: '[data-testid="like"], [data-testid="unlike"], [data-engagement-action="like"]',
+    likeIcon: 'use[href="#icon-heart"], use[href="#icon-heart-fill"]',
+    reply: '[data-testid="reply"], [data-engagement-action="reply"]',
+    replyIcon: 'use[href="#icon-reply"]',
+    bookmark: '[data-testid="bookmark"], [data-testid="removeBookmark"], [data-engagement-action="bookmark"]',
+    bookmarkIcon: 'use[href="#icon-bookmark"], use[href="#icon-bookmark-fill"]',
     nativeAnalytics: 'a[href*="/analytics"]',
   };
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -114,16 +117,23 @@
     return false;
   }
 
+  function findActionEl(group, primarySel, iconSel) {
+    const direct = group.querySelector?.(primarySel);
+    if (direct) return direct;
+    const icon = group.querySelector?.(iconSel);
+    return icon?.closest?.('button, a, [role="button"]') || icon || null;
+  }
+
   /** 找到推文底部操作栏（点赞所在 [role="group"]）及应插入的位置（点赞槽位之后、收藏/分享之前）。 */
   function findActionMount(article, nameEl) {
     const groups = article.querySelectorAll ? [...article.querySelectorAll(SEL.group)] : [];
-    const group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (g.querySelector?.(SEL.like) || g.querySelector?.(SEL.reply)));
+    const group = groups.find((g) => !isInsideQuote(g, article, nameEl) && (findActionEl(g, SEL.like, SEL.likeIcon) || findActionEl(g, SEL.reply, SEL.replyIcon)));
     if (!group) return null;
     if (hasNativeViews(article, group, nameEl)) return { skip: true, group };
-    const likeEl = group.querySelector?.(SEL.like);
+    const likeEl = findActionEl(group, SEL.like, SEL.likeIcon);
     const likeSlot = likeEl ? directChildOf(likeEl, group) : null;
     if (likeSlot) return { group, before: likeSlot.nextElementSibling || null };
-    const bmEl = group.querySelector?.(SEL.bookmark);
+    const bmEl = findActionEl(group, SEL.bookmark, SEL.bookmarkIcon);
     const bmSlot = bmEl ? directChildOf(bmEl, group) : null;
     if (bmSlot) return { group, before: bmSlot };
     return { group, before: null };
@@ -173,8 +183,8 @@
     const theme = pageTheme();
     const focalId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1] || null;
     const plans = [];
-    for (const article of document.querySelectorAll(SEL.tweet)) {
-      const nameEl = article.querySelector(SEL.userName);
+    for (const article of XIRPage.tweetsOf(document)) {
+      const nameEl = XIRPage.mainAuthorOf(article);
       if (!nameEl) continue;
       const existing = article.querySelectorAll
         ? [...article.querySelectorAll('.xir-views')].find((el) => !isInsideQuote(el, article, nameEl))

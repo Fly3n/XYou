@@ -9,9 +9,15 @@
     userName: '[data-testid="User-Name"]',
     statusLink: 'a[href*="/status/"]',
     tweetText: '[data-testid="tweetText"]',
+    xwebTweetText: '[id$="-text"]',
     tweetPhoto: '[data-testid="tweetPhoto"]',
+    xwebMedia: '[data-engagement-action="media"]',
+    xwebMediaImg: 'img[src*="pbs.twimg.com/media/"]',
     actionGroup: '[role="group"]',
+    shareIcon: 'use[href="#icon-share-ios"], svg[data-icon="icon-share-ios"]',
+    linkIcon: 'use[href="#icon-link"], svg[data-icon="icon-link"]',
     dropdown: '[data-testid="Dropdown"]',
+    shareMenu: '[role="menu"][data-share-menu]',
     menu: '[role="menu"]',
     menuItem: '[role="menuitem"]',
   };
@@ -56,10 +62,16 @@
 
   function extractDomTweetText(article) {
     if (!article) return '';
-    const textEl = [...article.querySelectorAll(SEL.tweetText)].find((el) => !isInsideQuote(el, article));
+    const textEl = [...article.querySelectorAll(SEL.tweetText)].find((el) => !isInsideQuote(el, article))
+      || [...article.querySelectorAll(SEL.xwebTweetText)].find((el) => !isInsideQuote(el, article));
     let text = textEl ? readTweetTextNode(textEl).trim() : '';
     const mediaUrls = [];
-    for (const img of article.querySelectorAll(`${SEL.tweetPhoto} img[src]`)) {
+    const mediaImgs = [
+      ...article.querySelectorAll(`${SEL.tweetPhoto} img[src]`),
+      ...article.querySelectorAll(`${SEL.xwebMedia} img[src]`),
+      ...article.querySelectorAll(SEL.xwebMediaImg),
+    ];
+    for (const img of mediaImgs) {
       if (isInsideQuote(img, article)) continue;
       const src = img.getAttribute('src');
       if (src && !mediaUrls.includes(src)) mediaUrls.push(src);
@@ -73,9 +85,10 @@
 
   function isShareButton(btn, article) {
     if (!btn || !article) return false;
-    if (btn.getAttribute('data-testid') === 'share') return true;
+    if (btn.getAttribute('data-testid') === 'share' || btn.getAttribute('data-engagement-action') === 'share') return true;
     const group = btn.closest(SEL.actionGroup);
     if (!group || !article.contains(group)) return false;
+    if (btn.querySelector?.(SEL.shareIcon)) return true;
     const path = btn.querySelector('svg path')?.getAttribute('d') || '';
     if (path.startsWith(SHARE_ICON_PREFIX)) return true;
     const label = (btn.getAttribute('aria-label') || '').toLowerCase();
@@ -114,12 +127,15 @@
     const items = [...dropdown.querySelectorAll(SEL.menuItem)];
     if (!items.length) return null;
     const copyLink = items.find((it) => {
+      if (it.querySelector?.(SEL.linkIcon)) return true;
       const d = it.querySelector('svg path')?.getAttribute('d') || '';
       if (d.startsWith(LINK_ICON_PREFIX)) return true;
       return /复制链接|copy link/i.test(it.textContent || '');
     });
     if (copyLink) return copyLink;
-    const hasShareVia = items.some((it) => (it.querySelector('svg path')?.getAttribute('d') || '').startsWith(SHARE_ICON_PREFIX));
+    if (dropdown.hasAttribute?.('data-share-menu')) return items[0];
+    const hasShareVia = items.some((it) => Boolean(it.querySelector?.(SEL.shareIcon))
+      || (it.querySelector('svg path')?.getAttribute('d') || '').startsWith(SHARE_ICON_PREFIX));
     return hasShareVia ? items[0] : null;
   }
 
@@ -138,12 +154,7 @@
       g.appendChild(p);
       svg.appendChild(g);
     }
-    const spans = item.querySelectorAll('span');
-    if (spans.length) {
-      spans[spans.length - 1].textContent = '复制原文';
-    } else {
-      item.textContent = '复制原文';
-    }
+    XIRPage.setMenuItemText(item, '复制原文');
     const run = async (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -186,7 +197,15 @@
       stopShareWatch();
       return;
     }
-    for (const dropdown of document.querySelectorAll(SEL.dropdown)) {
+    const candidates = [
+      ...document.querySelectorAll(SEL.dropdown),
+      ...document.querySelectorAll(SEL.shareMenu),
+      ...document.querySelectorAll(SEL.menu),
+    ];
+    const seen = new Set();
+    for (const dropdown of candidates) {
+      if (seen.has(dropdown)) continue;
+      seen.add(dropdown);
       if (dropdown.querySelector('.xir-copy-item')) continue;
       const anchor = findShareMenuAnchor(dropdown);
       if (!anchor) continue;
@@ -212,7 +231,7 @@
     if (!isActive() || !(target instanceof Element)) return;
     if (target.closest('.xir-copy-item')) return;
     const btn = target.closest('button');
-    const article = btn?.closest(SEL.tweet);
+    const article = btn ? XIRPage.closestTweet(btn) : null;
     if (btn && article && isShareButton(btn, article)) {
       if (pendingShare && pendingShare.article === article && Date.now() - pendingShare.at < 300) {
         scheduleShareMenu();

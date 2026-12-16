@@ -8,6 +8,8 @@
     tweet: 'article[data-testid="tweet"]',
     userName: '[data-testid="User-Name"]',
     caret: '[data-testid="caret"]',
+    xwebCaret: 'button[data-slot="xds-menu-trigger"]',
+    xwebCaretIcon: 'use[href="#icon-more-dots-hor"], svg[data-icon="icon-more-dots-hor"]',
     statusLink: 'a[href*="/status/"]',
   };
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -124,14 +126,28 @@
     });
   }
 
+  function findCaret(article, nameEl) {
+    const legacy = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
+    const hit = legacy.find((el) => !isInsideQuote(el, article, nameEl));
+    if (hit) return hit;
+    const triggers = article.querySelectorAll ? [...article.querySelectorAll(SEL.xwebCaret)] : [];
+    const xHit = triggers.find((el) => !isInsideQuote(el, article, nameEl) && Boolean(el.querySelector?.(SEL.xwebCaretIcon)));
+    if (xHit) return xHit;
+    const icons = article.querySelectorAll ? [...article.querySelectorAll(SEL.xwebCaretIcon)] : [];
+    for (const icon of icons) {
+      const btn = icon.closest?.('button, [role="button"]');
+      if (btn && !isInsideQuote(btn, article, nameEl)) return btn;
+    }
+    return null;
+  }
+
   /**
-   * 定位推文右上角横向并列挂载点（基于 2026-12-15 实测 X DOM：Grok 已迁至底部，右上角常仅剩 ··· 单按钮）。
-   * - 优先挂在 caret 所属的不含 User-Name 的横向 flex 容器最前面，确保始终紧贴右上角 ··· 左侧；
-   * - 跳过纵向 flex 容器与第三方空占位节点，绝不把原生按钮挤到下一行，也不再错误回退塞进 User-Name 末尾。
+   * 定位推文右上角横向并列挂载点（兼容旧版与新版 x-web 推文头部）：
+   * - 优先挂在 caret 所属的不含作者节点的横向 flex 容器最前面，确保始终紧贴右上角 Grok / ··· 左侧；
+   * - 跳过纵向 flex 容器与第三方空占位节点，绝不把原生按钮挤到下一行，也不再错误回退塞进作者容器末尾。
    */
   function findMountTarget(article, nameEl) {
-    const carets = article.querySelectorAll ? [...article.querySelectorAll(SEL.caret)] : [];
-    const caret = carets.find((el) => !isInsideQuote(el, article, nameEl));
+    const caret = findCaret(article, nameEl);
     if (!caret) return null;
     let branch = caret;
     let rowFallback = null;
@@ -176,8 +192,8 @@
     }
     const theme = isDarkPage() ? 'dark' : 'light';
     const plans = [];
-    for (const article of document.querySelectorAll(SEL.tweet)) {
-      const nameEl = article.querySelector(SEL.userName);
+    for (const article of XIRPage.tweetsOf(document)) {
+      const nameEl = XIRPage.mainAuthorOf(article);
       if (!nameEl) continue;
       const tid = tweetIdOf(article, nameEl);
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;

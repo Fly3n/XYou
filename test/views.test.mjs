@@ -56,8 +56,21 @@ function createEl(tag, attrs = {}) {
         if (s === '.xir-views') return this.className.split(/\s+/).includes('xir-views');
         if (s === '.xir-views-num') return this.className.split(/\s+/).includes('xir-views-num');
         if (s === '.xir-views-tip') return this.className.split(/\s+/).includes('xir-views-tip');
+        if (s === 'article') return this.tagName === 'ARTICLE';
         if (s === 'article[data-testid="tweet"]') return this.tagName === 'ARTICLE' && this.attrs['data-testid'] === 'tweet';
         if (s === '[data-testid="User-Name"]') return this.attrs['data-testid'] === 'User-Name';
+        if (s === '[id$="-author"]') return String(this.attrs.id || '').endsWith('-author');
+        if (s === '[data-post-avatar]') return 'data-post-avatar' in this.attrs;
+        if (s === '[data-engagement-action]') return 'data-engagement-action' in this.attrs;
+        if (s === '[data-engagement-action="like"]') return this.attrs['data-engagement-action'] === 'like';
+        if (s === '[data-engagement-action="reply"]') return this.attrs['data-engagement-action'] === 'reply';
+        if (s === '[data-engagement-action="bookmark"]') return this.attrs['data-engagement-action'] === 'bookmark';
+        if (s === 'use[href="#icon-heart"]') return this.tagName === 'USE' && this.attrs.href === '#icon-heart';
+        if (s === 'use[href="#icon-reply"]') return this.tagName === 'USE' && this.attrs.href === '#icon-reply';
+        if (s === 'use[href="#icon-bookmark"]') return this.tagName === 'USE' && this.attrs.href === '#icon-bookmark';
+        if (s === 'button') return this.tagName === 'BUTTON';
+        if (s === 'a') return this.tagName === 'A';
+        if (s === '[role="button"]') return this.attrs.role === 'button';
         if (s === '[data-testid="like"]') return this.attrs['data-testid'] === 'like';
         if (s === '[data-testid="unlike"]') return this.attrs['data-testid'] === 'unlike';
         if (s === '[data-testid="reply"]') return this.attrs['data-testid'] === 'reply';
@@ -387,4 +400,67 @@ test('page-core.js：后台页收到快照切回前台自动恢复观察器、on
   ctx.XIRPage.closeMenu(menu);
   assert.equal(siblingClicked, 0, '无遮罩时不得误触无关兄弟按钮');
   assert.equal(escDispatched, 1, '无遮罩时应回退发送 Escape');
+});
+
+test('views.js + page-core.js 新版 x-web DOM：无 data-testid / 无 <time>、svg use 图标识别与嵌套引用帖隔离', async () => {
+  const metrics = {
+    '3001': { id: '3001', views: 25600 },
+    '3002': { id: '3002', views: 500 },
+  };
+  const body = createEl('body');
+
+  // 新版 x-web 主帖（无 data-testid、无 <time>、按钮用 data-engagement-action / use[href]）
+  const article = createEl('article');
+  const author = createEl('div', { id: 'post-3001-author' });
+  author.append(createEl('a', { href: '/alice', textContent: '@alice' }));
+  const timeLink = createEl('a', { id: 'post-3001-time', href: '/alice/status/3001', textContent: '5m' });
+  const quoteArticle = createEl('article');
+  const quoteAuthor = createEl('div', { id: 'post-3002-author' });
+  quoteAuthor.append(createEl('span', { textContent: '@quoted_user' }));
+  const quoteLink = createEl('a', { id: 'post-3002-time', href: '/quoted_user/status/3002' });
+  quoteArticle.append(quoteAuthor, quoteLink);
+
+  const group = createEl('div', { role: 'group' });
+  const replySlot = createEl('div');
+  const replyBtn = createEl('button');
+  const replySvg = createEl('svg');
+  replySvg.append(createEl('use', { href: '#icon-reply' }));
+  replyBtn.append(replySvg);
+  replySlot.append(replyBtn);
+
+  const likeSlot = createEl('div');
+  const likeBtn = createEl('button', { 'data-engagement-action': 'like' });
+  const likeSvg = createEl('svg');
+  likeSvg.append(createEl('use', { href: '#icon-heart' }));
+  likeBtn.append(likeSvg);
+  likeSlot.append(likeBtn);
+
+  const bmSlot = createEl('div');
+  bmSlot.append(createEl('button', { 'data-engagement-action': 'bookmark' }));
+  group.append(replySlot, likeSlot, bmSlot);
+  article.append(author, timeLink, quoteArticle, group);
+
+  // 非推文通知卡片（无操作栏/无作者/无 avatar 标记，应被 tweetsOf 排除）
+  const notifLikeCard = createEl('article', { 'aria-labelledby': 'notif-1' });
+  body.append(article, notifLikeCard);
+
+  const stableSession = { account: 'uid-1', userId: '1', activation: 'act-1', handle: 'me' };
+  const { api } = createViewsSandbox({
+    body,
+    session: stableSession,
+    XIRRel: {
+      session: () => stableSession,
+      onSession: () => {},
+      onDataChange: () => {},
+      tweetMetric: (id) => metrics[id] || null,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  api.scanPage();
+
+  const viewsEl = group.querySelector('.xir-views');
+  assert.ok(viewsEl, 'x-web 推文应正确挂载 .xir-views');
+  assert.equal(group.children.indexOf(viewsEl), group.children.indexOf(likeSlot) + 1, '应紧跟 x-web 点赞槽位之后');
+  assert.equal(viewsEl.querySelector('.xir-views-num').textContent, '2.6万');
+  assert.equal(notifLikeCard.querySelector('.xir-views'), null, '非推文通知卡不应被误处理');
 });
