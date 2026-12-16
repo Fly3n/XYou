@@ -2,6 +2,13 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.5 — 2026-12-16
+
+- **全量对抗审计加固（修复 29 项 `x-web` 边界隐患与回归）**：
+  - **数据底线与旁听层**：移除 `is_following` 单独兜底，防止将已知互关/粉丝降级覆盖；本人主页按 `screenName` 校验归属时支持在 `me.handle` 缺失/改名场景下通过 `user_result_by_screen_name.result.rest_id` 兜底核验；修复空转推包装对象误判、`rel.js` 保留 `isReply` 与防 `null` 指标转 `0`、`parser.js` `NESTED` 排除 `reply_to_results`，以及 `tap.js` 入口统一 origin 白名单与 `fetch(URL)`/`fetch(Request)` 兼容。
+  - **页面 DOM 与多场景 UI**：`detectHandle()` 改用侧边栏非 `<main>` 导航的个人资料图标/语义优先识别并补齐 `RESERVED` 保留路由；`tweetIdOf()` 排除正文内 `/status/` 链接并优先 `data-href`，详情页按焦点特征替代 `tweetsOf[0]`（防止含父级对话帖时误判主帖）；`views.js` 兼容 0 互动回复无 `role="group"` 的操作栏容器；`markProfileHeader()` 严格限定个人主页路径并跳过推文内 `<h1>`；修复虚拟滚动 `.xir-ai-hidden` 残留、`badgeHostOf` 防塞进 `<a>` 与防嵌套自身、透明 `body` 回退 `html` 判定主题、自己推文按 `myHandle` 同步拦截 AI 菜单项并清理 stale `pendingCaret`，以及克隆菜单项清除重复 `id`/`data-highlighted`。
+  - **排期弹窗与契约护栏**：`findXWebForm()` 校验真实日历网格防止 Emoji Picker 误触发；修复切号关闭排期时的 `MutationObserver` 泄漏；`unmount()` 取消在途填写、时钟子弹窗预打开自动关闭与快速连点防双击翻转、支持美式 12 小时制 `[12, 1..11]` 排序与紧凑 `1:15PM` 解析；`check-contracts.mjs` 补齐 `x-web` 选择器与 `api.x.com/graphql/` 守卫。
+
 ## 0.59.4 — 2026-12-16
 
 - **「标记为 AI / 取消 AI 标记」移至 `···` 菜单最上方**：适配新版 X 较长的 `···` 更多菜单，将 AI 标记入口调整到菜单第一项，方便单手快速操作。
