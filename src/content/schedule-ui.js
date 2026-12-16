@@ -162,8 +162,8 @@
     let hour = Number(m[1]);
     const minute = Number(m[2]);
     if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute < 0 || minute > 59) return null;
-    const isPm = /\bpm\b|p\.m\.|下午/i.test(s);
-    const isAm = /\bam\b|a\.m\.|上午/i.test(s);
+    const isPm = /(?:\b|\d)pm\b|p\.m\.|下午/i.test(s);
+    const isAm = /(?:\b|\d)am\b|a\.m\.|上午/i.test(s);
     if (isPm) {
       if (hour >= 1 && hour <= 11) hour += 12;
       else if (hour !== 12 && hour > 23) return null;
@@ -219,6 +219,35 @@
     return null;
   }
 
+  function isInsideSchedulePanel(el, rootDialog) {
+    let cur = el;
+    while (cur && cur !== rootDialog) {
+      if (cur.classList?.contains?.('xir-sched') || String(cur.className || '').split(/\s+/).includes('xir-sched')) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function isCalendarGrid(grid) {
+    const btns = [...grid.querySelectorAll('[role="gridcell"] button')];
+    if (btns.length < 28) return false;
+    if (btns.some((b) => parseDateLabel(b.getAttribute?.('aria-label')) !== null)) return true;
+    const days = new Set();
+    for (const b of btns) {
+      const raw = String(b.textContent || '').trim();
+      if (/^\d{1,2}$/.test(raw)) {
+        const n = Number(raw);
+        if (n >= 1 && n <= 31) days.add(n);
+      }
+    }
+    for (let d = 1; d <= 28; d++) {
+      if (!days.has(d)) return false;
+    }
+    return true;
+  }
+
   function findMonthNavButtons(dialog, monthTrigger, grid) {
     let prevMonthBtn = null;
     let nextMonthBtn = null;
@@ -226,7 +255,8 @@
       let container = monthTrigger.parentElement;
       for (let depth = 0; depth < 3 && container && container !== dialog; depth++) {
         if (!grid || !container.contains?.(grid)) {
-          const btns = [...container.querySelectorAll('button')].filter((b) => !isInsideNestedDialog(b, dialog));
+          const btns = [...container.querySelectorAll('button')]
+            .filter((b) => !isInsideNestedDialog(b, dialog) && !isInsideSchedulePanel(b, dialog));
           const idx = btns.indexOf(monthTrigger);
           if (idx > 0 && idx < btns.length - 1) {
             prevMonthBtn = btns[idx - 1];
@@ -240,6 +270,7 @@
     if (!prevMonthBtn || !nextMonthBtn) {
       for (const btn of dialog.querySelectorAll('button')) {
         if (isInsideNestedDialog(btn, dialog)) continue;
+        if (isInsideSchedulePanel(btn, dialog)) continue;
         if (grid && grid.contains?.(btn)) continue;
         const label = btn.getAttribute?.('aria-label') || '';
         if (!prevMonthBtn && /prev|上个?月/i.test(label)) prevMonthBtn = btn;
@@ -249,17 +280,18 @@
     return { prevMonthBtn, nextMonthBtn };
   }
 
-  /** 识别新版 x-web Base UI 排期弹窗（带日历 grid + 时间 listbox 或时钟按钮，天然排除时钟子弹窗）。 */
+  /** 识别新版 x-web Base UI 排期弹窗（带日历 grid + 时间 listbox 或时钟按钮，天然排除时钟子弹窗与表情面板）。 */
   function findXWebForm(dialog) {
     const grid = dialog.querySelector('div[role="grid"]') || dialog.querySelector('[role="grid"]');
     if (!grid || isInsideNestedDialog(grid, dialog)) return null;
-    const hasDayBtn = Boolean(grid.querySelector('div[role="gridcell"] button') || grid.querySelector('[role="gridcell"] button'));
-    if (!hasDayBtn) return null;
+    if (!isCalendarGrid(grid)) return null;
     const timeListbox = findTimeListbox(dialog);
     const clockBtn = findClockButton(dialog);
-    if (!timeListbox && !clockBtn) return null;
-    const monthTrigger = [...dialog.querySelectorAll('button[data-slot="xds-menu-trigger"]')]
-      .find((b) => !isInsideNestedDialog(b, dialog)) || null;
+    const triggers = [...dialog.querySelectorAll('button[data-slot="xds-menu-trigger"]')]
+      .filter((b) => !isInsideNestedDialog(b, dialog));
+    const parsedMonthTrigger = triggers.find((b) => parseYearMonth(b.textContent) !== null) || null;
+    const monthTrigger = parsedMonthTrigger || triggers[0] || null;
+    if (!timeListbox && !(clockBtn && parsedMonthTrigger)) return null;
     const { prevMonthBtn, nextMonthBtn } = findMonthNavButtons(dialog, monthTrigger, grid);
     return {
       kind: 'xweb',
@@ -280,16 +312,23 @@
   function isHourListbox(box) {
     const opts = [...box.querySelectorAll('[role="option"]')];
     if (opts.length !== 24 && opts.length !== 12) return false;
-    const nums = opts.map((o) => Number(String(o.textContent || '').trim()));
+    const nums = opts.map((o) => {
+      const raw = String(o.textContent || '').trim();
+      return /^\d+$/.test(raw) ? Number(raw) : NaN;
+    });
     if (!nums.every(Number.isInteger)) return false;
-    return (nums.length === 24 && nums[0] === 0 && nums[23] === 23)
-      || (nums.length === 12 && nums[0] === 1 && nums[11] === 12);
+    if (nums.length === 24) return nums[0] === 0 && nums[23] === 23;
+    const uniq = new Set(nums);
+    return uniq.size === 12 && nums.every((n) => n >= 1 && n <= 12);
   }
 
   function isMinuteListbox(box) {
     const opts = [...box.querySelectorAll('[role="option"]')];
     if (opts.length !== 60) return false;
-    const nums = opts.map((o) => Number(String(o.textContent || '').trim()));
+    const nums = opts.map((o) => {
+      const raw = String(o.textContent || '').trim();
+      return /^\d+$/.test(raw) ? Number(raw) : NaN;
+    });
     return nums.every(Number.isInteger) && nums[0] === 0 && nums[59] === 59;
   }
 
@@ -439,10 +478,12 @@
   const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
   const stepWait = () => new Promise((resolve) => setTimeout(resolve, 35 + Math.floor(Math.random() * 50)));
   let fillToken = 0;
+  let clockOpenAt = 0;
 
-  async function waitUntil(fn, timeout = 600) {
+  async function waitUntil(fn, timeout = 600, shouldStop = null) {
     const start = performance.now();
     for (;;) {
+      if (shouldStop?.()) return null;
       const val = fn();
       if (val) return val;
       if (performance.now() - start >= timeout) return null;
@@ -451,17 +492,29 @@
   }
 
   /** X 换月后 React 可能异步重建「日」的选项：等到目标选项出现再填，最多等 600ms。 */
-  async function setSelectWhenReady(select, candidates, timeout = 600) {
-    return Boolean(await waitUntil(() => setSelectValue(select, candidates), timeout));
+  async function setSelectWhenReady(select, candidates, timeout = 600, shouldStop = null) {
+    return Boolean(await waitUntil(() => setSelectValue(select, candidates), timeout, shouldStop));
   }
 
   function getVisibleYearMonth(form) {
     const fromTrigger = parseYearMonth(form.monthTrigger?.textContent);
     if (fromTrigger) return fromTrigger;
-    const btns = [...form.grid.querySelectorAll('[role="gridcell"] button')].filter((b) => !isDisabledEl(b));
-    const sample = btns.find((b) => Number(String(b.textContent || '').trim()) === 15) || btns[0];
+    const allBtns = [...form.grid.querySelectorAll('[role="gridcell"] button')];
+    const sample = allBtns.find((b) => String(b.textContent || '').trim() === '15')
+      || allBtns.find((b) => !isDisabledEl(b))
+      || allBtns[0];
     const parsed = parseDateLabel(sample?.getAttribute?.('aria-label'));
     return parsed ? { year: parsed.year, month: parsed.month } : null;
+  }
+
+  function isOutsideMonthDay(btn) {
+    const cell = btn.parentElement;
+    return Boolean(
+      btn.hasAttribute?.('data-outside-month')
+      || btn.hasAttribute?.('data-outside')
+      || cell?.hasAttribute?.('data-outside-month')
+      || cell?.hasAttribute?.('data-outside'),
+    );
   }
 
   function findDayButton(form, y, m, day) {
@@ -473,8 +526,9 @@
     const ym = getVisibleYearMonth(form);
     if (ym && ym.year === y && ym.month === m) {
       for (const btn of btns) {
-        if (btn.hasAttribute?.('data-outside-month')) continue;
-        if (Number(String(btn.textContent || '').trim()) === day) return btn;
+        if (isOutsideMonthDay(btn)) continue;
+        const raw = String(btn.textContent || '').trim();
+        if (/^\d+$/.test(raw) && Number(raw) === day) return btn;
       }
     }
     return null;
@@ -483,7 +537,8 @@
   function findNumericOption(listbox, targetNum) {
     for (const opt of listbox.querySelectorAll('[role="option"]')) {
       if (isDisabledEl(opt)) continue;
-      if (Number(String(opt.textContent || '').trim()) === targetNum) return opt;
+      const raw = String(opt.textContent || '').trim();
+      if (/^\d+$/.test(raw) && Number(raw) === targetNum) return opt;
     }
     return null;
   }
@@ -497,6 +552,22 @@
       const found = rootDialog && document.contains(rootDialog) ? findXWebForm(rootDialog) : null;
       return found || form;
     };
+
+    // 若上一次点击刚刚触发打开时钟子弹窗，短暂等待子弹窗挂载后再统一关闭，避免快速连点导致双击翻转
+    if (clockOpenAt && Date.now() - clockOpenAt < 120 && !findClockSubDialog(rootDialog)) {
+      await waitUntil(() => Boolean(findClockSubDialog(rootDialog)), 150, stale);
+      if (stale()) return null;
+    }
+    clockOpenAt = 0;
+    if (findClockSubDialog(rootDialog)) {
+      const preCloseBtn = current().clockBtn;
+      if (preCloseBtn && !isDisabledEl(preCloseBtn)) {
+        preCloseBtn.click();
+        await nextFrame();
+        await waitUntil(() => !findClockSubDialog(rootDialog), 300, stale);
+        if (stale()) return null;
+      }
+    }
 
     const d = new Date(targetTs);
     const y = d.getFullYear();
@@ -524,7 +595,7 @@
     if (afterNavYM && afterNavYM.year * 12 + (afterNavYM.month - 1) !== targetMonthIdx) return false;
 
     // 2) 点选目标日期按钮（等待翻月后 React 重渲染完成）
-    const dayBtn = await waitUntil(() => findDayButton(current(), y, m, day), 600);
+    const dayBtn = await waitUntil(() => findDayButton(current(), y, m, day), 600, stale);
     if (stale()) return null;
     if (!dayBtn) return false;
     const dayCell = dayBtn.parentElement;
@@ -559,11 +630,21 @@
     if (isDisabledEl(f.clockBtn)) return false;
     let sub = findClockSubDialog(rootDialog);
     if (!sub) {
-      f.clockBtn.click();
-      await nextFrame();
-      sub = await waitUntil(() => findClockSubDialog(rootDialog), 600);
-      if (stale()) return null;
-      if (!sub) return false;
+      if (clockOpenAt && Date.now() - clockOpenAt < 120) {
+        sub = await waitUntil(() => findClockSubDialog(rootDialog), 150, stale);
+        if (stale()) return null;
+      }
+      if (!sub) {
+        const openedAt = Date.now();
+        clockOpenAt = openedAt;
+        f.clockBtn.click();
+        await nextFrame();
+        sub = await waitUntil(() => findClockSubDialog(rootDialog), 600, stale);
+        if (sub && clockOpenAt === openedAt) clockOpenAt = 0;
+        if (stale()) return null;
+        if (clockOpenAt === openedAt) clockOpenAt = 0;
+        if (!sub) return false;
+      }
     }
 
     let okAmPm = true;
@@ -584,7 +665,8 @@
       }
     }
 
-    sub = findClockSubDialog(rootDialog) || sub;
+    sub = findClockSubDialog(rootDialog);
+    if (!sub) return false;
     const hourOpt = findNumericOption(sub.hourList, targetHour);
     const okHour = Boolean(hourOpt);
     if (hourOpt && hourOpt.getAttribute?.('aria-selected') !== 'true') {
@@ -594,7 +676,8 @@
       if (stale()) return null;
     }
 
-    sub = findClockSubDialog(rootDialog) || sub;
+    sub = findClockSubDialog(rootDialog);
+    if (!sub) return false;
     const minOpt = findNumericOption(sub.minList, min);
     const okMin = Boolean(minOpt);
     if (minOpt && minOpt.getAttribute?.('aria-selected') !== 'true') {
@@ -639,7 +722,7 @@
     await stepWait();
     if (stale()) return null;
     f = current();
-    const okD = await setSelectWhenReady(f.day, [day, String(day).padStart(2, '0')]);
+    const okD = await setSelectWhenReady(f.day, [day, String(day).padStart(2, '0')], 600, stale);
     if (stale()) return null;
 
     await stepWait();
@@ -655,7 +738,7 @@
       await stepWait();
       if (stale()) return null;
       f = current();
-      okH = await setSelectWhenReady(f.hour, [h12, String(h12).padStart(2, '0')]);
+      okH = await setSelectWhenReady(f.hour, [h12, String(h12).padStart(2, '0')], 600, stale);
     } else {
       okH = setSelectValue(f.hour, [h24, String(h24).padStart(2, '0')]);
     }
@@ -663,7 +746,7 @@
     await stepWait();
     if (stale()) return null;
     f = current();
-    const okMin = await setSelectWhenReady(f.minute, [min, String(min).padStart(2, '0')]);
+    const okMin = await setSelectWhenReady(f.minute, [min, String(min).padStart(2, '0')], 600, stale);
     if (stale()) return null;
     return okY && okM && okD && okAmPm && okH && okMin;
   }
@@ -898,6 +981,8 @@
   }
 
   function unmount() {
+    fillToken++;
+    clockOpenAt = 0;
     panel?.remove();
     panel = null;
     activeDialog = null;
@@ -917,7 +1002,7 @@
       if (!form) continue;
       if (activeDialog === dialog && panel && dialog.contains(panel)) return;
 
-      unmount();
+      if (activeDialog || panel) unmount();
       activeDialog = dialog;
       panel = document.createElement('div');
       panel.className = 'xir-sched';
@@ -955,9 +1040,10 @@
   function applySnap(snapVal, session) {
     const nextAcc = session?.account || null;
     if (nextAcc !== account) {
-      unmount();
+      if (account || activeDialog || panel) unmount();
       account = nextAcc;
       enabled = false;
+      syncObserver();
       scheduleConfig = null;
       state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
     }

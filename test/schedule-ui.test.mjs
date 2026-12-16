@@ -274,6 +274,8 @@ function buildXWebSchedulePopover(body, {
   selectedHour = 14,
   selectedMinute = 30,
   use12h = false,
+  clock12hOrder = null,
+  clockOpenDelayMs = 0,
   omitDayAriaLabel = false,
   freezeMonthNav = false,
 } = {}) {
@@ -380,7 +382,7 @@ function buildXWebSchedulePopover(body, {
   };
   renderTimeListbox();
 
-  // 时钟子弹窗（Base UI portal 到 body，不含 grid，含 2 个 listbox：时 00..23 + 分 00..59）
+  // 时钟子弹窗（Base UI portal 到 body，不含 grid，含 24h 或 12h+AM/PM listbox）
   let subDialog = null;
   const closeSubDialog = () => {
     subDialog?.remove();
@@ -393,20 +395,38 @@ function buildXWebSchedulePopover(body, {
     subDialog = new MockElement('div', { role: 'dialog', 'data-open': '' });
     const hBox = new MockElement('div', { role: 'listbox', 'aria-label': locale === 'zh' ? '时' : 'Hour' });
     const mBox = new MockElement('div', { role: 'listbox', 'aria-label': locale === 'zh' ? '分' : 'Minute' });
+    const apBox = clock12hOrder ? new MockElement('div', { role: 'listbox', 'aria-label': 'AM/PM' }) : null;
 
     const renderSub = () => {
       hBox.innerHTML = '';
-      for (let h = 0; h < 24; h++) {
-        const opt = new MockElement('button', {
-          role: 'option',
-          'aria-selected': state.selectedHour === h ? 'true' : 'false',
-        }, String(h).padStart(2, '0'));
-        opt.addEventListener('click', () => {
-          state.selectedHour = h;
-          renderSub();
-          renderTimeListbox();
-        });
-        hBox.appendChild(opt);
+      if (clock12hOrder) {
+        const curH12 = state.selectedHour % 12 === 0 ? 12 : state.selectedHour % 12;
+        for (const h12 of clock12hOrder) {
+          const opt = new MockElement('button', {
+            role: 'option',
+            'aria-selected': curH12 === h12 ? 'true' : 'false',
+          }, String(h12).padStart(2, '0'));
+          opt.addEventListener('click', () => {
+            const isPm = state.selectedHour >= 12;
+            state.selectedHour = isPm ? (h12 === 12 ? 12 : h12 + 12) : (h12 === 12 ? 0 : h12);
+            renderSub();
+            renderTimeListbox();
+          });
+          hBox.appendChild(opt);
+        }
+      } else {
+        for (let h = 0; h < 24; h++) {
+          const opt = new MockElement('button', {
+            role: 'option',
+            'aria-selected': state.selectedHour === h ? 'true' : 'false',
+          }, String(h).padStart(2, '0'));
+          opt.addEventListener('click', () => {
+            state.selectedHour = h;
+            renderSub();
+            renderTimeListbox();
+          });
+          hBox.appendChild(opt);
+        }
       }
       mBox.innerHTML = '';
       for (let m = 0; m < 60; m++) {
@@ -421,9 +441,27 @@ function buildXWebSchedulePopover(body, {
         });
         mBox.appendChild(opt);
       }
+      if (apBox) {
+        apBox.innerHTML = '';
+        for (const ap of ['AM', 'PM']) {
+          const isPm = state.selectedHour >= 12;
+          const opt = new MockElement('button', {
+            role: 'option',
+            'aria-selected': (ap === 'PM') === isPm ? 'true' : 'false',
+          }, ap);
+          opt.addEventListener('click', () => {
+            const h12 = state.selectedHour % 12;
+            state.selectedHour = ap === 'PM' ? h12 + 12 : h12;
+            renderSub();
+            renderTimeListbox();
+          });
+          apBox.appendChild(opt);
+        }
+      }
     };
     renderSub();
-    subDialog.append(hBox, mBox);
+    if (apBox) subDialog.append(hBox, mBox, apBox);
+    else subDialog.append(hBox, mBox);
     body.appendChild(subDialog);
   };
 
@@ -433,6 +471,7 @@ function buildXWebSchedulePopover(body, {
   clockBtn.addEventListener('click', () => {
     state.clockClicks++;
     if (state.clockSubOpen) closeSubDialog();
+    else if (clockOpenDelayMs > 0) setTimeout(() => openSubDialog(), clockOpenDelayMs);
     else openSubDialog();
   });
   timeWrap.append(timeListbox, clockBtn);
@@ -644,4 +683,145 @@ test('legacy <select> 排期弹窗保持 100% 向后兼容（data-testid 与语�
   assert.equal(leg2.day.value, '25');
   assert.equal(leg2.hour.value, '8');
   assert.equal(leg2.minute.value, '42');
+});
+
+test('P1-1: Emoji Picker 弹窗（含 grid + 时钟图标）不得误识别为排期弹窗', () => {
+  const { body, ui } = createHarness();
+  const emojiDialog = new MockElement('div', { role: 'dialog', 'data-open': '' });
+  const recentBtn = new MockElement('button', { 'aria-label': 'Recent' });
+  recentBtn.appendChild(new MockElement('svg', { 'data-icon': 'icon-clock' }));
+  const emojiGrid = new MockElement('div', { role: 'grid' });
+  for (let i = 0; i < 32; i++) {
+    const cell = new MockElement('div', { role: 'gridcell' });
+    cell.appendChild(new MockElement('button', { 'aria-label': `emoji-${i}` }, '😀'));
+    emojiGrid.appendChild(cell);
+  }
+  emojiDialog.append(recentBtn, emojiGrid);
+  body.appendChild(emojiDialog);
+  assert.equal(ui.findScheduleForm(emojiDialog), null, '表情选择器弹窗绝不能被误识别为排期表单');
+
+  // 含日历 grid + clockBtn 但无 timeListbox 且无合法年月 monthTrigger 时也不识别
+  const halfDialog = new MockElement('div', { role: 'dialog' });
+  const calGrid = new MockElement('div', { role: 'grid' });
+  for (let d = 1; d <= 30; d++) {
+    const cell = new MockElement('div', { role: 'gridcell' });
+    cell.appendChild(new MockElement('button', {}, String(d)));
+    calGrid.appendChild(cell);
+  }
+  const clk = new MockElement('button', {});
+  clk.appendChild(new MockElement('svg', { 'data-icon': 'icon-clock' }));
+  const fakeTrigger = new MockElement('button', { 'data-slot': 'xds-menu-trigger' }, 'Options');
+  halfDialog.append(fakeTrigger, clk, calGrid);
+  body.appendChild(halfDialog);
+  assert.equal(ui.findScheduleForm(halfDialog), null, '无 timeListbox 且 monthTrigger 无法解析年月时不应误识别');
+});
+
+test('P1-5: 12h 时钟子弹窗 [12, 1..11] 排序，正确填写 00:05 (12:05 AM)、12:05 (12:05 PM) 与 13:07 (1:07 PM)', async () => {
+  const { body, ui } = createHarness();
+  const order12 = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+  const pop = buildXWebSchedulePopover(body, {
+    locale: 'en',
+    year: 2026,
+    month: 12,
+    selectedDay: 18,
+    selectedHour: 14,
+    selectedMinute: 30,
+    use12h: true,
+    clock12hOrder: order12,
+  });
+  const form = ui.findScheduleForm(pop.dialog);
+
+  // 00:05 -> 12:05 AM
+  assert.equal(await ui.fillNativeForm(form, new Date(2026, 11, 18, 0, 5, 0, 0).getTime()), true);
+  assert.equal(pop.state.selectedHour, 0);
+  assert.equal(pop.state.selectedMinute, 5);
+  assert.equal(pop.state.clockSubOpen, false);
+
+  // 12:05 -> 12:05 PM
+  assert.equal(await ui.fillNativeForm(form, new Date(2026, 11, 18, 12, 5, 0, 0).getTime()), true);
+  assert.equal(pop.state.selectedHour, 12);
+  assert.equal(pop.state.selectedMinute, 5);
+  assert.equal(pop.state.clockSubOpen, false);
+
+  // 13:07 -> 1:07 PM
+  assert.equal(await ui.fillNativeForm(form, new Date(2026, 11, 18, 13, 7, 0, 0).getTime()), true);
+  assert.equal(pop.state.selectedHour, 13);
+  assert.equal(pop.state.selectedMinute, 7);
+  assert.equal(pop.state.clockSubOpen, false);
+});
+
+test('P1-3: 时钟子弹窗已打开时先关闭再填，快速连点不发生双击翻转', async () => {
+  const { body, ui } = createHarness();
+  const pop = buildXWebSchedulePopover(body, {
+    locale: 'zh',
+    year: 2026,
+    month: 12,
+    selectedDay: 18,
+    selectedHour: 10,
+    selectedMinute: 0,
+    clockOpenDelayMs: 40,
+  });
+  const form = ui.findScheduleForm(pop.dialog);
+
+  // 1) 预先打开时钟子弹窗，然后填写整 15 分钟档位 -> 应先关闭子弹窗再填，最终子弹窗关闭
+  pop.openSubDialog();
+  assert.equal(pop.state.clockSubOpen, true);
+  const ok1 = await ui.fillNativeForm(form, new Date(2026, 11, 18, 14, 30, 0, 0).getTime());
+  assert.equal(ok1, true);
+  assert.equal(pop.state.clockSubOpen, false, '预打开的时钟子弹窗应被先关闭');
+  assert.equal(pop.state.selectedHour, 14);
+  assert.equal(pop.state.selectedMinute, 30);
+
+  // 2) 连续快速发起两次非整 15 分钟填写，第一次被第二次抢占时不发生双击翻转
+  const p1 = ui.fillNativeForm(form, new Date(2026, 11, 18, 15, 7, 0, 0).getTime());
+  await new Promise((r) => setTimeout(r, 15));
+  const p2 = ui.fillNativeForm(form, new Date(2026, 11, 18, 16, 23, 0, 0).getTime());
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1, null, '被抢占的前一次填写应返回 null');
+  assert.equal(r2, true, '后一次填写应成功');
+  assert.equal(pop.state.selectedHour, 16);
+  assert.equal(pop.state.selectedMinute, 23);
+  assert.equal(pop.state.clockSubOpen, false, '完成后时钟子弹窗应保持关闭');
+});
+
+test('P2-6 & P2-7 & P2-9: 紧凑 AM/PM 解析、monthTrigger 优先年月、排除 .xir-sched 与 data-outside 日期', async () => {
+  const { body, ui } = createHarness();
+
+  // P2-6: 紧凑 AM/PM
+  assert.deepEqual({ ...ui.parseTimeLabel('1:15PM') }, { hour: 13, minute: 15 });
+  assert.deepEqual({ ...ui.parseTimeLabel('12:00AM') }, { hour: 0, minute: 0 });
+  assert.deepEqual({ ...ui.parseTimeLabel('12:30PM') }, { hour: 12, minute: 30 });
+  assert.deepEqual({ ...ui.parseTimeLabel('9:05am') }, { hour: 9, minute: 5 });
+
+  // P2-7: 存在非年月 xds-menu-trigger 且面板内有含 prev/next aria-label 的按钮时，仍能正确选中年月 trigger 与翻月按钮
+  const pop = buildXWebSchedulePopover(body, {
+    locale: 'zh', year: 2026, month: 12, selectedDay: 18,
+  });
+  const decoyTrigger = new MockElement('button', { 'data-slot': 'xds-menu-trigger' }, '更多操作');
+  pop.wrapper.prepend(decoyTrigger);
+  const fakePanel = new MockElement('div', { class: 'xir-sched' });
+  fakePanel.appendChild(new MockElement('button', { 'aria-label': 'previous slot' }, '← 上一档'));
+  pop.wrapper.prepend(fakePanel);
+
+  const form = ui.findScheduleForm(pop.dialog);
+  assert.ok(form);
+  assert.equal(form.monthTrigger.textContent, '2026年12月', '应优先选择可解析为年月的 xds-menu-trigger');
+  assert.equal(fakePanel.contains(form.prevMonthBtn), false, 'findMonthNavButtons 不得误选 .xir-sched 内的按钮');
+
+  // P2-9: 父 gridcell 带 data-outside 时应跳过，点击当月真正的日期按钮
+  const pop2 = buildXWebSchedulePopover(body, {
+    locale: 'zh', year: 2026, month: 12, selectedDay: 18, omitDayAriaLabel: true,
+  });
+  const form2 = ui.findScheduleForm(pop2.dialog);
+  let outsideClicked = 0;
+  const outsideCell = new MockElement('div', { role: 'gridcell', 'data-outside': '' });
+  const outsideBtn = new MockElement('button', {}, '20');
+  outsideBtn.addEventListener('click', () => { outsideClicked++; });
+  outsideCell.appendChild(outsideBtn);
+  form2.grid.prepend(outsideCell);
+
+  const ok = await ui.fillNativeForm(form2, new Date(2026, 11, 20, 14, 30, 0, 0).getTime());
+  assert.equal(ok, true);
+  assert.equal(outsideClicked, 0, '不得误点 data-outside 跨月占位日期');
+  assert.deepEqual(pop2.state.selectedDate, { year: 2026, month: 12, day: 20 });
 });

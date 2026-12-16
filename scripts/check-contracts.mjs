@@ -62,13 +62,13 @@ function checkManifestAndVersions() {
 
 function checkModuleIsolation() {
   const jsFiles = walkFiles('src', ['.js']);
-  const apiPattern = /\b(in_reply_to_status_id_str|conversation_id_str|relationship_perspectives|tweet_results|globalObjects)\b|\/i\/api\/(graphql|2)\//;
+  const apiPattern = /\b(in_reply_to_status_id_str|conversation_id_str|relationship_perspectives|tweet_results|globalObjects)\b|\/i\/api\/(graphql|2)\/|api\.x\.com\/graphql\//;
   const apiAllowed = new Set([
     'src/x/parser.js',
     'src/content/tap.js',
     'src/content/rel.js',
   ]);
-  const domPattern = /data-testid="(?:tweet|User-Name)"|AppTabBar_Profile_Link|scheduledDateSelectMonth/;
+  const domPattern = /data-testid="(?:tweet|User-Name)"|AppTabBar_Profile_Link|scheduledDateSelectMonth|data-slot="xds-menu-trigger"|data-post-avatar|data-share-menu|data-engagement-action/;
   const domAllowed = new Set([
     'src/content/page-core.js',
     'src/content/content.js',
@@ -300,7 +300,7 @@ function checkStorageKeyContracts() {
     }
   }
 
-  for (const file of ['src/content/page-core.js', 'src/content/content.js', 'src/content/schedule-ui.js', 'src/content/share-copy.js', 'src/content/ai-tag.js', 'src/content/velocity.js']) {
+  for (const file of walkFiles('src/content', ['.js'])) {
     const code = readText(file);
     for (const m of code.matchAll(/`([A-Za-z0-9_:]+:)\$\{[^}]+\}`/g)) {
       assert.ok(prefixes.has(m[1]), `${file} 使用了 db.js 中不存在的键前缀: ${m[1]}`);

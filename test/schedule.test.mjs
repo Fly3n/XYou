@@ -292,6 +292,7 @@ test('排期界面观察器生命周期：关闭或切出账号时必须 disconn
         local: {
           get: async (keys) => {
             if (keys === 'snap:uid-1') return { 'snap:uid-1': { show: { schedule: true }, scheduleConfig: null } };
+            if (keys === 'snap:uid-2') return { 'snap:uid-2': { show: { schedule: false }, scheduleConfig: null } };
             return {};
           },
         },
@@ -317,7 +318,20 @@ test('排期界面观察器生命周期：关闭或切出账号时必须 disconn
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(observing, true, '启用账号且开启排期时应挂载 dialogObserver');
 
-  // 切出/停用账号后必须立即 disconnect
+  // 切换到未开启排期的另一个账号 uid-2 时也必须立即 disconnect，不能泄漏 MutationObserver
+  const beforeSwitchDisconnect = disconnectCount;
+  currentSession = { account: 'uid-2', userId: '2', activation: 2 };
+  await onSessionCb(currentSession);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(observing, false, '切换到关闭排期的账号后 dialogObserver 必须停止观察');
+  assert.ok(disconnectCount > beforeSwitchDisconnect, '切换到关闭排期的账号时应显式调用 disconnect()');
+
+  // 切回启用账号后应重新挂载，再切出/停用账号后必须立即 disconnect
+  currentSession = { account: 'uid-1', userId: '1', activation: 3 };
+  await onSessionCb(currentSession);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(observing, true, '切回启用账号后应重新挂载 dialogObserver');
+
   const beforeDisconnect = disconnectCount;
   currentSession = null;
   await onSessionCb(null);
