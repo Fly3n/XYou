@@ -5,15 +5,31 @@
 (() => {
   if (typeof XIRSchedule === 'undefined') return;
 
-  // X 原生排期表单选择器（优先 data-testid，X 改版移除时回退语义识别）
+  // X 原生排期表单选择器（优先 legacy data-testid / 语义 <select>，再识别新版 x-web Base UI 日历弹窗）
   const SEL = {
-    dialog: 'div[role="dialog"]',
+    dialog: '[role="dialog"]',
     month: 'select[data-testid="scheduledDateSelectMonth"]',
     day: 'select[data-testid="scheduledDateSelectDay"]',
     year: 'select[data-testid="scheduledDateSelectYear"]',
     hour: 'select[data-testid="scheduledDateSelectHour"]',
     minute: 'select[data-testid="scheduledDateSelectMinute"]',
     ampm: 'select[data-testid="scheduledDateSelectAmPm"]',
+  };
+
+  const MAX_MONTH_STEPS = 24;
+  const EN_MONTHS = {
+    jan: 1, january: 1,
+    feb: 2, february: 2,
+    mar: 3, march: 3,
+    apr: 4, april: 4,
+    may: 5,
+    jun: 6, june: 6,
+    jul: 7, july: 7,
+    aug: 8, august: 8,
+    sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10,
+    nov: 11, november: 11,
+    dec: 12, december: 12,
   };
 
   const INLINE_LIMIT = 7; // 直接排列区最多展示最近 7 个半小时档，放不下的收进「更多档期」下拉
@@ -38,7 +54,7 @@
     const hour = dialog.querySelector(SEL.hour);
     const minute = dialog.querySelector(SEL.minute);
     const ampm = dialog.querySelector(SEL.ampm);
-    if (month && day && year && hour && minute) return { month, day, year, hour, minute, ampm };
+    if (month && day && year && hour && minute) return { kind: 'legacy', dialog, month, day, year, hour, minute, ampm };
     return null;
   }
 
@@ -76,16 +92,308 @@
         month = s;
       }
     }
-    if (month && day && year && hour && minute) return { month, day, year, hour, minute, ampm };
+    if (month && day && year && hour && minute) return { kind: 'legacy', dialog, month, day, year, hour, minute, ampm };
     return null;
   }
 
-  function findScheduleForm(dialog) {
-    return findByTestId(dialog) || findBySemantics(dialog);
+  // ---------- 识别与解析新版 x-web Base UI 排期弹窗 ----------
+
+  function parseYearMonth(text) {
+    const s = String(text || '').trim();
+    if (!s) return null;
+    let m = s.match(/(\d{4})\s*[年\-/.]\s*(\d{1,2})\s*月?/);
+    if (!m) m = s.match(/(\d{4})\s*년\s*(\d{1,2})\s*월/);
+    if (m) {
+      const year = Number(m[1]);
+      const month = Number(m[2]);
+      if (year >= 2020 && year <= 2100 && month >= 1 && month <= 12) return { year, month };
+    }
+    m = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?\s*,?\s*(\d{4})/i);
+    if (m) {
+      const month = EN_MONTHS[m[1].toLowerCase()];
+      const year = Number(m[2]);
+      if (month && year >= 2020 && year <= 2100) return { year, month };
+    }
+    m = s.match(/(\d{4})\s*,?\s*\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i);
+    if (m) {
+      const year = Number(m[1]);
+      const month = EN_MONTHS[m[2].toLowerCase()];
+      if (month && year >= 2020 && year <= 2100) return { year, month };
+    }
+    return null;
   }
 
-  /** 找到适合插在日期选择器上方的位置。 */
+  function parseDateLabel(label) {
+    const s = String(label || '').trim();
+    if (!s) return null;
+    let m = s.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/);
+    if (!m) m = s.match(/(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/);
+    if (!m) m = s.match(/(\d{4})[\-\/](\d{1,2})[\-\/](\d{1,2})/);
+    if (m) {
+      const year = Number(m[1]);
+      const month = Number(m[2]);
+      const day = Number(m[3]);
+      if (year >= 2020 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+        return { year, month, day };
+      }
+    }
+    m = s.match(/\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?\s*,?\s*(\d{4})/i);
+    if (m) {
+      const month = EN_MONTHS[m[1].toLowerCase()];
+      const day = Number(m[2]);
+      const year = Number(m[3]);
+      if (month && day >= 1 && day <= 31 && year >= 2020 && year <= 2100) return { year, month, day };
+    }
+    m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b\.?\s*,?\s*(\d{4})/i);
+    if (m) {
+      const day = Number(m[1]);
+      const month = EN_MONTHS[m[2].toLowerCase()];
+      const year = Number(m[3]);
+      if (month && day >= 1 && day <= 31 && year >= 2020 && year <= 2100) return { year, month, day };
+    }
+    return null;
+  }
+
+  function parseTimeLabel(text) {
+    const s = String(text || '').trim();
+    if (!s) return null;
+    const m = s.match(/(\d{1,2}):(\d{2})/);
+    if (!m) return null;
+    let hour = Number(m[1]);
+    const minute = Number(m[2]);
+    if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute < 0 || minute > 59) return null;
+    const isPm = /\bpm\b|p\.m\.|下午/i.test(s);
+    const isAm = /\bam\b|a\.m\.|上午/i.test(s);
+    if (isPm) {
+      if (hour >= 1 && hour <= 11) hour += 12;
+      else if (hour !== 12 && hour > 23) return null;
+    } else if (isAm) {
+      if (hour === 12) hour = 0;
+      else if (hour > 23) return null;
+    }
+    if (hour < 0 || hour > 23) return null;
+    return { hour, minute };
+  }
+
+  function isInsideNestedDialog(el, rootDialog) {
+    let cur = el?.parentElement;
+    while (cur && cur !== rootDialog) {
+      if (cur.getAttribute?.('role') === 'dialog') return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  function closestButton(el, root) {
+    let cur = el;
+    while (cur && cur !== root) {
+      if (cur.tagName?.toUpperCase() === 'BUTTON' || cur.getAttribute?.('role') === 'button') return cur;
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function isDisabledEl(el) {
+    return !el || Boolean(el.disabled) || el.getAttribute?.('aria-disabled') === 'true';
+  }
+
+  function findTimeListbox(dialog) {
+    const boxes = [...dialog.querySelectorAll('[role="listbox"]')].filter((el) => !isInsideNestedDialog(el, dialog));
+    for (const box of boxes) {
+      const opts = [...box.querySelectorAll('[role="option"]')];
+      if (opts.some((o) => parseTimeLabel(o.textContent) !== null)) return box;
+    }
+    return null;
+  }
+
+  function findClockButton(dialog) {
+    const icons = [
+      ...dialog.querySelectorAll('svg[data-icon="icon-clock"]'),
+      ...dialog.querySelectorAll('use[href="#icon-clock"]'),
+    ];
+    for (const icon of icons) {
+      if (isInsideNestedDialog(icon, dialog)) continue;
+      const btn = closestButton(icon, dialog);
+      if (btn) return btn;
+    }
+    return null;
+  }
+
+  function findMonthNavButtons(dialog, monthTrigger, grid) {
+    let prevMonthBtn = null;
+    let nextMonthBtn = null;
+    if (monthTrigger) {
+      let container = monthTrigger.parentElement;
+      for (let depth = 0; depth < 3 && container && container !== dialog; depth++) {
+        if (!grid || !container.contains?.(grid)) {
+          const btns = [...container.querySelectorAll('button')].filter((b) => !isInsideNestedDialog(b, dialog));
+          const idx = btns.indexOf(monthTrigger);
+          if (idx > 0 && idx < btns.length - 1) {
+            prevMonthBtn = btns[idx - 1];
+            nextMonthBtn = btns[idx + 1];
+            break;
+          }
+        }
+        container = container.parentElement;
+      }
+    }
+    if (!prevMonthBtn || !nextMonthBtn) {
+      for (const btn of dialog.querySelectorAll('button')) {
+        if (isInsideNestedDialog(btn, dialog)) continue;
+        if (grid && grid.contains?.(btn)) continue;
+        const label = btn.getAttribute?.('aria-label') || '';
+        if (!prevMonthBtn && /prev|上个?月/i.test(label)) prevMonthBtn = btn;
+        else if (!nextMonthBtn && /next|下个?月/i.test(label)) nextMonthBtn = btn;
+      }
+    }
+    return { prevMonthBtn, nextMonthBtn };
+  }
+
+  /** 识别新版 x-web Base UI 排期弹窗（带日历 grid + 时间 listbox 或时钟按钮，天然排除时钟子弹窗）。 */
+  function findXWebForm(dialog) {
+    const grid = dialog.querySelector('div[role="grid"]') || dialog.querySelector('[role="grid"]');
+    if (!grid || isInsideNestedDialog(grid, dialog)) return null;
+    const hasDayBtn = Boolean(grid.querySelector('div[role="gridcell"] button') || grid.querySelector('[role="gridcell"] button'));
+    if (!hasDayBtn) return null;
+    const timeListbox = findTimeListbox(dialog);
+    const clockBtn = findClockButton(dialog);
+    if (!timeListbox && !clockBtn) return null;
+    const monthTrigger = [...dialog.querySelectorAll('button[data-slot="xds-menu-trigger"]')]
+      .find((b) => !isInsideNestedDialog(b, dialog)) || null;
+    const { prevMonthBtn, nextMonthBtn } = findMonthNavButtons(dialog, monthTrigger, grid);
+    return {
+      kind: 'xweb',
+      dialog,
+      grid,
+      monthTrigger,
+      prevMonthBtn,
+      nextMonthBtn,
+      timeListbox,
+      clockBtn,
+    };
+  }
+
+  function findScheduleForm(dialog) {
+    return findByTestId(dialog) || findBySemantics(dialog) || findXWebForm(dialog);
+  }
+
+  function isHourListbox(box) {
+    const opts = [...box.querySelectorAll('[role="option"]')];
+    if (opts.length !== 24 && opts.length !== 12) return false;
+    const nums = opts.map((o) => Number(String(o.textContent || '').trim()));
+    if (!nums.every(Number.isInteger)) return false;
+    return (nums.length === 24 && nums[0] === 0 && nums[23] === 23)
+      || (nums.length === 12 && nums[0] === 1 && nums[11] === 12);
+  }
+
+  function isMinuteListbox(box) {
+    const opts = [...box.querySelectorAll('[role="option"]')];
+    if (opts.length !== 60) return false;
+    const nums = opts.map((o) => Number(String(o.textContent || '').trim()));
+    return nums.every(Number.isInteger) && nums[0] === 0 && nums[59] === 59;
+  }
+
+  function findClockSubDialog(mainDialog) {
+    const dialogs = [...document.querySelectorAll(SEL.dialog)];
+    let fallback = null;
+    for (const sub of dialogs) {
+      if (sub === mainDialog) continue;
+      if (sub.querySelector('[role="grid"]')) continue;
+      const boxes = [...sub.querySelectorAll('[role="listbox"]')];
+      if (boxes.length < 2) continue;
+      const hourList = boxes.find(isHourListbox);
+      const minList = boxes.find((b) => b !== hourList && isMinuteListbox(b));
+      if (!hourList || !minList) continue;
+      const ampmList = boxes.find(
+        (b) => b !== hourList && b !== minList && [...b.querySelectorAll('[role="option"]')].some((o) => /am|pm|上午|下午/i.test(o.textContent || '')),
+      ) || null;
+      const match = { dialog: sub, hourList, minList, ampmList };
+      if (sub.hasAttribute?.('data-open')) return match;
+      if (!fallback) fallback = match;
+    }
+    return fallback;
+  }
+
+  function readXWebSelection(form) {
+    if (!form || form.kind !== 'xweb') return null;
+    let date = null;
+    const selCell = form.grid.querySelector('[role="gridcell"][aria-selected="true"]');
+    const selBtn = selCell?.querySelector('button') || form.grid.querySelector('[role="gridcell"] button[aria-selected="true"]');
+    if (selBtn) {
+      date = parseDateLabel(selBtn.getAttribute?.('aria-label'));
+      if (!date) {
+        const ym = parseYearMonth(form.monthTrigger?.textContent);
+        const dayNum = Number(String(selBtn.textContent || '').trim());
+        if (ym && Number.isInteger(dayNum) && dayNum >= 1 && dayNum <= 31) {
+          date = { year: ym.year, month: ym.month, day: dayNum };
+        }
+      }
+    }
+
+    let time = null;
+    const sub = findClockSubDialog(form.dialog);
+    if (sub) {
+      const hOpt = sub.hourList.querySelector('[role="option"][aria-selected="true"]');
+      const mOpt = sub.minList.querySelector('[role="option"][aria-selected="true"]');
+      const hNum = hOpt ? Number(String(hOpt.textContent || '').trim()) : NaN;
+      const mNum = mOpt ? Number(String(mOpt.textContent || '').trim()) : NaN;
+      if (Number.isInteger(hNum) && Number.isInteger(mNum)) {
+        let hour = hNum;
+        if (sub.ampmList) {
+          const apOpt = sub.ampmList.querySelector('[role="option"][aria-selected="true"]');
+          const apText = String(apOpt?.textContent || '');
+          if (/pm|下午/i.test(apText) && hour >= 1 && hour <= 11) hour += 12;
+          else if (/am|上午/i.test(apText) && hour === 12) hour = 0;
+        }
+        if (hour >= 0 && hour <= 23 && mNum >= 0 && mNum <= 59) time = { hour, minute: mNum };
+      }
+    }
+    if (!time) {
+      const selOpt = form.timeListbox?.querySelector('[role="option"][aria-selected="true"]');
+      if (selOpt) time = parseTimeLabel(selOpt.textContent);
+    }
+
+    if (!date && !time) return null;
+    const ts = date && time
+      ? new Date(date.year, date.month - 1, date.day, time.hour, time.minute, 0, 0).getTime()
+      : null;
+    return {
+      year: date?.year ?? null,
+      month: date?.month ?? null,
+      day: date?.day ?? null,
+      hour: time?.hour ?? null,
+      minute: time?.minute ?? null,
+      ts,
+    };
+  }
+
+  function readSelectedDateTime(form) {
+    if (!form) return null;
+    if (form.kind === 'xweb') return readXWebSelection(form);
+    const year = Number(form.year?.value);
+    const month = Number(form.month?.value);
+    const day = Number(form.day?.value);
+    let hour = Number(form.hour?.value);
+    const minute = Number(form.minute?.value);
+    if (![year, month, day, hour, minute].every(Number.isFinite)) return null;
+    if (form.ampm) {
+      const ap = String(form.ampm.value || '').toLowerCase();
+      if (/pm|下午/.test(ap) && hour >= 1 && hour <= 11) hour += 12;
+      else if (/am|上午/.test(ap) && hour === 12) hour = 0;
+    }
+    return {
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      ts: new Date(year, month - 1, day, hour, minute, 0, 0).getTime(),
+    };
+  }
+
+  /** 找到适合插在日期选择器上方的位置（legacy 弹窗）。 */
   function findMountAnchor(dialog, form) {
+    if (form?.kind === 'xweb') return dialog.firstElementChild?.firstElementChild || null;
     let cur = form.month;
     while (cur && cur.parentElement && cur.parentElement !== dialog) {
       if (cur.parentElement.contains(form.year) && cur.parentElement.contains(form.minute)) {
@@ -96,7 +404,17 @@
     return form.month.parentElement || dialog.firstElementChild;
   }
 
-  // ---------- 填充 X 原生 <select>（React 受控组件兼容） ----------
+  function mountPanel(dialog, form, el) {
+    if (form.kind === 'xweb' && dialog.firstElementChild) {
+      dialog.firstElementChild.insertBefore(el, dialog.firstElementChild.firstElementChild);
+      return;
+    }
+    const anchor = findMountAnchor(dialog, form);
+    if (anchor?.parentElement) anchor.parentElement.insertBefore(el, anchor);
+    else dialog.prepend(el);
+  }
+
+  // ---------- 填充 X 原生表单（legacy <select> 与新版 x-web Base UI 双兼容） ----------
 
   const nativeSelectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
 
@@ -122,21 +440,188 @@
   const stepWait = () => new Promise((resolve) => setTimeout(resolve, 35 + Math.floor(Math.random() * 50)));
   let fillToken = 0;
 
-  /** X 换月后 React 可能异步重建「日」的选项：等到目标选项出现再填，最多等 600ms。 */
-  async function setSelectWhenReady(select, candidates, timeout = 600) {
+  async function waitUntil(fn, timeout = 600) {
     const start = performance.now();
     for (;;) {
-      if (setSelectValue(select, candidates)) return true;
-      if (performance.now() - start >= timeout) return false;
+      const val = fn();
+      if (val) return val;
+      if (performance.now() - start >= timeout) return null;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   }
 
-  /** 按轻微人类错开节奏填写 5 个下拉框，并带单调序号防连续快点竞态；被后续点击取代或页面切后台时返回 null。 */
-  async function fillNativeForm(form, targetTs) {
+  /** X 换月后 React 可能异步重建「日」的选项：等到目标选项出现再填，最多等 600ms。 */
+  async function setSelectWhenReady(select, candidates, timeout = 600) {
+    return Boolean(await waitUntil(() => setSelectValue(select, candidates), timeout));
+  }
+
+  function getVisibleYearMonth(form) {
+    const fromTrigger = parseYearMonth(form.monthTrigger?.textContent);
+    if (fromTrigger) return fromTrigger;
+    const btns = [...form.grid.querySelectorAll('[role="gridcell"] button')].filter((b) => !isDisabledEl(b));
+    const sample = btns.find((b) => Number(String(b.textContent || '').trim()) === 15) || btns[0];
+    const parsed = parseDateLabel(sample?.getAttribute?.('aria-label'));
+    return parsed ? { year: parsed.year, month: parsed.month } : null;
+  }
+
+  function findDayButton(form, y, m, day) {
+    const btns = [...form.grid.querySelectorAll('[role="gridcell"] button')].filter((b) => !isDisabledEl(b));
+    for (const btn of btns) {
+      const parsed = parseDateLabel(btn.getAttribute?.('aria-label'));
+      if (parsed && parsed.year === y && parsed.month === m && parsed.day === day) return btn;
+    }
+    const ym = getVisibleYearMonth(form);
+    if (ym && ym.year === y && ym.month === m) {
+      for (const btn of btns) {
+        if (btn.hasAttribute?.('data-outside-month')) continue;
+        if (Number(String(btn.textContent || '').trim()) === day) return btn;
+      }
+    }
+    return null;
+  }
+
+  function findNumericOption(listbox, targetNum) {
+    for (const opt of listbox.querySelectorAll('[role="option"]')) {
+      if (isDisabledEl(opt)) continue;
+      if (Number(String(opt.textContent || '').trim()) === targetNum) return opt;
+    }
+    return null;
+  }
+
+  /** 填充新版 x-web Base UI 排期弹窗：切换月份、点目标日期、选 15 分钟档或通过时钟子弹窗精确到分钟，绝不点确认/安排表。 */
+  async function fillXWebForm(form, targetTs) {
     const seq = ++fillToken;
-    const stale = () => seq !== fillToken || document.visibilityState !== 'visible' || (activeDialog && !document.contains(activeDialog));
-    const current = () => (activeDialog && document.contains(activeDialog) && findScheduleForm(activeDialog)) || form;
+    const rootDialog = activeDialog && document.contains(activeDialog) ? activeDialog : form.dialog;
+    const stale = () => seq !== fillToken || document.visibilityState !== 'visible' || (rootDialog && !document.contains(rootDialog));
+    const current = () => {
+      const found = rootDialog && document.contains(rootDialog) ? findXWebForm(rootDialog) : null;
+      return found || form;
+    };
+
+    const d = new Date(targetTs);
+    const y = d.getFullYear();
+    const m = d.getMonth() + 1;
+    const day = d.getDate();
+    const h24 = d.getHours();
+    const min = d.getMinutes();
+    const targetMonthIdx = y * 12 + (m - 1);
+
+    // 1) 翻月（最多 MAX_MONTH_STEPS 步防死循环）
+    for (let step = 0; step < MAX_MONTH_STEPS; step++) {
+      const f = current();
+      const curYM = getVisibleYearMonth(f);
+      if (!curYM) break;
+      const curMonthIdx = curYM.year * 12 + (curYM.month - 1);
+      if (curMonthIdx === targetMonthIdx) break;
+      const navBtn = curMonthIdx < targetMonthIdx ? f.nextMonthBtn : f.prevMonthBtn;
+      if (isDisabledEl(navBtn)) return false;
+      navBtn.click();
+      await nextFrame();
+      await stepWait();
+      if (stale()) return null;
+    }
+    const afterNavYM = getVisibleYearMonth(current());
+    if (afterNavYM && afterNavYM.year * 12 + (afterNavYM.month - 1) !== targetMonthIdx) return false;
+
+    // 2) 点选目标日期按钮（等待翻月后 React 重渲染完成）
+    const dayBtn = await waitUntil(() => findDayButton(current(), y, m, day), 600);
+    if (stale()) return null;
+    if (!dayBtn) return false;
+    const dayCell = dayBtn.parentElement;
+    if (dayCell?.getAttribute?.('aria-selected') !== 'true' && dayBtn.getAttribute?.('aria-selected') !== 'true') {
+      dayBtn.click();
+      await nextFrame();
+      await stepWait();
+      if (stale()) return null;
+    }
+
+    // 3) 选时间：整 15 分钟优先直接点时间列表，其余（或找不到时）点时钟按钮进子弹窗精确选时/分
+    let f = current();
+    if (min % 15 === 0 && f.timeListbox) {
+      const opts = [...f.timeListbox.querySelectorAll('[role="option"]')];
+      const match = opts.find((opt) => {
+        if (isDisabledEl(opt)) return false;
+        const t = parseTimeLabel(opt.textContent);
+        return t && t.hour === h24 && t.minute === min;
+      });
+      if (match) {
+        if (match.getAttribute?.('aria-selected') !== 'true') {
+          match.click();
+          await nextFrame();
+          if (stale()) return null;
+        }
+        return true;
+      }
+    }
+
+    // 精确到任意分钟：打开时钟子弹窗 -> 选时 -> 选分 -> 再点时钟按钮仅关闭子弹窗
+    f = current();
+    if (isDisabledEl(f.clockBtn)) return false;
+    let sub = findClockSubDialog(rootDialog);
+    if (!sub) {
+      f.clockBtn.click();
+      await nextFrame();
+      sub = await waitUntil(() => findClockSubDialog(rootDialog), 600);
+      if (stale()) return null;
+      if (!sub) return false;
+    }
+
+    let okAmPm = true;
+    let targetHour = h24;
+    const hourOpts = [...sub.hourList.querySelectorAll('[role="option"]')];
+    if (hourOpts.length === 12 && sub.ampmList) {
+      const isPm = h24 >= 12;
+      targetHour = h24 % 12 === 0 ? 12 : h24 % 12;
+      const apOpt = [...sub.ampmList.querySelectorAll('[role="option"]')].find(
+        (o) => !isDisabledEl(o) && (isPm ? /pm|下午/i : /am|上午/i).test(o.textContent || ''),
+      );
+      okAmPm = Boolean(apOpt);
+      if (apOpt && apOpt.getAttribute?.('aria-selected') !== 'true') {
+        apOpt.click();
+        await nextFrame();
+        await stepWait();
+        if (stale()) return null;
+      }
+    }
+
+    sub = findClockSubDialog(rootDialog) || sub;
+    const hourOpt = findNumericOption(sub.hourList, targetHour);
+    const okHour = Boolean(hourOpt);
+    if (hourOpt && hourOpt.getAttribute?.('aria-selected') !== 'true') {
+      hourOpt.click();
+      await nextFrame();
+      await stepWait();
+      if (stale()) return null;
+    }
+
+    sub = findClockSubDialog(rootDialog) || sub;
+    const minOpt = findNumericOption(sub.minList, min);
+    const okMin = Boolean(minOpt);
+    if (minOpt && minOpt.getAttribute?.('aria-selected') !== 'true') {
+      minOpt.click();
+      await nextFrame();
+      await stepWait();
+      if (stale()) return null;
+    }
+
+    // 仅在子弹窗仍打开时再点一次时钟按钮关闭子弹窗，绝不触碰外部确认按钮
+    if (findClockSubDialog(rootDialog)) {
+      const closeBtn = current().clockBtn || f.clockBtn;
+      if (closeBtn && !isDisabledEl(closeBtn)) {
+        closeBtn.click();
+        await nextFrame();
+      }
+    }
+    if (stale()) return null;
+    return okAmPm && okHour && okMin;
+  }
+
+  /** 按轻微人类错开节奏填写 legacy 5 个下拉框，并带单调序号防连续快点竞态；被后续点击取代或页面切后台时返回 null。 */
+  async function fillLegacyForm(form, targetTs) {
+    const seq = ++fillToken;
+    const rootDialog = activeDialog && document.contains(activeDialog) ? activeDialog : form.dialog;
+    const stale = () => seq !== fillToken || document.visibilityState !== 'visible' || (rootDialog && !document.contains(rootDialog));
+    const current = () => (rootDialog && document.contains(rootDialog) && findScheduleForm(rootDialog)) || form;
     const d = new Date(targetTs);
     const y = d.getFullYear();
     const m = d.getMonth() + 1;
@@ -181,6 +666,11 @@
     const okMin = await setSelectWhenReady(f.minute, [min, String(min).padStart(2, '0')]);
     if (stale()) return null;
     return okY && okM && okD && okAmPm && okH && okMin;
+  }
+
+  async function fillNativeForm(form, targetTs) {
+    if (form?.kind === 'xweb') return fillXWebForm(form, targetTs);
+    return fillLegacyForm(form, targetTs);
   }
 
   // ---------- 渲染与交互 ----------
@@ -431,9 +921,7 @@
       activeDialog = dialog;
       panel = document.createElement('div');
       panel.className = 'xir-sched';
-      const anchor = findMountAnchor(dialog, form);
-      if (anchor?.parentElement) anchor.parentElement.insertBefore(panel, anchor);
-      else dialog.prepend(panel);
+      mountPanel(dialog, form, panel);
 
       // 纯读本机排期缓存与近期已发记录，零主动请求
       loadLocalCache().then(() => {
@@ -519,4 +1007,16 @@
   });
 
   XIRPage.onSnap(applySnap);
+
+  globalThis.XIRScheduleUI = {
+    findScheduleForm,
+    findXWebForm,
+    findClockSubDialog,
+    readSelectedDateTime,
+    mountPanel,
+    fillNativeForm,
+    parseYearMonth,
+    parseDateLabel,
+    parseTimeLabel,
+  };
 })();
