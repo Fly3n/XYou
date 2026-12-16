@@ -2,6 +2,15 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.7 — 2026-12-16
+
+- **全量真机排查与对抗复审修复多项 `x-web` 细节问题**：
+  - **彻底根除详情页焦点主帖小药丸/关系标上下跳动与短 ID 误解析**：新增 `XIRPage.ownTextOf()` 在匹配 `@handle` 时自动跳过 `.xir-*` 注入节点，根治 `.xir-badge` 数字贴在 `@handle` 末尾（如 `@evanpunk2077` + `2860` 拼成 16 位超出 15 位上限）导致每次 DOM 变更触发 `findDetailAuthor()` / `badgeHostOf()` 失效并在昵称行与 `@handle` 行之间往返跳动的问题；同时钉死 `badgeHostOf()` 到 `@handle` 行、`findDetailAuthor()` 不再拒判含 twemoji `<img>` 昵称、`content.js` / `ai-tag.js` 查找已有标签时同步查 `host` 防止重复生成。
+  - **修复 `x-web` 引用帖（嵌套 `<article>`）作者识别与附属组织图标误标**：`page-core.js` 新增 `.x-avatar` 紧邻无链接作者行匹配，并在 `handleOf()` 与兜底扫描中跳过无文本纯图标链接（如企业附属组织徽标 `<a href="/anomalyco"><img ...></a>`），避免漏标引用帖或张冠李戴。
+  - **修复时间线/列表流隐藏 AI 推文后出现大片空白**：`x-web` 虚拟列表（`li[data-index]` + `ResizeObserver`）会忽略 `display: none` 产生的 `0px` 高度并保留数百像素旧行高；`badge.css` 改为 `1px` 不可见折叠（`height: 1px; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none`），触发虚拟列表立即收拢间距，同时绝不删除 React 管理的 DOM 节点。
+  - **修复冷启动首屏旁听竞态**：`tap.js` 在 `accounts` 审批尚未异步落盘前先记录起发 `twid`，响应到达时再严格校验同号已批准（跨号或未批准一律不读取响应体）；`rel.js` 在 `snap:<account>` 就绪前默认开启 `needMetrics: true`（加载后若两项开关均关闭仍立即清空缓存），避免首屏响应的 `views.count` 与关系数据丢失。
+  - **补齐孤儿 AI 小标清理与分享按钮兼容**：`ai-tag.js` 在 `scanPage()` 结束时清理局部 DOM 切换残留的孤儿 `.xir-ai-chip`（白名单保留个人主页头部小标）；`share-copy.js` 同步兼容 `[role="button"]` 分享触发器。
+
 ## 0.59.6 — 2026-12-16
 
 - **修复推文详情页焦点主帖重复渲染小药丸与误标回复提示**：
