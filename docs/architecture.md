@@ -69,9 +69,9 @@ X 页面自身网络响应
 - **扩展更新后的三处刷新提示**：不再静默调用 `chrome.tabs.reload()` 刷新用户页面，改由旧 X 页面右下角可关闭轻提示、弹窗顶部「立即刷新」按钮与扩展工具栏 `↻` 角标三处联动，仅在用户主动点击时刷新。
 - **发帖排期辅助（纯旁听、零主动请求）**：由 `showSchedule` 总开关控制（新账号默认关闭），旁听 `FetchScheduledTweets` / `CreateScheduledTweet` / `DeleteScheduledTweet` 维护本地排期缓存与 24 小时已发留存；短帖 `CreateTweet`、长文 `CreateNoteTweet` 与本人主页 `UserTweets` 共同以「只进不退」方式校准 `lastPostAt`。纯档位计算在 `schedule.js`，原生表单填入在 `schedule-ui.js`。
 
-## X.com 多页面展示矩阵与 DOM 实测基线（2026-12-15）
+## X.com 多页面展示矩阵与 DOM 实测基线（2026-12-16 双兼容基线）
 
-所有页面增强均基于真实浏览器的官方 DOM 实测，坚持**顺应官方布局做最小侵入式挂载**。X 改版时优先核对本节再修改对应内容脚本：
+所有页面增强均基于真实浏览器的官方 DOM 实测，坚持**顺应官方布局做最小侵入式挂载**，并由 `src/content/page-core.js` 提供**旧版 `data-testid` 与新版 `x-web`（Tailwind + Base UI）双兼容底座**。X 改版时优先核对本节再修改对应内容脚本：
 
 ### 1. 各页面展示矩阵（显示什么 / 不显示什么 / 对应脚本）
 
@@ -84,24 +84,27 @@ X 页面自身网络响应
 | **个人主页资料卡** (`/<handle>`) | ❌ | ❌ | ❌ | ✅ 顶部资料卡用户名旁显示 `🤖`（不隐藏主页） | ❌ | ❌ |
 | **原生菜单与弹窗** | — | — | — | `···` 菜单插入「标记/取消 AI」 | — | 分享菜单顶部插入「复制原文」(`share-copy.js`)；排期弹窗插入快捷档期(`schedule-ui.js`) |
 
-### 2. 官方 DOM 实测结构与页面差异
+### 2. 官方 DOM 实测结构与双兼容策略
 
-- **推文头部行（`article[data-testid="tweet"]` 内）**：
-  - **时间线 / 推文流**：整行容器为横向 `div`（`display: flex; flex-direction: row; justify-content: space-between`），左侧为 `User-Name` 单行容器（昵称 + `@handle` + 时间），右侧为 `···` 单按钮容器（`display: flex; flex-direction: column; flex-shrink: 0; margin-left: 8px`，**Grok 已迁至底部操作栏**，右上角仅剩 `button[data-testid="caret"]` 及其外层多层单子节点 `row`/`column` 容器）。
-  - **帖子详情页焦点主帖**：官方将头像右侧的昵称与 `@handle` 分成两行，且**详情页主帖右上角仍保留 Grok + `···` 双按钮组**。因此名次/关系标签挂在 `User-Name` 末尾（`@handle` 旁），流速胶囊挂在右上角 Grok/`···` 左侧，属顺应官方差异的正常表现。
-  - **流速挂载规则**：`velocity.js` 从 `caret` 向上查找不含 `User-Name` 且非纵向 flex 的横向容器（有多个按钮时插在首按钮前，仅有 `···` 时插在 `caret` 分支前），绝不依赖 `children.length >= 2`，也不再回退塞进 `User-Name` 末尾。
-- **推文底部操作栏（`[role="group"]`）**：
-  - 容器为横向 `div[role="group"]`（`display: flex; flex-direction: row; justify-content: space-between`），时间线原生依次包含 **6 个直接子槽位**：
-    1. `reply`（`flex-grow: 1`）
-    2. `retweet`（`flex-grow: 1`）
-    3. `like` / `unlike`（`flex-grow: 1`）
-    4. **Grok 操作**（`flex-shrink: 0; margin-right: 8px`，从原右上角迁入）
-    5. `bookmark` / `removeBookmark`（`flex-shrink: 0; margin-right: 8px`）
-    6. 分享帖子（`flex-shrink: 0`）
-  - **浏览量挂载规则**：`views.js` 在 `like` 槽位之后、Grok/书签槽位之前插入 `div.xir-views`（`display: flex; flex: 1 1 0%`），与 `reply`/`retweet`/`like` 四槽精确等宽；`< 10,000` 显示千分位整数、过万显示 `K`、百万起显示 `M`，悬停通过纯 CSS `.xir-views-tip` 即时展示精确数。
+#### A. 新版 `x-web` DOM 实测结构（2026-12-16，全量移除推文/菜单/资料卡 `data-testid`）
+- **推文与引用帖**：顶层推文为 `<article>`（含 `[data-post-avatar]`、`[id$="-author"]`、`[role="group"]` 或 `[data-engagement-action]`），引用帖为**嵌套 `<article>`**；通知页点赞/转发/关注卡为 `<article aria-labelledby="...">`（无操作栏、无头像标记，`tweetsOf` 自动排除）。
+- **作者与时间戳**：
+  - 时间线 / 推文流：作者容器为 `[id$="-author"]`（横向 flex，直接挂载小药丸/关系标避免塞进 `<a>`），时间链接为 `a[id$="-time"][href*="/status/"]`（无 `<time>` 标签）。
+  - 帖子详情页焦点主帖：`<article>` 头部左侧作者块为 `div.flex.flex-col.items-start`（昵称 + `@handle`），时间行含 `a[href*="/status/<id>"]`（无 `<time>`）与 `a[href*="/analytics"]`；右上角保留 Grok + `···` 按钮（`svg use[href="#icon-more-dots-hor"]`）。
+  - 通知页回复项：虚拟列表 `<li>` 内包 `<div role="article" data-href="/<handle>/status/<id>"><article role="none">...</article></div>`（无 `<time>`）；隐藏 AI 条目时将 `.xir-ai-hidden` 切在 `div[role="article"]`（不删 React/虚拟列表节点）。
+  - 个人主页顶部资料卡：`<main>` 内 `div.min-w-0.flex.flex-col.items-start`（子 1 为 `h1` 昵称，子 2 为 `span.flex.items-center` 含 `@handle`，排除左导航 X Logo 的 `h1 > a[href="/home"]`）；`.xir-ai-chip` 挂在子 2 `@handle` 旁。
+- **底部操作栏（`[role="group"]`）**：按钮以 `[data-engagement-action="reply"|"like"|"bookmark"|"share"]` 或 `svg use[href="#icon-reply"|"#icon-heart"|"#icon-bookmark"|"#icon-share-ios"]` 识别；`.xir-views`（`flex: 1 1 0%; min-width: 0`）插入点赞槽位之后。
+- **分享菜单与更多（`···`）菜单（Base UI）**：容器为 `[role="menu"][data-slot="xds-menu-content"]`（分享菜单独有 `data-share-menu` 属性）；菜单项 `[role="menuitem"][data-slot="xds-menu-item"]` 中 `span` 包裹 `<svg>`，文本在 **`div.flex-1`**（通过 `XIRPage.setMenuItemText` 修改，绝不覆写 `span` 导致图标丢失）；关闭菜单通过向 `document` 派发 `Escape` 键完成。
+- **正文与媒体 DOM 回退（`share-copy.js`）**：正文为 `[id$="-text"]`，媒体图片为 `[data-engagement-action="media"] img[src]` 或 `img[src*="pbs.twimg.com/media/"]`。
+- **左导航账号识别（`content.js`）**：`a[data-testid="AppTabBar_Profile_Link"]` 缺失时，回退扫描 `nav a[href^="/"]` 匹配单段 handle 并排除扩展后的 `XIRPage.RESERVED` 保留路径。
+
+#### B. 旧版 X DOM 基线（100% 保留兼容）
+- **推文头部行（`article[data-testid="tweet"]` 内）**：左侧为 `[data-testid="User-Name"]`（FeedSieve 共存规范：标签挂在 `lastElementChild` 内部），右侧为 `button[data-testid="caret"]` 及其外层横向容器。
+- **底部操作栏（`[role="group"]`）**：依次为 `reply` / `retweet` / `like` / Grok / `bookmark` / 分享；`.xir-views` 插在 `like` 之后。
+- **菜单与资料卡**：`[data-testid="Dropdown"]`（`#layers` 遮罩点击关闭）、个人主页 `[data-testid="UserName"]`。
 
 ### 3. 官方 UI 变动时的最小排查与应对规范
 
-1. **先用浏览器核对真实 DOM 再改代码**：每次发现挂载偏移或重复渲染，先采集 `article[data-testid="tweet"]` 的 `headerChain` 与 `[role="group"]` 槽位快照并更新本节，绝不凭旧记忆猜测。
-2. **严禁 `.remove()` 删除 React 管理的原生节点**：隐藏类能力一律走 CSS 类（如 `article.xir-ai-hidden`），注入节点一律带 `.xir-*` 前缀并登记进 `page-core.js` 的 `OURS` 列表（防 `MutationObserver` 死循环）。
-3. **防插件冲突与 SPA 切页残留**：用户名行标签始终挂在 `User-Name` 最后一个子节点内部；每次 `scanPage` 均按当前 `location.pathname` 与当前 `article` 实时校验（不跨帧缓存 DOM 归属），SPA 从时间线切入详情页时自动移除不再适用的节点（如焦点主帖的 `.xir-views`）。
+1. **先用浏览器核对真实 DOM 再改代码**：每次发现挂载偏移或重复渲染，先采集顶层 `<article>` 的头部链与 `[role="group"]` 槽位快照并更新本节，绝不凭旧记忆猜测。
+2. **严禁 `.remove()` 删除 React 管理的原生节点**：隐藏类能力一律走 CSS 类（如 `article.xir-ai-hidden, [role="article"].xir-ai-hidden`），注入节点一律带 `.xir-*` 前缀并登记进 `page-core.js` 的 `OURS` 列表（防 `MutationObserver` 死循环）。
+3. **防插件冲突与 SPA 切页残留**：旧版用户名行标签挂在 `User-Name` 最后一个子节点内部，新版 `[id$="-author"]` 直接挂载不塞进 `<a>`；每次 `scanPage` 均按当前 `location.pathname` 与当前 `article` 实时校验（不跨帧缓存 DOM 归属），SPA 从时间线切入详情页时自动移除不再适用的节点（如焦点主帖的 `.xir-views`）。
