@@ -469,6 +469,19 @@ const XIRRel = (() => {
   let accounts = {};
   let session = null;
   const listeners = new Set();
+  let lastHydrateReqAt = 0;
+  const requestHydrate = () => {
+    if (!session || !collectFlags.needMetrics || typeof document === 'undefined' || !document.dispatchEvent) return;
+    const now = Date.now();
+    if (now - lastHydrateReqAt < 1500) return;
+    lastHydrateReqAt = now;
+    try {
+      document.dispatchEvent(new CustomEvent(toMain, { detail: JSON.stringify({ t: 'h' }) }));
+    } catch {
+      // 忽略
+    }
+  };
+  api.requestHydrate = requestHydrate;
   api.sessionUserId = sessionUserId;
   api.onSession = (fn) => listeners.add(fn);
   api.session = () => {

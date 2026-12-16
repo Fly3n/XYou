@@ -7,7 +7,7 @@
 2026-12-16 实测确认 X 网页版新前端（`x-web`）已将 GraphQL 流量整体切换至独立域名与新载荷结构；插件所有旁听入口（`tap.js`、`rel.js`、`parser.js` 及后台处理器）均保持 **新版 `x-web` + 旧版 `/i/api/graphql/` 双兼容**：
 
 - **域名与路径**：由同源 `/i/api/graphql/<hash>/<OpName>` 迁至跨域 `https://api.x.com/graphql/<hash>/<OpName>`（通过 `window.fetch` 发出）。`tap.js` 同时匹配两类路径，并在记录 `notifUrl` / `repliesUrl` / `postsUrl` 时仅放行 `location.origin` 与 `https://api.x.com`。
-- **首屏水合差异**：`window.__INITIAL_DATA__` 仅含基础元数据（`viewerId` / `viewerScreenName` 等），不含时间线/帖子数据；`/home` 首屏由客户端 `fetch` 拉取 `HomeTimeline`；`/notifications` 硬刷新首屏由 React 19 SSR 流式输出，切换标签（`Priority` / `All` / `Mentions`）与滚动翻页触发 `window.fetch` 请求 `NotificationsTimeline`。
+- **首屏水合差异**：`window.__INITIAL_DATA__` 仅含基础元数据（`viewerId` / `viewerScreenName` 等），不含时间线/帖子数据；`/home` 首屏由客户端 `fetch` 拉取 `HomeTimeline`；`/notifications` 与个人主页（`/<handle>`）硬刷新首屏由 React 19 SSR 流式输出并直接水合进页面 Relay Store（无客户端 `fetch`），切换标签或滚动翻页才会触发客户端 `window.fetch`。对此，当已启用账号开启「推文浏览量」或「推文流速角标」且页面存在缺指标的推文时，`rel.js` 通过私有通道按需通知 `tap.js` 只读同步一次页面已有 Relay Store 中的推文指标（100% 零主动网络请求、零轮询）。
 - **新版 Tweet 结构（`__typename: "Tweet"` 或 `TweetWithVisibilityResults.tweet`）**：
   - 编号：`rest_id`（`legacy.id_str` 与 `legacy.user_id_str` 已移除）。
   - 正文与时间：`details: { created_at_ms, full_text, display_text_range, ... }` 替代 `legacy.created_at` / `legacy.full_text` / `legacy.display_text_range`；`legacy` 收缩为 `{ conversation_id_str, entities, lang, possibly_sensitive, quoted_status_permalink? }`。

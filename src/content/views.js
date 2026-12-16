@@ -206,6 +206,7 @@
     const theme = pageTheme();
     const focalId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1] || null;
     const plans = [];
+    let missingMetric = false;
     for (const article of XIRPage.tweetsOf(document)) {
       const nameEl = XIRPage.mainAuthorOf(article);
       if (!nameEl) continue;
@@ -221,6 +222,7 @@
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
       const formatted = metric && metric.views != null ? formatViews(metric.views, viewsFormat) : null;
       if (!formatted) {
+        if (tid) missingMetric = true;
         if (existing) plans.push({ remove: existing });
         continue;
       }
@@ -261,6 +263,7 @@
       if (node.getAttribute('aria-label') !== p.formatted.title) node.setAttribute('aria-label', p.formatted.title);
       if (node.dataset.xirTheme !== p.theme) node.dataset.xirTheme = p.theme;
     }
+    if (missingMetric) XIRRel.requestHydrate?.();
   }
 
   function cleanupDom() {

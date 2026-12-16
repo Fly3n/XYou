@@ -477,3 +477,71 @@ test('P2-3 / P2-2 回归：isTrustedUrl 统一拦跨域、fetch(URL)/fetch(Reque
   await flush();
   assert.equal(crossCloned, 0, '冷启动抢跑后若期间切换账号，响应到达时绝不得 clone 或串号入库');
 });
+
+test('x-web SSR 首屏无 fetch 兜底：requestHydrate 经私有通道只读同步 Relay Store 推文指标，未启用账号零读取', async () => {
+  const h = makeHarness();
+  const { doc, globals } = h;
+  let storeReadCount = 0;
+  const records = {
+    'VHdlZXQ69001': {
+      __id: 'VHdlZXQ69001',
+      __typename: 'Tweet',
+      rest_id: '9001',
+      views: { __ref: 'client:9001:views' },
+      details: { __ref: 'client:9001:details' },
+      legacy: { __ref: 'client:9001:legacy' },
+      core: { __ref: 'client:9001:core' },
+    },
+    'client:9001:views': { __typename: 'ViewCountInfo', count: '76' },
+    'client:9001:details': { created_at_ms: 1797400000000 },
+    'client:9001:legacy': { conversation_id_str: '9001' },
+    'client:9001:core': { user_results: { __ref: 'client:9001:ur' } },
+    'client:9001:ur': { result: { __ref: 'VXNlcjox' } },
+    'VXNlcjox': { rest_id: '1' },
+  };
+  const fakeEnv = {
+    getStore: () => ({
+      getSource: () => {
+        storeReadCount++;
+        return {
+          getRecordIDs: () => Object.keys(records),
+          get: (id) => records[id] || null,
+        };
+      },
+    }),
+  };
+  const fakeArticle = {
+    __reactFiber$test: {
+      memoizedProps: {},
+      return: {
+        memoizedProps: { value: { environment: fakeEnv } },
+        return: null,
+      },
+    },
+  };
+  doc.querySelector = (sel) => (sel === 'article' ? fakeArticle : null);
+
+  const isolated = { ...globals };
+  runInNewContext(tap, { ...globals });
+  runInNewContext(rel, isolated);
+  await flush();
+
+  // 未启用账号（u=9）调用 requestHydrate 绝不读取 Relay Store
+  doc.cookie = 'twid=u%3D9';
+  assert.equal(isolated.XIRRel.session(), null);
+  isolated.XIRRel.requestHydrate();
+  await flush();
+  assert.equal(storeReadCount, 0, '未启用账号绝不得读取页面 Relay Store');
+  assert.equal(isolated.XIRRel.tweetMetric('9001'), null);
+
+  // 切换到已启用账号（u=1），调用 requestHydrate 后成功同步 views.count 与 createdAt
+  doc.cookie = 'twid=u%3D1';
+  assert.equal(isolated.XIRRel.session().account, 'uid-1');
+  isolated.XIRRel.requestHydrate();
+  await flush();
+  assert.equal(storeReadCount, 1, '已启用账号按需触发一次只读 Relay Store 同步');
+  const m = isolated.XIRRel.tweetMetric('9001');
+  assert.equal(m?.views, 76);
+  assert.equal(m?.createdAt, 1797400000000);
+  assert.equal(m?.uid, '1');
+});

@@ -193,11 +193,13 @@
     }
     const theme = isDarkPage() ? 'dark' : 'light';
     const plans = [];
+    let missingMetric = false;
     for (const article of XIRPage.tweetsOf(document)) {
       const nameEl = XIRPage.mainAuthorOf(article);
       if (!nameEl) continue;
       const tid = tweetIdOf(article, nameEl);
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
+      if (tid && (!metric || metric.views == null)) missingMetric = true;
       const res = metric ? computeVelocity(metric) : null;
       const existing = article.querySelectorAll ? [...article.querySelectorAll('.xir-vel')].find((el) => !isInsideQuote(el, article, nameEl)) : null;
       if (!res) {
@@ -250,6 +252,7 @@
       if (badge.dataset.xirTheme !== p.theme) badge.dataset.xirTheme = p.theme;
       if (badge.title !== res.title) badge.title = res.title;
     }
+    if (missingMetric) XIRRel.requestHydrate?.();
   }
 
   function cleanupDom() {

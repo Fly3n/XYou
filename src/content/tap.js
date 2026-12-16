@@ -43,6 +43,79 @@
       // 忽略
     }
   };
+  let lastHydrateAt = 0;
+  // 仅在隔离脚本按需请求（SSR 首屏无 fetch 时）且当前账号已启用时，只读提取页面已有 Relay Store 中的推文指标（100% 零网络请求）
+  const hydrateRelay = () => {
+    try {
+      const current = approved();
+      if (!current || !toIso) return;
+      const now = Date.now();
+      if (now - lastHydrateAt < 1000) return;
+      lastHydrateAt = now;
+      const roots = [
+        document.querySelector('article'),
+        document.querySelector('main'),
+        document.body?.firstElementChild,
+      ].filter(Boolean);
+      let env = null;
+      for (const el of roots) {
+        const fk = Object.keys(el).find((k) => k.startsWith('__reactFiber'));
+        if (!fk) continue;
+        let cur = el[fk];
+        for (let i = 0; i < 60 && cur && !env; i++) {
+          const mp = cur.memoizedProps;
+          const ms = cur.memoizedState;
+          if (typeof mp?.environment?.getStore === 'function') env = mp.environment;
+          else if (typeof mp?.value?.environment?.getStore === 'function') env = mp.value.environment;
+          else if (typeof ms?.memoizedState?.environment?.getStore === 'function') env = ms.memoizedState.environment;
+          cur = cur.return;
+        }
+        if (env) break;
+      }
+      const source = env?.getStore?.()?.getSource?.();
+      if (!source || typeof source.getRecordIDs !== 'function' || typeof source.get !== 'function') return;
+      const deref = (v) => (v && typeof v === 'object' && typeof v.__ref === 'string' ? source.get(v.__ref) : v);
+      const out = [];
+      for (const recId of source.getRecordIDs()) {
+        const rec = source.get(recId);
+        if (!rec || rec.__typename !== 'Tweet' || typeof rec.rest_id !== 'string') continue;
+        const viewsRec = deref(rec.views);
+        const count = viewsRec?.count;
+        if (count == null || count === '') continue;
+        const detailsRec = deref(rec.details);
+        const legacyRec = deref(rec.legacy);
+        const replyToRec = deref(rec.reply_to_results);
+        const rtRec = deref(rec.retweeted_tweet_results) || deref(rec.retweeted_status_result);
+        const coreRec = deref(rec.core);
+        const userRes = deref(coreRec?.user_results) || deref(coreRec?.user_result);
+        const author = deref(userRes?.result);
+        const item = {
+          rest_id: rec.rest_id,
+          views: { count: String(count) },
+          details: typeof detailsRec?.created_at_ms === 'number' ? { created_at_ms: detailsRec.created_at_ms } : {},
+          ...(legacyRec?.conversation_id_str || legacyRec?.created_at || legacyRec?.in_reply_to_status_id_str
+            ? {
+                legacy: {
+                  ...(legacyRec.conversation_id_str ? { conversation_id_str: legacyRec.conversation_id_str } : {}),
+                  ...(legacyRec.created_at ? { created_at: legacyRec.created_at } : {}),
+                  ...(legacyRec.in_reply_to_status_id_str ? { in_reply_to_status_id_str: legacyRec.in_reply_to_status_id_str } : {}),
+                },
+              }
+            : {}),
+          ...(replyToRec?.rest_id ? { reply_to_results: { rest_id: replyToRec.rest_id } } : {}),
+          ...(rtRec?.rest_id || rtRec?.result ? { retweeted_tweet_results: { rest_id: rtRec.rest_id || '1' } } : {}),
+          ...(author?.rest_id ? { core: { user_results: { result: { rest_id: author.rest_id } } } } : {}),
+        };
+        out.push(item);
+        if (out.length >= 300) break;
+      }
+      if (out.length) {
+        emitTap({ s: current, top: 'RelayHydrate' }, jsonStringify({ relay_hydrate: out }));
+      }
+    } catch {
+      // 忽略
+    }
+  };
   const onBoot = (event) => {
     if (toIso || typeof event?.detail !== 'string') return;
     try {
@@ -57,6 +130,8 @@
           if (msg?.t === 's') {
             approvalReady = true;
             approval = msg.s;
+          } else if (msg?.t === 'h') {
+            hydrateRelay();
           }
         } catch {
           // 忽略
