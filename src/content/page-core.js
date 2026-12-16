@@ -221,13 +221,18 @@ const XIRPage = (() => {
     return nameEl;
   }
 
-  /** 判断 el 是否位于引用帖内部：新版直接检测嵌套 <article>，旧版向上回溯一旦包含主作者节点立即早停。 */
+  /** 判断 el 是否位于引用帖内部：新版直接检测嵌套 <article> 及其同级卡片覆盖节点，旧版向上回溯一旦包含主作者节点立即早停。 */
   function isInsideQuote(el, article, mainAuthor = null) {
     if (!el || !article) return false;
     const closestArt = el.closest?.(SEL.article);
     if (closestArt && closestArt !== article && article.contains?.(closestArt)) return true;
     const main = mainAuthor || mainAuthorOf(article) || null;
     if (main && (el === main || main.contains?.(el))) return false;
+    // 新版 x-web 引用卡片常由外层 <div> 同时包裹铺满卡片的 overlay <a href="/.../status/..."> 与嵌套 <article>（两者互为兄弟）
+    const parent = el.parentElement;
+    if (parent && parent !== article && !(main && (parent === main || parent.contains?.(main)))) {
+      if ([...(parent.children || [])].some((c) => c !== el && c.tagName === 'ARTICLE')) return true;
+    }
     const isLegacyMain = main?.getAttribute?.('data-testid') === 'User-Name';
     let cur = el.parentElement;
     while (cur && cur !== article) {
@@ -250,7 +255,8 @@ const XIRPage = (() => {
     const timeHit = timeLink?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
     if (timeHit) return timeHit;
 
-    const exactLink = links.find((a) => /^\/[^/]+\/status\/(\d+)$/.test(a.getAttribute?.('href') || ''));
+    const exactLinks = links.filter((a) => /^\/[^/]+\/status\/(\d+)$/.test(a.getAttribute?.('href') || ''));
+    const exactLink = exactLinks.find((a) => ownTextOf(a).trim()) || exactLinks[0];
     const exactHit = exactLink?.getAttribute?.('href')?.match(/\/status\/(\d+)/)?.[1];
     if (exactHit) return exactHit;
 

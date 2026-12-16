@@ -885,4 +885,29 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   const bareLink = makeDomEl('a', { href: '/alice', textContent: 'Alice' });
   assert.equal(XIRPage.handleOf(bareLink), 'alice', 'nameEl 本身为非空文本 <a> 时 handleOf 不得返回 null');
   assert.equal(XIRPage.handleOf(makeDomEl('a', { href: '/premium_sign_up', textContent: 'Premium' })), null, 'RESERVED 应拦截 premium_sign_up');
+
+  // 引用卡片回归（2026-12-16 详情页实测）：x-web 引用卡片外层 <div> 同时包含空文本 overlay <a href="/.../status/被引用ID">
+  // 与嵌套 <article>（互为兄弟），isInsideQuote 必须拦截该 overlay 链接且 tweetIdOf 必须返回主帖 ID 而非被引用帖 ID
+  const quoteDetailArt = makeDomEl('article');
+  const qdAuthor = makeDomEl('div', { class: 'flex flex-col items-start min-w-0' });
+  const qdName = makeDomEl('span');
+  qdName.append(makeDomEl('a', { href: '/alice', textContent: 'Alice' }));
+  const qdHandle = makeDomEl('span');
+  qdHandle.append(makeDomEl('a', { href: '/alice', textContent: '@alice' }));
+  qdAuthor.append(qdName, qdHandle);
+  const qdCardWrap = makeDomEl('div', { class: 'relative' });
+  const qdOverlayLink = makeDomEl('a', { href: '/bob/status/999999' });
+  const qdNestedArt = makeDomEl('article');
+  qdNestedArt.append(makeDomEl('a', { href: '/bob/status/999999/photo/1' }));
+  qdCardWrap.append(qdOverlayLink, qdNestedArt);
+  const qdTimeWrap = makeDomEl('span', { class: 'inline-flex w-fit' });
+  const qdTimeLink = makeDomEl('a', { id: '_R_abc_', href: '/alice/status/5000', textContent: '12:07 · 2026年12月16日' });
+  qdTimeWrap.append(qdTimeLink);
+  quoteDetailArt.append(qdAuthor, qdCardWrap, qdTimeWrap);
+  body.append(quoteDetailArt);
+
+  assert.equal(XIRPage.isInsideQuote(qdOverlayLink, quoteDetailArt, qdAuthor), true, '引用卡片与嵌套 <article> 同级的 overlay 链接必须判为引用内部');
+  assert.equal(XIRPage.isInsideQuote(qdTimeLink, quoteDetailArt, qdAuthor), false, '主帖自己的时间链接不得被误判为引用内部');
+  assert.equal(XIRPage.tweetIdOf(quoteDetailArt, qdAuthor), '5000', '主帖引用他人帖子时 tweetIdOf 必须返回主帖 ID（5000），绝不得串成被引用帖（999999）');
+  quoteDetailArt.remove();
 });
