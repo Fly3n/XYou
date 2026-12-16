@@ -2,6 +2,12 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.9 — 2026-12-16
+
+- **补全 X 新版（`x-web`）排期实时增删改旁听与全量功能说明书**：
+  - 从 `x-web` 编译产物核实并兼容新版排期 mutation：`scheduleTweetCreateMutation`（`scheduledtweet_v2_insert`）、`scheduleTweetUpdateMutation`（`scheduledtweet_put`）与 `deleteScheduledTweetMutation`（`scheduledtweet_delete`），实现电脑端新建、修改、删除排期实时增量同步，无需手动打开排期列表。
+  - 新增全量功能说明书 `docs/features.md`，集中记录三大底线、互动/排期/`userMeta` 蓝 V 与粉丝关系持久化链路及全部 8 项页面 UI 的展示与挂载基线。
+
 ## 0.59.8 — 2026-12-16
 
 - **深度审计尾部细节收口**：
