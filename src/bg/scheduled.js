@@ -95,14 +95,19 @@ export async function handleScheduledTap(msg, sender) {
   return { ok: true, items: next.items, recentSent: next.recentSent, syncedAt: ts };
 }
 
+const SCHED_UPSERT_OPS = new Set(['CreateScheduledTweet', 'scheduleTweetCreateMutation', 'scheduleTweetUpdateMutation']);
+const SCHED_DELETE_OPS = new Set(['DeleteScheduledTweet', 'deleteScheduledTweetMutation']);
+
 export async function handlePostEvent(msg, sender) {
   const { op, req, res } = msg;
   const account = await senderAccount(msg, sender);
-  if (!account || (op !== 'CreateScheduledTweet' && op !== 'DeleteScheduledTweet')) return {};
+  const isUpsert = SCHED_UPSERT_OPS.has(op);
+  const isDelete = SCHED_DELETE_OPS.has(op);
+  if (!account || (!isUpsert && !isDelete)) return {};
   if (!(await getSettings(account)).showSchedule) return { skipped: 'schedule_disabled' };
   const ts = now();
 
-  if (op === 'CreateScheduledTweet') {
+  if (isUpsert) {
     const parsed = parseScheduledCreate(req, res);
     if (!parsed.item) {
       await record('scheduled_event', {

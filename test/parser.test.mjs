@@ -1066,3 +1066,31 @@ test('回归：is_following 不得伪造 rel；空转推对象不误判；reply_
   assert.equal(repRes.events[0].id, '9920');
   assert.equal(repRes.events[0].reply_to_id, '700');
 });
+
+test('新版 x-web 排期增删改 mutation（scheduleTweetCreateMutation / Update / deleteScheduledTweetMutation）', () => {
+  const execSec = 1797400140;
+  const created = parseScheduledCreate(
+    JSON.stringify({ variables: { execute_at: execSec, post_tweet_request: { status: '新排期正文' } } }),
+    JSON.stringify({ data: { scheduledtweet_v2_insert: { rest_id: '2133065730510012417', id: 'U2NoZWR1bGVkVHdlZXQ6MQ==' } } }),
+  );
+  assert.equal(created.reason, null);
+  assert.equal(created.item.id, '2133065730510012417');
+  assert.equal(created.item.executeAt, execSec * 1000);
+  assert.equal(created.item.text, '新排期正文');
+
+  const updated = parseScheduledCreate(
+    JSON.stringify({ variables: { scheduled_tweet_id: '2133065730510012417', execute_at: execSec + 1800, post_tweet_request: { status: '改时间后的正文' } } }),
+    JSON.stringify({ data: { scheduledtweet_put: 'Done' } }),
+  );
+  assert.equal(updated.reason, null);
+  assert.equal(updated.item.id, '2133065730510012417');
+  assert.equal(updated.item.executeAt, (execSec + 1800) * 1000);
+  assert.equal(updated.item.text, '改时间后的正文');
+
+  const deleted = parseScheduledDelete(
+    JSON.stringify({ variables: { scheduled_tweet_id: '2133065730510012417' } }),
+    JSON.stringify({ data: { scheduledtweet_delete: 'Done' } }),
+  );
+  assert.equal(deleted.reason, null);
+  assert.equal(deleted.id, '2133065730510012417');
+});

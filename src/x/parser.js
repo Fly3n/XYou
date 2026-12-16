@@ -694,7 +694,7 @@ function hasValidDataPayload(data) {
   return Object.values(data).some((v) => v !== null && v !== undefined && v !== false);
 }
 
-/** 解析 CreateScheduledTweet 旁听请求体与响应体，返回新增排期条目与脱敏结构诊断。 */
+/** 解析 CreateScheduledTweet / scheduleTweetCreateMutation / scheduleTweetUpdateMutation 旁听请求体与响应体，返回排期条目与脱敏结构诊断。 */
 export function parseScheduledCreate(reqRaw, resRaw) {
   const req = safeJson(reqRaw);
   const res = safeJson(resRaw);
@@ -703,19 +703,21 @@ export function parseScheduledCreate(reqRaw, resRaw) {
     return { item: null, reason: 'api_error', diag };
   }
   let executeAt = normalizeExecTs(req?.variables?.execute_at ?? req?.execute_at);
-  let text = schedSnippet(req?.variables?.post_tweet_request?.status ?? req?.variables?.status ?? '');
-  let id = null;
+  let text = schedSnippet(req?.variables?.post_tweet_request?.status ?? req?.variables?.post_tweet_request?.text ?? req?.variables?.status ?? '');
+  let id = req?.variables?.scheduled_tweet_id != null && String(req.variables.scheduled_tweet_id).trim()
+    ? String(req.variables.scheduled_tweet_id).trim()
+    : null;
   walk(res?.data, (n) => {
     if (!id && typeof n.rest_id === 'string' && n.rest_id) id = n.rest_id;
     if (!id && typeof n.scheduled_tweet_id === 'string' && n.scheduled_tweet_id) id = n.scheduled_tweet_id;
     if (!id && typeof n.id === 'string' && n.id) id = n.id;
     if (!executeAt) executeAt = normalizeExecTs(n.scheduling_info?.execute_at ?? n.execute_at);
-    if (!text) text = schedSnippet(n.tweet_create_request?.status ?? n.post_tweet_request?.status ?? n.status ?? '');
+    if (!text) text = schedSnippet(n.tweet_create_request?.status ?? n.post_tweet_request?.status ?? n.post_tweet_request?.text ?? n.status ?? '');
   });
   if (!executeAt) {
     walk(req, (n) => {
       if (!executeAt) executeAt = normalizeExecTs(n.execute_at);
-      if (!text) text = schedSnippet(n.post_tweet_request?.status ?? n.tweet_create_request?.status ?? n.status ?? '');
+      if (!text) text = schedSnippet(n.post_tweet_request?.status ?? n.post_tweet_request?.text ?? n.tweet_create_request?.status ?? n.status ?? '');
     });
   }
   if (!executeAt) return { item: null, reason: 'missing_execute_at', diag };

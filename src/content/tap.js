@@ -6,7 +6,7 @@
   const IGNORE_API = /\/i\/api\/2\/(?:badge_count|client_event|ces|live_pipeline|onboarding|guide|search\/typeahead|grok)/i;
   const OP = /(?:\/i\/api\/graphql|\/\/api\.x\.com\/graphql)\/[\w-]+\/(\w+)/;
   const TAP_URL_OP = /^User\w*Replies|^User(?:Tweets|OriginalsTimeline)$|^NotificationsTimeline$/;
-  const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet)$/;
+  const POST_OP = /^(CreateScheduledTweet|DeleteScheduledTweet|scheduleTweetCreateMutation|scheduleTweetUpdateMutation|deleteScheduledTweetMutation)$/;
   const BOOT_INIT = 'ui:ch:i';
   const BOOT_READY = 'ui:ch:r';
   // 在 document_start 缓存原生引用，避免页面脚本后续改写 CustomEvent / JSON / document 事件方法
