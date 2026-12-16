@@ -73,7 +73,7 @@ function normalizeGraphqlTweet(raw) {
   const u = t.core?.user_results?.result || t.core?.user_result?.result || null;
   const userId = l?.user_id_str || u?.rest_id || null;
   const screen = u?.core?.screen_name ?? u?.legacy?.screen_name ?? null;
-  const inReplyToStatusId = l?.in_reply_to_status_id_str || t.reply_to_results?.rest_id || t.reply_to_results?.result?.rest_id || null;
+  const inReplyToStatusId = l?.in_reply_to_status_id_str || t.reply_to_results?.rest_id || t.reply_to_results?.result?.rest_id || t.reply_to_results?.result?.tweet?.rest_id || null;
   const inReplyToUserId = l?.in_reply_to_user_id_str || t.reply_to_user_results?.rest_id || t.reply_to_user_results?.result?.rest_id || null;
   const inReplyToScreenName = l?.in_reply_to_screen_name
     || t.reply_to_user_results?.result?.core?.screen_name

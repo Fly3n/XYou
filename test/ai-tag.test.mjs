@@ -594,4 +594,52 @@ test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] �
   assert.equal(injected.getAttribute('id'), null, '克隆菜单项必须剥离 id');
   assert.equal(injected.getAttribute('data-highlighted'), null, '克隆菜单项必须剥离 data-highlighted');
   assert.equal(injected.getAttribute('data-testid'), null, '克隆菜单项必须剥离 data-testid');
+
+  // 4) x-web SSR 首屏点开 ··· 菜单时按需强制水合 userId 并立即重算 pendingCaret（改名已标 AI 账号须显示「取消 AI 标记」）
+  menu.remove();
+  const ssrArt = new MiniEl('article');
+  const ssrAuthor = new MiniEl('div', { id: 'p777-author' });
+  const ssrA = new MiniEl('a', { href: '/renamed_bot' });
+  ssrA.textContent = '@renamed_bot';
+  ssrAuthor.appendChild(ssrA);
+  const ssrTime = new MiniEl('a', { id: 'p777-time', href: '/renamed_bot/status/777' });
+  ssrTime.textContent = '1h';
+  const ssrMoreBtn = new MiniEl('button', { 'data-slot': 'xds-menu-trigger' });
+  const ssrMoreSvg = new MiniEl('svg');
+  ssrMoreSvg.appendChild(new MiniEl('use', { href: '#icon-more-dots-hor' }));
+  ssrMoreBtn.appendChild(ssrMoreSvg);
+  ssrArt.appendChild(ssrAuthor);
+  ssrArt.appendChild(ssrTime);
+  ssrArt.appendChild(ssrMoreBtn);
+  main.appendChild(ssrArt);
+
+  let hydrateCalls = [];
+  sandbox.XIRRel.requestHydrate = (ids, opts) => {
+    hydrateCalls.push({ ids, opts });
+    // 模拟同步从 Relay Store 水合出 777 -> userId '9001'（已在 aiTags.ids 中，但 handle 已改名）
+    sandbox.XIRRel.tweets.set('777', { uid: '9001' });
+  };
+
+  for (const fn of docListeners.get('click') || []) fn({ target: ssrMoreBtn });
+  assert.equal(hydrateCalls.length, 1, '缺 userId 时点开 ··· 应触发按需水合');
+  assert.deepEqual([...hydrateCalls[0].ids], ['777']);
+  assert.equal(hydrateCalls[0].opts?.force, true, '用户显式点击 ··· 须以 force:true 穿透冷却期');
+
+  const ssrMenu = new MiniEl('div', { role: 'menu', 'data-slot': 'xds-menu-content' });
+  const ssrOrigItem = new MiniEl('div', { role: 'menuitem', 'data-slot': 'xds-menu-item' });
+  const ssrIconSpan = new MiniEl('span');
+  ssrIconSpan.appendChild(new MiniEl('svg'));
+  const ssrLabelDiv = new MiniEl('div', { class: 'flex-1' });
+  ssrLabelDiv.textContent = '屏蔽 @renamed_bot';
+  ssrOrigItem.appendChild(ssrIconSpan);
+  ssrOrigItem.appendChild(ssrLabelDiv);
+  ssrMenu.appendChild(ssrOrigItem);
+  body.appendChild(ssrMenu);
+  sandbox.__XIRAiTagTest.injectAiMenuItem();
+
+  const ssrInjected = ssrMenu.querySelector('.xir-ai-menu-item');
+  assert.ok(ssrInjected, '应在 SSR 推文更多菜单注入 AI 菜单项');
+  assert.equal(ssrInjected.querySelector('div.flex-1')?.textContent, '取消 AI 标记', '同步水合补齐 userId 后 pendingCaret 必须立即反映已标记状态');
+  ssrMenu.remove();
+  ssrArt.remove();
 });

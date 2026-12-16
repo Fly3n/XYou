@@ -2,6 +2,13 @@
 
 版本号规则见 `AGENTS.md`「版本与发布」。0.1.0–0.4.0 是事后按提交历史补记的，当时插件里的版本号一直写着 0.1.0，没有对应的标签。
 
+## 0.59.15 — 2026-12-16
+
+- **全量审计与 `x-web` 新 UI 适配一次性收口**：
+  - **修复 `isInsideQuote` 在头身分离布局下误杀外层操作栏/正文的潜在 bug**：当外层推文采用 header（作者）与 body（正文 + 嵌套引用 `<article>` + 操作栏）分离布局时，原回溯逻辑会把外层 `[role="group"]` 与 `[id$="-text"]` 误判为引用帖内部；现对含嵌套 `<article>` 的新版推文改为精确隔离引用卡片外包容器（支持任意层级 overlay 链接包裹）并排除外层正文/操作栏容器。
+  - **补全 `x-web` SSR 首屏 Relay Store 按需水合**：`requestHydrate(ids)` 改为支持携带当前屏幕缺失推文 ID 列表，在 `tap.js` 优先命中屏幕可见推文（无视 300 条上限，避免长会话漏掉置顶帖或回看旧帖），并同步补齐作者 `screen_name` / `relationship_perspectives`（仅透传明确布尔值）/ `relationship_counts.followers` / `reply_to_user_results` 及 `TweetWithVisibilityResults` 解包；覆盖浏览量、流速、关系小标（`互`/`粉`）、通知归属（`M`）与 `···` 菜单「标记为 AI」全链路。
+  - **加固原生浏览量防重与文档协定**：`views.js` 增加对 `x-web` 原生 `[data-engagement-action="views"]` 的检测防重；同步更新 `docs/architecture.md` 沉淀 5 条 `x-web` 全链路适配协定。
+
 ## 0.59.14 — 2026-12-16
 
 - **加固 Relay Store 内存同步边界**：

@@ -244,7 +244,11 @@
     const run = async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const latest = resolveUser(target.nameEl, target.article);
+      let latest = resolveUser(target.nameEl, target.article, target.tid);
+      if (!latest.userId && !target.userId && target.tid) {
+        XIRRel.requestHydrate?.([target.tid], { force: true });
+        latest = resolveUser(target.nameEl, target.article, target.tid);
+      }
       const uid = latest.userId || target.userId;
       const handle = latest.rawHandle || target.rawHandle || latest.handle || target.handle;
       const name = latest.name || target.name || handle;
@@ -341,12 +345,18 @@
       return;
     }
     const nameEl = XIRPage.mainAuthorOf(article);
-    const info = resolveUser(nameEl, article);
+    const tid = nameEl ? tweetIdOf(article, nameEl) : null;
+    let info = resolveUser(nameEl, article, tid);
+    // x-web SSR 首屏无客户端 fetch 时，点开 ··· 菜单即强制按需水合该推文作者 ID 并重算，保证菜单文案与「标记为 AI」均不缺 userId
+    if (!info.userId && tid) {
+      XIRRel.requestHydrate?.([tid], { force: true });
+      info = resolveUser(nameEl, article, tid);
+    }
     if (isOwnUser(info) || (!info.userId && !info.handle)) {
       stopMenuWatch();
       return;
     }
-    pendingCaret = { ...info, article, nameEl, at: Date.now() };
+    pendingCaret = { ...info, tid, article, nameEl, at: Date.now() };
     clearTimeout(menuWatchTimer);
     menuWatchTimer = setTimeout(stopMenuWatch, MENU_PENDING_TTL_MS);
     if (document.body) menuObserver.observe(document.body, { childList: true, subtree: true });

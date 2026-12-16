@@ -78,7 +78,7 @@ X 页面自身网络响应
 | 页面场景 | 名次小药丸 (`content.js`) | 关系 `互`/`粉` (`content.js`) | 归属 `M` (`content.js`) | AI `🤖` / 隐藏 (`ai-tag.js`) | 流速胶囊 (`velocity.js`) | 浏览量 (`views.js`) |
 |---|---|---|---|---|---|---|
 | **首页时间线 / 搜索 / 个人主页推文流** | ✅ 用户名行末尾（无悬浮） | ✅ 用户名行末尾（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`；`/home` 可选 CSS 隐藏 | ✅ 右上角 `···` 左侧（72h 内、≥100、非回复） | ✅ 底部操作栏点赞右侧（即时浮层看精确数） |
-| **帖子详情页焦点主帖** (`/status/<id>`) | ✅ `@handle` 旁（官方分行布局） | ✅ `@handle` 旁（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`（**永不隐藏主帖**） | ✅ 右上角 Grok/`···` 左侧 | ❌ **跳过**（官方时间行自带「XXX 查看」） |
+| **帖子详情页焦点主帖** (`/status/<id>`) | ✅ 第一行昵称+蓝标后（与右侧流速水平齐平） | ✅ 第一行昵称+蓝标后（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`（**永不隐藏主帖**） | ✅ 右上角 Grok/`···` 左侧 | ❌ **跳过**（官方时间行自带「XXX 查看」） |
 | **帖子详情页评论区** (`/status/<id>`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`；可选 CSS 隐藏回复 | ❌ 不显示（仅非回复主帖） | ✅ 底部操作栏点赞右侧（原生无浏览量时补显） |
 | **通知页** (`/notifications`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ✅ 我帖子下全层级回复（无悬浮） | ✅ 显示 `🤖`；可选 CSS 隐藏条目 | ❌ 通知页多为回复 | ✅ 含操作栏的推文且原生无浏览量时补显 |
 | **个人主页资料卡** (`/<handle>`) | ❌ | ❌ | ❌ | ✅ 顶部资料卡用户名旁显示 `🤖`（不隐藏主页） | ❌ | ❌ |
@@ -90,7 +90,7 @@ X 页面自身网络响应
 - **推文与引用帖**：顶层推文为 `<article>`（含 `[data-post-avatar]`、`[id$="-author"]`、`[role="group"]` 或 `[data-engagement-action]`），引用帖为**嵌套 `<article>`**；通知页点赞/转发/关注卡为 `<article aria-labelledby="...">`（无操作栏、无头像标记，`tweetsOf` 自动排除）。
 - **作者与时间戳**：
   - 时间线 / 推文流：作者容器为 `[id$="-author"]`（横向 flex，直接挂载小药丸/关系标避免塞进 `<a>`），时间链接为 `a[id$="-time"][href*="/status/"]`（无 `<time>` 标签）。
-  - 帖子详情页焦点主帖：`<article>` 头部左侧作者块为 `div.flex.flex-col.items-start`（子 1 为昵称 + 蓝标 `<div>`，子 2 为 `@handle` 行；`findDetailAuthor` 仅排除头像 `.x-avatar`/`[data-post-avatar]` 而不误排昵称内 twemoji `<img>`；`badgeHostOf` 与兜底均固定钉死在 `@handle` 行，绝不钻进蓝标 `<div>` 导致标签在昵称行与 `@handle` 行之间跳动），时间行含 `a[href*="/status/<id>"]`（无 `<time>`）与 `a[href*="/analytics"]`；右上角保留 Grok + `···` 按钮（`svg use[href="#icon-more-dots-hor"]`）。
+  - 帖子详情页焦点主帖：`<article>` 头部左侧作者块为 `div.flex.flex-col.items-start`（子 1 为昵称 + 蓝标 `<div>`，子 2 为 `@handle` 行；`findDetailAuthor` 仅排除头像 `.x-avatar`/`[data-post-avatar]` 而不误排昵称内 twemoji `<img>`；`badgeHostOf` 对 `div.flex.flex-col.items-start` 且含独立 `@handle` 行的两行焦点主帖，固定挂到子 1 昵称+蓝标行末尾，使名次小药丸/关系标与右侧流速角标、Grok/`···` 按钮保持同一水平线，绝不钻进 `<a>` 内），时间行含 `a[href*="/status/<id>"]`（无 `<time>`）与 `a[href*="/analytics"]`；右上角保留 Grok + `···` 按钮（`svg use[href="#icon-more-dots-hor"]`）。
   - 通知页与时间线虚拟列表：外层为 `<ul>` + `<li data-index="N" style="position:absolute;transform:translateY(...)">` + `<div role="article"><article role="none">...</article></div>`；隐藏 AI 条目时将 `.xir-ai-hidden` 切在 `div[role="article"]`，CSS 必须压成 `height: 1px; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none`（绝不用 `display: none`，否则 x-web 虚拟列表 `ResizeObserver` 忽略 `0px` 高度而留下数百像素大片空白）。
   - 个人主页顶部资料卡：`<main>` 内 `div.min-w-0.flex.flex-col.items-start`（子 1 为 `h1` 昵称，子 2 为 `span.flex.items-center` 含 `@handle`，排除左导航 X Logo 的 `h1 > a[href="/home"]`）；`.xir-ai-chip` 挂在子 2 `@handle` 旁。
 - **底部操作栏（`[role="group"]`）**：按钮以 `[data-engagement-action="reply"|"like"|"bookmark"|"share"]` 或 `svg use[href="#icon-reply"|"#icon-heart"|"#icon-bookmark"|"#icon-share-ios"]` 识别；`.xir-views`（`flex: 1 1 0%; min-width: 0`）插入点赞槽位之后。
@@ -103,8 +103,23 @@ X 页面自身网络响应
 - **底部操作栏（`[role="group"]`）**：依次为 `reply` / `retweet` / `like` / Grok / `bookmark` / 分享；`.xir-views` 插在 `like` 之后。
 - **菜单与资料卡**：`[data-testid="Dropdown"]`（`#layers` 遮罩点击关闭）、个人主页 `[data-testid="UserName"]`。
 
-### 3. 官方 UI 变动时的最小排查与应对规范
+### 3. `x-web` 新 UI 全链路适配协定（改任何页面/旁听能力前必核对）
 
-1. **先用浏览器核对真实 DOM 再改代码**：每次发现挂载偏移或重复渲染，先采集顶层 `<article>` 的头部链与 `[role="group"]` 槽位快照并更新本节，绝不凭旧记忆猜测。
-2. **严禁 `.remove()` 删除 React 管理的原生节点**：隐藏类能力一律走 CSS 类（如 `article.xir-ai-hidden, [role="article"].xir-ai-hidden`），注入节点一律带 `.xir-*` 前缀并登记进 `page-core.js` 的 `OURS` 列表（防 `MutationObserver` 死循环）。
-3. **防插件冲突与 SPA 切页残留**：旧版用户名行标签挂在 `User-Name` 最后一个子节点内部，新版 `[id$="-author"]` 直接挂载不塞进 `<a>`；每次 `scanPage` 均按当前 `location.pathname` 与当前 `article` 实时校验（不跨帧缓存 DOM 归属），SPA 从时间线切入详情页时自动移除不再适用的节点（如焦点主帖的 `.xir-views`）。
+为避免单点修补反复漏掉关联环节，所有涉及 `x-web` 的功能统一遵守以下 5 条架构协定：
+
+1. **DOM 识别与引用隔离契约（`page-core.js` 单点收口）**：
+   - 顶层推文一律经 `tweetsOf` / `closestTweet` 获取，自动排除嵌套引用 `<article>` 与非推文通知卡。
+   - 引用隔离 `isInsideQuote(el, article, main)` 在存在嵌套 `<article>` 时，既拦截嵌套 `<article>` 内部节点，也拦截与嵌套 `<article>` 共享引用卡片外包容器的 overlay `<a href="/.../status/...">`（任意嵌套层级），同时遇到含外层 `mainAuthor` 或外层正文/操作栏标记（`[role="group"]` / `[data-engagement-action]` / `[id$="-text"]` / `[data-testid="tweetText"]`）的容器立即返回 `false`，防止头身分离布局（如详情页焦点主帖）误把外层操作栏或正文判进引用帖。
+   - 严禁 `.remove()` 删除 React 管理的原生节点；隐藏类能力一律走 CSS 类（`1px` 压扁禁 `display: none`，防虚拟列表 `ResizeObserver` 留白），注入节点一律带 `.xir-*` 前缀并登记进 `page-core.js` 的 `OURS` 列表（防 `MutationObserver` 死循环）。
+2. **SSR 首屏 Relay Store 按需水合契约（`tap.js` + `rel.js`）**：
+   - `x-web` 个人主页、详情页与通知页硬刷新走 React 19 SSR 直接水合 Relay Store，无客户端 `fetch`。
+   - 凡依赖页面内存数据的模块（`views.js` / `velocity.js` / `content.js` 关系与归属 / `ai-tag.js` 点开 `···` 补齐 `userId`）发现当前可见推文缺数据时，统一携带当前可见缺失推文 ID 列表调用 `XIRRel.requestHydrate(missingIds, { force? })`，经私有随机通道触发 `tap.js` 只读读取 Relay Store（100% 零主动网络请求、零轮询、未启用账号零读取）。
+   - `rel.js` 按推文 ID 维护 8 秒短 TTL 负缓存（`hydratedAttemptAt`，切号清空），既防止缺失记录的推广/旧帖在滚动时反复扫库，又不因全局时间窗误杀同帧其他模块的不同 ID 请求；用户显式点击 `···` 菜单时传 `{ force: true }` 并在水合后立刻重算 `info`，确保菜单文案与 `userId` 准确。
+   - `hydrateRelay(wantedIds)` 必须**先命中 `wantedIds`**，仅在首次冷启动或无 `wantedIds` 的全量水合时倒序补足最新 300 条（后续定向查询只提取 `wantedIds` 避免重复序列化全库）；同时完整提取顶层及 `legacy` 的 `conversation_id_str`、作者 `core` / `relationship_perspectives`（仅透传明确布尔值，绝不伪造 `false`）/ `relationship_counts.followers` / `verification.is_blue_verified` 与 `reply_to_results`（解包 `result` 及 `TweetWithVisibilityResults.tweet`）/ `reply_to_user_results`。
+3. **GraphQL 载荷与接口双兼容契约（`tap.js` / `rel.js` / `parser.js`）**：
+   - 同时放行 `https://api.x.com/graphql/` 与同源 `/i/api/graphql/`；`TweetWithVisibilityResults` 在主帖与 `reply_to_results.result` 中统一解包 `.tweet`；时间线信封同时兼容 camelCase 与 snake_case。
+   - 每次修改前先用浏览器或本机存储核对真实载荷与 DOM 快照，同步更新本文与 `docs/x-endpoints.md`。
+4. **原生菜单与弹窗挂载契约（Base UI 双兼容）**：
+   - 菜单优先识别 `[role="menu"][data-slot="xds-menu-content"]`（分享菜单带 `data-share-menu`），菜单项文本写入 `div.flex-1`（保 `<svg>`），关闭统一派发 `Escape`；排期弹窗兼容 Base UI 日历 grid + 时间 listbox + 时钟子弹窗与旧版 `<select>`。
+5. **防插件冲突与 SPA 切页防残留契约**：
+   - 旧版用户名行标签挂在 `User-Name` 最后一个子节点内部（FeedSieve 兼容），新版 `[id$="-author"]` 直接挂载不塞进 `<a>`；每次扫描均按当前 `location.pathname` 与当前 `article` 实时校验（不跨帧缓存 DOM 归属），SPA 切页时自动清理不再适用的节点（如焦点主帖的 `.xir-views`）。

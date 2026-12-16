@@ -116,6 +116,7 @@
       }
     }
     if (group?.querySelectorAll) {
+      if (group.querySelector?.('[data-engagement-action="views"]')) return true;
       for (const path of group.querySelectorAll('svg path')) {
         if (path.closest?.('.xir-views')) continue;
         if (path.getAttribute?.('d')?.startsWith('M8.75 21V3h2v18h-2z')) return true;
@@ -206,7 +207,7 @@
     const theme = pageTheme();
     const focalId = (globalThis.location?.pathname || '').match(/\/status\/(\d+)/)?.[1] || null;
     const plans = [];
-    let missingMetric = false;
+    const missingIds = [];
     for (const article of XIRPage.tweetsOf(document)) {
       const nameEl = XIRPage.mainAuthorOf(article);
       if (!nameEl) continue;
@@ -222,7 +223,7 @@
       const metric = tid ? XIRRel.tweetMetric?.(tid) : null;
       const formatted = metric && metric.views != null ? formatViews(metric.views, viewsFormat) : null;
       if (!formatted) {
-        if (tid) missingMetric = true;
+        if (tid) missingIds.push(tid);
         if (existing) plans.push({ remove: existing });
         continue;
       }
@@ -263,7 +264,7 @@
       if (node.getAttribute('aria-label') !== p.formatted.title) node.setAttribute('aria-label', p.formatted.title);
       if (node.dataset.xirTheme !== p.theme) node.dataset.xirTheme = p.theme;
     }
-    if (missingMetric) XIRRel.requestHydrate?.();
+    if (missingIds.length) XIRRel.requestHydrate?.(missingIds);
   }
 
   function cleanupDom() {

@@ -44,14 +44,20 @@
     }
   };
   let lastHydrateAt = 0;
-  // 仅在隔离脚本按需请求（SSR 首屏无 fetch 时）且当前账号已启用时，只读提取页面已有 Relay Store 中的推文指标（100% 零网络请求）
-  const hydrateRelay = () => {
+  let didInitialSweep = false;
+  // 仅在隔离脚本按需请求（SSR 首屏无 fetch 时）且当前账号已启用时，只读提取页面已有 Relay Store 中的推文与作者数据（100% 零网络请求）
+  const hydrateRelay = (wantedIds = null) => {
     try {
       const current = approved();
       if (!current || !toIso) return;
       const now = Date.now();
-      if (now - lastHydrateAt < 1000) return;
-      lastHydrateAt = now;
+      const wanted = Array.isArray(wantedIds) && wantedIds.length
+        ? new Set(wantedIds.filter((id) => typeof id === 'string' && /^\d{1,24}$/.test(id)).slice(0, 120))
+        : null;
+      if (!wanted) {
+        if (now - lastHydrateAt < 1000) return;
+        lastHydrateAt = now;
+      }
       const roots = [
         document.querySelector('article'),
         document.querySelector('main'),
@@ -75,42 +81,107 @@
       const source = env?.getStore?.()?.getSource?.();
       if (!source || typeof source.getRecordIDs !== 'function' || typeof source.get !== 'function') return;
       const deref = (v) => (v && typeof v === 'object' && typeof v.__ref === 'string' ? source.get(v.__ref) : v);
-      const out = [];
-      const recIds = source.getRecordIDs();
-      for (let i = recIds.length - 1; i >= 0; i--) {
-        const rec = source.get(recIds[i]);
-        if (!rec || rec.__typename !== 'Tweet' || typeof rec.rest_id !== 'string') continue;
+      const unwrapTweet = (v) => {
+        const node = deref(v);
+        if (!node || typeof node !== 'object') return null;
+        return node.__typename === 'TweetWithVisibilityResults' ? deref(node.tweet) : node;
+      };
+      const buildAuthor = (author) => {
+        if (!author || typeof author !== 'object' || typeof author.rest_id !== 'string') return null;
+        const aCore = deref(author.core);
+        const aLegacy = deref(author.legacy);
+        const aRel = deref(author.relationship_perspectives);
+        const aCounts = deref(author.relationship_counts);
+        const aVer = deref(author.verification);
+        const screenName = aCore?.screen_name || aLegacy?.screen_name || null;
+        const name = aCore?.name || aLegacy?.name || null;
+        const relObj = {};
+        if (typeof aRel?.following === 'boolean') relObj.following = aRel.following;
+        if (typeof aRel?.followed_by === 'boolean') relObj.followed_by = aRel.followed_by;
+        const hasRel = Object.keys(relObj).length > 0;
+        const legacyRel = {};
+        if (!hasRel && typeof aLegacy?.following === 'boolean') legacyRel.following = aLegacy.following;
+        if (!hasRel && typeof aLegacy?.followed_by === 'boolean') legacyRel.followed_by = aLegacy.followed_by;
+        const followers = aCounts?.followers ?? aLegacy?.followers_count ?? null;
+        const blue = typeof aVer?.is_blue_verified === 'boolean'
+          ? aVer.is_blue_verified
+          : (typeof author.is_blue_verified === 'boolean' ? author.is_blue_verified : null);
+        return {
+          rest_id: author.rest_id,
+          ...(screenName || name ? { core: { ...(screenName ? { screen_name: screenName } : {}), ...(name ? { name } : {}) } } : {}),
+          ...(hasRel ? { relationship_perspectives: relObj } : {}),
+          ...(followers != null && followers !== '' ? { relationship_counts: { followers } } : {}),
+          ...(blue !== null ? { verification: { is_blue_verified: blue } } : {}),
+          ...(Object.keys(legacyRel).length ? { legacy: legacyRel } : {}),
+        };
+      };
+      const buildItem = (rec) => {
         const viewsRec = deref(rec.views);
         const count = viewsRec?.count;
-        if (count == null || count === '') continue;
         const detailsRec = deref(rec.details);
         const legacyRec = deref(rec.legacy);
         const replyToRec = deref(rec.reply_to_results);
-        const replyToTarget = deref(replyToRec?.result);
+        const replyToTarget = unwrapTweet(replyToRec?.result);
         const replyToId = replyToRec?.rest_id || replyToTarget?.rest_id || null;
+        const replyToUserRec = deref(rec.reply_to_user_results);
+        const replyToUserTarget = deref(replyToUserRec?.result);
+        const replyToUserId = replyToUserRec?.rest_id || replyToUserTarget?.rest_id || null;
         const rtRec = deref(rec.retweeted_tweet_results) || deref(rec.retweeted_status_result);
         const coreRec = deref(rec.core);
         const userRes = deref(coreRec?.user_results) || deref(coreRec?.user_result);
-        const author = deref(userRes?.result);
-        const item = {
+        const author = buildAuthor(deref(userRes?.result));
+        const convId = legacyRec?.conversation_id_str || (typeof rec.conversation_id_str === 'string' ? rec.conversation_id_str : null);
+        const hasViews = count != null && count !== '';
+        if (!hasViews && !author && !replyToId && !convId) return null;
+        return {
           rest_id: rec.rest_id,
-          views: { count: String(count) },
+          ...(hasViews ? { views: { count: String(count) } } : {}),
+          ...(convId ? { conversation_id_str: convId } : {}),
           details: typeof detailsRec?.created_at_ms === 'number' ? { created_at_ms: detailsRec.created_at_ms } : {},
-          ...(legacyRec?.conversation_id_str || legacyRec?.created_at || legacyRec?.in_reply_to_status_id_str
+          ...(legacyRec?.conversation_id_str || legacyRec?.created_at || legacyRec?.in_reply_to_status_id_str || legacyRec?.in_reply_to_user_id_str
             ? {
                 legacy: {
                   ...(legacyRec.conversation_id_str ? { conversation_id_str: legacyRec.conversation_id_str } : {}),
                   ...(legacyRec.created_at ? { created_at: legacyRec.created_at } : {}),
                   ...(legacyRec.in_reply_to_status_id_str ? { in_reply_to_status_id_str: legacyRec.in_reply_to_status_id_str } : {}),
+                  ...(legacyRec.in_reply_to_user_id_str ? { in_reply_to_user_id_str: legacyRec.in_reply_to_user_id_str } : {}),
                 },
               }
             : {}),
           ...(replyToId ? { reply_to_results: { rest_id: replyToId } } : {}),
+          ...(replyToUserId ? { reply_to_user_results: { rest_id: replyToUserId } } : {}),
           ...(rtRec?.rest_id || rtRec?.result ? { retweeted_tweet_results: { rest_id: rtRec.rest_id || '1' } } : {}),
-          ...(author?.rest_id ? { core: { user_results: { result: { rest_id: author.rest_id } } } } : {}),
+          ...(author ? { core: { user_results: { result: author } } } : {}),
         };
-        out.push(item);
-        if (out.length >= 300) break;
+      };
+      const out = [];
+      const seen = new Set();
+      const recIds = source.getRecordIDs();
+      // 优先同步当前屏幕明确缺失的推文 ID，避免长会话 Relay Store 超 300 条时漏掉置顶帖或回看旧帖
+      if (wanted) {
+        for (let i = recIds.length - 1; i >= 0; i--) {
+          const rec = source.get(recIds[i]);
+          if (!rec || rec.__typename !== 'Tweet' || typeof rec.rest_id !== 'string' || !wanted.has(rec.rest_id) || seen.has(rec.rest_id)) continue;
+          const item = buildItem(rec);
+          if (item) {
+            out.push(item);
+            seen.add(rec.rest_id);
+          }
+          if (seen.size >= wanted.size) break;
+        }
+      }
+      // 仅首次冷启动或显式全量水合时倒序补齐最新 300 条，后续定向查询只提取 wantedIds，避免滚动时重复序列化全库
+      if (!wanted || !didInitialSweep) {
+        didInitialSweep = true;
+        for (let i = recIds.length - 1; i >= 0 && out.length < 300; i--) {
+          const rec = source.get(recIds[i]);
+          if (!rec || rec.__typename !== 'Tweet' || typeof rec.rest_id !== 'string' || seen.has(rec.rest_id)) continue;
+          const item = buildItem(rec);
+          if (item) {
+            out.push(item);
+            seen.add(rec.rest_id);
+          }
+        }
       }
       if (out.length) {
         emitTap({ s: current, top: 'RelayHydrate' }, jsonStringify({ relay_hydrate: out }));
@@ -133,8 +204,9 @@
           if (msg?.t === 's') {
             approvalReady = true;
             approval = msg.s;
+            didInitialSweep = false;
           } else if (msg?.t === 'h') {
-            hydrateRelay();
+            hydrateRelay(msg.ids);
           }
         } catch {
           // 忽略

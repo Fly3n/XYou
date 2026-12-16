@@ -373,6 +373,17 @@
     for (const stale of document.querySelectorAll('.xir-badge, .xir-rel, .xir-place')) {
       if (!validHosts.has(stale.parentElement)) stale.remove();
     }
+    // x-web SSR 首屏无客户端 fetch 时，按需只读同步 Relay Store 补齐关系（互/粉）与通知归属（M）
+    const wantHydrate = show.rel || (show.place && location.pathname.startsWith('/notifications'));
+    if (alive && currentSession && wantHydrate) {
+      const missingIds = [];
+      for (const article of XIRPage.tweetsOf(document)) {
+        const mainName = XIRPage.mainAuthorOf(article);
+        const tid = mainName ? XIRPage.tweetIdOf(article, mainName) : null;
+        if (tid && !XIRRel.tweets?.has(tid)) missingIds.push(tid);
+      }
+      if (missingIds.length) XIRRel.requestHydrate?.(missingIds);
+    }
     checkDomStructure();
   }
 

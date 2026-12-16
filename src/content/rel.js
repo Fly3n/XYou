@@ -239,7 +239,7 @@ const XIRRel = (() => {
           id: tid,
           uid: t.user_id_str || authorUser?.rest_id || null,
           conv: t.conversation_id_str || o.conversation_id_str || null,
-          rtoStatus: o.reply_to_results?.rest_id || o.reply_to_results?.result?.rest_id || t.in_reply_to_status_id_str || null,
+          rtoStatus: o.reply_to_results?.rest_id || o.reply_to_results?.result?.rest_id || o.reply_to_results?.result?.tweet?.rest_id || t.in_reply_to_status_id_str || null,
           rtoUser: o.reply_to_user_results?.rest_id || o.reply_to_user_results?.result?.rest_id || t.in_reply_to_user_id_str || null,
           text: formatted?.text || null,
           isNote: Boolean(formatted?.isNote),
@@ -470,13 +470,35 @@ const XIRRel = (() => {
   let session = null;
   const listeners = new Set();
   let lastHydrateReqAt = 0;
-  const requestHydrate = () => {
-    if (!session || !collectFlags.needMetrics || typeof document === 'undefined' || !document.dispatchEvent) return;
+  const HYDRATE_ID_TTL_MS = 8_000;
+  const hydratedAttemptAt = new Map(); // 推文 ID -> 最近一次请求水合时间戳（短 TTL 负缓存，避免缺记录推文滚动时反复扫描 Relay Store）
+  const requestHydrate = (ids = null, opts = null) => {
+    if (!session || typeof document === 'undefined' || !document.dispatchEvent) return;
     const now = Date.now();
-    if (now - lastHydrateReqAt < 1500) return;
+    const force = opts?.force === true;
+    if (Array.isArray(ids)) {
+      const cleanIds = [...new Set(ids.filter((id) => typeof id === 'string' && /^\d{1,24}$/.test(id)))].slice(0, 100);
+      const freshIds = force
+        ? cleanIds
+        : cleanIds.filter((id) => now - (hydratedAttemptAt.get(id) || 0) >= HYDRATE_ID_TTL_MS);
+      if (!freshIds.length) return;
+      for (const id of freshIds) hydratedAttemptAt.set(id, now);
+      trim(hydratedAttemptAt, 2000);
+      try {
+        document.dispatchEvent(new CustomEvent(toMain, {
+          detail: JSON.stringify({ t: 'h', ids: freshIds }),
+        }));
+      } catch {
+        // 忽略
+      }
+      return;
+    }
+    if (!force && now - lastHydrateReqAt < 1500) return;
     lastHydrateReqAt = now;
     try {
-      document.dispatchEvent(new CustomEvent(toMain, { detail: JSON.stringify({ t: 'h' }) }));
+      document.dispatchEvent(new CustomEvent(toMain, {
+        detail: JSON.stringify({ t: 'h' }),
+      }));
     } catch {
       // 忽略
     }
@@ -497,6 +519,8 @@ const XIRRel = (() => {
     convOwners.clear();
     tweetTexts.clear();
     tweetMetrics.clear();
+    hydratedAttemptAt.clear();
+    lastHydrateReqAt = 0;
     api.notificationsTaps.length = 0;
     api.repliesTaps.length = 0;
     api.postsTaps.length = 0;

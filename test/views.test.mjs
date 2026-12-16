@@ -910,4 +910,50 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   assert.equal(XIRPage.isInsideQuote(qdTimeLink, quoteDetailArt, qdAuthor), false, '主帖自己的时间链接不得被误判为引用内部');
   assert.equal(XIRPage.tweetIdOf(quoteDetailArt, qdAuthor), '5000', '主帖引用他人帖子时 tweetIdOf 必须返回主帖 ID（5000），绝不得串成被引用帖（999999）');
   quoteDetailArt.remove();
+
+  // 头身分离布局 + 嵌套引用帖回归：外层 header 放作者、body 放正文+引用卡片（嵌套 <article> 含 [id$="-author"]）+操作栏，
+  // 外层操作栏与正文绝不得被 isInsideQuote 误判进引用帖，同时多层包裹的引用 overlay 链接仍须准确拦截
+  const splitArt = makeDomEl('article');
+  const splitHeader = makeDomEl('div', { class: 'header' });
+  const splitAuthor = makeDomEl('div', { id: 'sp7001-author' });
+  splitAuthor.append(makeDomEl('a', { href: '/alice', textContent: '@alice' }));
+  const splitTime = makeDomEl('a', { id: 'sp7001-time', href: '/alice/status/7001' });
+  splitHeader.append(splitAuthor, splitTime);
+
+  const splitBody = makeDomEl('div', { class: 'body' });
+  const splitText = makeDomEl('div', { id: 'sp7001-text', textContent: 'outer body' });
+  const splitQuoteCard = makeDomEl('div', { class: 'quote-card' });
+  const splitOverlayWrap = makeDomEl('div', { class: 'overlay-wrap' });
+  const splitOverlayA = makeDomEl('a', { href: '/bob/status/888888' });
+  splitOverlayWrap.append(splitOverlayA);
+  const splitNestedWrap = makeDomEl('div');
+  const splitNestedArt = makeDomEl('article');
+  const splitNestedAuthor = makeDomEl('div', { id: 'q888888-author' });
+  splitNestedAuthor.append(makeDomEl('a', { href: '/bob', textContent: '@bob' }));
+  splitNestedArt.append(splitNestedAuthor);
+  splitNestedWrap.append(splitNestedArt);
+  splitQuoteCard.append(splitOverlayWrap, splitNestedWrap);
+
+  const splitGroup = makeDomEl('div', { role: 'group' });
+  const splitLikeSlot = makeDomEl('div');
+  splitLikeSlot.append(makeDomEl('button', { 'data-engagement-action': 'like' }));
+  splitGroup.append(splitLikeSlot);
+  splitBody.append(splitText, splitQuoteCard, splitGroup);
+  splitArt.append(splitHeader, splitBody);
+  body.append(splitArt);
+
+  assert.equal(XIRPage.isInsideQuote(splitGroup, splitArt, splitAuthor), false, '头身分离布局下外层 [role="group"] 绝不得被误判为引用内部');
+  assert.equal(XIRPage.isInsideQuote(splitText, splitArt, splitAuthor), false, '头身分离布局下外层正文绝不得被误判为引用内部');
+  assert.equal(XIRPage.isInsideQuote(splitOverlayA, splitArt, splitAuthor), true, '多层包裹的引用卡片 overlay 链接仍须准确判为引用内部');
+  assert.equal(XIRPage.isInsideQuote(splitNestedAuthor, splitArt, splitAuthor), true, '嵌套 <article> 内部作者节点须判为引用内部');
+  XIRViews.scanPage();
+  assert.ok(splitGroup.querySelector('.xir-views'), '头身分离布局含引用帖时外层操作栏必须正常渲染 .xir-views');
+
+  // x-web 原生 [data-engagement-action="views"] 存在时，views.js 应跳过不重复插入
+  const nativeViewsSlot = makeDomEl('div');
+  nativeViewsSlot.append(makeDomEl('button', { 'data-engagement-action': 'views' }));
+  splitGroup.append(nativeViewsSlot);
+  XIRViews.scanPage();
+  assert.equal(splitGroup.querySelector('.xir-views'), null, '存在原生 data-engagement-action="views" 时应移除/跳过 .xir-views');
+  splitArt.remove();
 });

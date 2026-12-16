@@ -558,3 +558,113 @@ test('x-web SSR 首屏无 fetch 兜底：requestHydrate 经私有通道只读同
   assert.equal(mReply?.views, 520);
   assert.equal(mReply?.isReply, true, 'Relay Store 中 reply_to_results.result 引用须正确识别为回复帖，防止误挂流速角标');
 });
+
+test('x-web SSR Relay Store 增强水合：优先命中屏幕缺失 wantedIds（无视 300 条上限）、补全作者关系/粉丝/归属与 TweetWithVisibilityResults', async () => {
+  const h = makeHarness();
+  const { doc, globals } = h;
+  const records = {};
+  // 1) 在最前面放一条置顶老帖 10001（含作者关系 mutual、粉丝数、以及无 views 时的 reply_to_user_results）
+  records['VHdlZXQ610001'] = {
+    __id: 'VHdlZXQ610001',
+    __typename: 'Tweet',
+    rest_id: '10001',
+    views: { __ref: 'client:10001:views' },
+    details: { __ref: 'client:10001:details' },
+    legacy: { __ref: 'client:10001:legacy' },
+    core: { __ref: 'client:10001:core' },
+  };
+  records['client:10001:views'] = { count: '9999' };
+  records['client:10001:details'] = { created_at_ms: 1797400000000 };
+  records['client:10001:legacy'] = { conversation_id_str: '10001' };
+  records['client:10001:core'] = { user_results: { __ref: 'client:10001:ur' } };
+  records['client:10001:ur'] = { result: { __ref: 'VXNlcjoyMDA=' } };
+  records['VXNlcjoyMDA='] = {
+    rest_id: '200',
+    core: { __ref: 'client:u200:core' },
+    relationship_perspectives: { __ref: 'client:u200:rel' },
+    relationship_counts: { __ref: 'client:u200:counts' },
+  };
+  records['client:u200:core'] = { screen_name: 'AliceSSR', name: 'Alice' };
+  records['client:u200:rel'] = { following: true, followed_by: true };
+  records['client:u200:counts'] = { followers: 12345 };
+
+  // 2) 一条通过 TweetWithVisibilityResults 包装的回复帖 10002（无 views、无 legacy，仅顶层 conversation_id_str + reply_to_results + reply_to_user_results）
+  records['VHdlZXQ610002'] = {
+    __id: 'VHdlZXQ610002',
+    __typename: 'Tweet',
+    rest_id: '10002',
+    conversation_id_str: '10001',
+    reply_to_results: { __ref: 'client:10002:rto' },
+    reply_to_user_results: { __ref: 'client:10002:rtou' },
+  };
+  records['client:10002:rto'] = { result: { __ref: 'client:10002:vis' } };
+  records['client:10002:vis'] = { __typename: 'TweetWithVisibilityResults', tweet: { __ref: 'VHdlZXQ610001' } };
+  records['client:10002:rtou'] = { result: { __ref: 'VXNlcjox' } };
+  records['VXNlcjox'] = { rest_id: '1' };
+
+  // 3) 后面再塞 320 条新推文，把 10001 / 10002 挤出默认 300 条倒序窗口
+  for (let i = 0; i < 320; i++) {
+    const id = String(20000 + i);
+    records[`VHdlZXQ:${id}`] = {
+      __id: `VHdlZXQ:${id}`,
+      __typename: 'Tweet',
+      rest_id: id,
+      views: { __ref: `client:${id}:views` },
+    };
+    records[`client:${id}:views`] = { count: String(100 + i) };
+  }
+
+  let storeReadCount = 0;
+  const fakeEnv = {
+    getStore: () => ({
+      getSource: () => ({
+        getRecordIDs: () => {
+          storeReadCount++;
+          return Object.keys(records);
+        },
+        get: (id) => records[id] || null,
+      }),
+    }),
+  };
+  const fakeArticle = {
+    __reactFiber$test: {
+      memoizedProps: { environment: fakeEnv },
+      return: null,
+    },
+  };
+  doc.querySelector = (sel) => (sel === 'article' ? fakeArticle : null);
+
+  const isolated = { ...globals };
+  runInNewContext(tap, { ...globals });
+  runInNewContext(rel, isolated);
+  await flush();
+
+  doc.cookie = 'twid=u%3D1';
+  assert.equal(isolated.XIRRel.session().account, 'uid-1');
+
+  // 1) 同帧多模块依次请求不同 ID（content.js 先要 10001，views.js 紧接着要 10002）：不得互相饿死
+  isolated.XIRRel.requestHydrate(['10001']);
+  isolated.XIRRel.requestHydrate(['10002']);
+  await flush();
+  assert.equal(storeReadCount, 2, '同帧不同 ID 的定向水合请求不得被全局节流误杀');
+
+  const m1 = isolated.XIRRel.tweetMetric('10001');
+  assert.equal(m1?.views, 9999, '超过 300 条上限时 wantedIds 中的旧帖仍须优先水合');
+  assert.equal(m1?.followers, 12345, '水合应携带作者粉丝数供流速/资料使用');
+  assert.equal(isolated.XIRRel.rel.get('alicessr'), 'mutual', '水合应补齐作者互关关系供 SSR 首屏关系小标展示');
+  assert.equal(isolated.XIRRel.userByHandle('alicessr')?.id, '200', '水合应补齐 handle -> userId 映射供 AI 标记使用');
+
+  const t2 = isolated.XIRRel.tweets.get('10002');
+  assert.equal(t2?.conv, '10001', '顶层 rec.conversation_id_str（无 legacy）须被保留');
+  assert.equal(t2?.rtoStatus, '10001', 'TweetWithVisibilityResults 包装的 reply_to_results.result 须正确解包出原帖 ID');
+  assert.equal(t2?.rtoUser, '1', 'reply_to_user_results 须正确解包出被回复人 ID');
+  assert.equal(isolated.XIRRel.placeOf('10002', '1', isolated.XIRRel.tweets, isolated.XIRRel.convOwners), 'me', 'SSR 通知页水合后 placeOf 应能直接判定 M 归属');
+
+  // 2) 短 TTL 负缓存：Relay Store 中不存在的推文 ID（如推广帖）连续多次请求只扫描一次，force:true 可穿透
+  isolated.XIRRel.requestHydrate(['999999']);
+  isolated.XIRRel.requestHydrate(['999999']);
+  isolated.XIRRel.requestHydrate(['999999']);
+  assert.equal(storeReadCount, 3, '不存在于 Relay Store 的 ID 在冷却期内不得反复扫描全库');
+  isolated.XIRRel.requestHydrate(['999999'], { force: true });
+  assert.equal(storeReadCount, 4, '显式用户操作传入 force:true 应穿透冷却期');
+});
