@@ -232,7 +232,7 @@
   function trackShareTrigger(target) {
     if (!isActive() || !(target instanceof Element)) return;
     if (target.closest('.xir-copy-item')) return;
-    const btn = target.closest('button');
+    const btn = target.closest('button, [role="button"]');
     const article = btn ? XIRPage.closestTweet(btn) : null;
     if (btn && article && isShareButton(btn, article)) {
       if (pendingShare && pendingShare.article === article && Date.now() - pendingShare.at < 300) {

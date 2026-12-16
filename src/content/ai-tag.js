@@ -82,7 +82,8 @@
   function markNameEl(nameEl, article, precomputedTid = undefined) {
     const info = resolveUser(nameEl, article, precomputedTid);
     const tagged = isActive() && isTaggedUser(info);
-    let chip = nameEl.querySelector('.xir-ai-chip');
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
+    let chip = host.querySelector?.(':scope > .xir-ai-chip') || nameEl.querySelector('.xir-ai-chip');
     if (!tagged) {
       chip?.remove();
       return false;
@@ -94,7 +95,6 @@
       chip.textContent = '🤖';
       chip.title = '已手动标记为 AI 账号';
     }
-    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     if (chip.parentElement !== host) host.appendChild(chip);
     return true;
   }
@@ -128,9 +128,9 @@
       let cur = h1.parentElement;
       for (let depth = 0; cur && depth < 3; depth++, cur = cur.parentElement) {
         if (cur.tagName === 'MAIN' || cur.tagName === 'BODY') break;
-        if (/@[A-Za-z0-9_]{1,15}\b/.test(cur.textContent || '')) {
+        if (/@[A-Za-z0-9_]{1,15}\b/.test(XIRPage.ownTextOf(cur))) {
           const children = [...(cur.children || [])];
-          const handleRow = children.find((c) => !c.contains?.(h1) && /@[A-Za-z0-9_]{1,15}\b/.test(c.textContent || ''));
+          const handleRow = children.find((c) => !c.contains?.(h1) && !XIRPage.isOurs(c) && /@[A-Za-z0-9_]{1,15}\b/.test(XIRPage.ownTextOf(c)));
           return { container: cur, host: handleRow || cur.lastElementChild || cur };
         }
       }
@@ -138,14 +138,14 @@
     return null;
   }
 
-  /** 个人主页顶部资料卡解析 handle 并补标 AI 小标（严格限定在个人主页路径下）。 */
+  /** 个人主页顶部资料卡解析 handle 并补标 AI 小标（严格限定在个人主页路径下），返回合法挂载点供孤儿清理白名单使用。 */
   function markProfileHeader() {
     const pathMatch = (location.pathname || '').match(PROFILE_PATH_RE);
-    if (!pathMatch) return;
+    if (!pathMatch) return null;
     const pathHandle = pathMatch[1].toLowerCase();
-    if (XIRPage.RESERVED.has(pathHandle)) return;
+    if (XIRPage.RESERVED.has(pathHandle)) return null;
     const found = findProfileHeader();
-    if (!found) return;
+    if (!found) return null;
     const { container: profileEl, host } = found;
     let handle = pathHandle;
     if (!handle) {
@@ -158,7 +158,7 @@
     let chip = profileEl.querySelector?.('.xir-ai-chip');
     if (!tagged) {
       chip?.remove();
-      return;
+      return null;
     }
     if (!chip) {
       chip = document.createElement('span');
@@ -168,6 +168,7 @@
       chip.title = '已手动标记为 AI 账号';
     }
     if (chip.parentElement !== host) host.appendChild(chip);
+    return host;
   }
 
   function scanPage() {
@@ -178,12 +179,16 @@
     }
     const ctx = shouldHideContext();
     const hiddenSet = new Set();
+    const validAiHosts = new Set();
     for (const article of XIRPage.tweetsOf(document)) {
       const mainName = XIRPage.mainAuthorOf(article);
       const tid = mainName ? tweetIdOf(article, mainName) : null;
       const mainTagged = mainName ? markNameEl(mainName, article, tid) : false;
+      if (mainTagged && mainName) validAiHosts.add(XIRPage.badgeHostOf(mainName) || mainName);
       for (const nameEl of XIRPage.authorsOf(article)) {
-        if (nameEl !== mainName) markNameEl(nameEl, article, null);
+        if (nameEl !== mainName && markNameEl(nameEl, article, null)) {
+          validAiHosts.add(XIRPage.badgeHostOf(nameEl) || nameEl);
+        }
       }
       const isMainPost = !!(ctx.mainStatusId && tid === ctx.mainStatusId);
       const hideThis = ctx.hide && mainTagged && !isMainPost;
@@ -197,10 +202,15 @@
     // 通知列表非 article 卡片或其他位置的作者容器也补标 AI
     for (const nameEl of XIRPage.authorsOf(document)) {
       if (XIRPage.closestTweet(nameEl)) continue;
-      markNameEl(nameEl, null);
+      if (markNameEl(nameEl, null)) validAiHosts.add(XIRPage.badgeHostOf(nameEl) || nameEl);
     }
     // 个人主页顶部资料卡名字旁补标 AI
-    markProfileHeader();
+    const profileHost = markProfileHeader();
+    if (profileHost) validAiHosts.add(profileHost);
+    // 清理 DOM 局部切换残留的孤儿 AI 小标
+    for (const stale of document.querySelectorAll('.xir-ai-chip')) {
+      if (!validAiHosts.has(stale.parentElement)) stale.remove();
+    }
   }
 
   function cleanupDom() {

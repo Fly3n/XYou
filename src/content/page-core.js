@@ -65,13 +65,37 @@ const XIRPage = (() => {
     return isTweetArticle(cur) ? cur : null;
   }
 
+  /** 读取节点自身文本，跳过 XYou 注入的 .xir-* 标签，防止徽章数字拼接到 @handle 末尾破坏正则匹配。 */
+  function ownTextOf(el) {
+    if (!el) return '';
+    if (!el.querySelector?.(OURS)) return el.textContent || '';
+    if (el.childNodes?.length) {
+      let out = '';
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) out += n.nodeValue || '';
+        else if (n.nodeType === 1 && !isOurs(n)) out += ownTextOf(n);
+      }
+      return out;
+    }
+    if (el.children?.length) {
+      let out = '';
+      for (const c of el.children) {
+        if (!isOurs(c)) out += ownTextOf(c);
+      }
+      return out;
+    }
+    return '';
+  }
+
   function handleOf(nameEl) {
     if (!nameEl) return null;
     for (const a of nameEl.querySelectorAll?.('a[href^="/"]') || []) {
+      // 跳过无文本的图标/附属组织徽标链接（如 <a href="/anomalyco"><img alt="Anomaly"></a>）
+      if (!ownTextOf(a).trim()) continue;
       const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
       if (m && !RESERVED.has(m[1].toLowerCase())) return m[1].toLowerCase();
     }
-    const at = (nameEl.textContent || '').match(/@([A-Za-z0-9_]{1,15})\b/);
+    const at = ownTextOf(nameEl).match(/@([A-Za-z0-9_]{1,15})\b/);
     if (at && !RESERVED.has(at[1].toLowerCase())) return at[1].toLowerCase();
     return null;
   }
@@ -81,12 +105,13 @@ const XIRPage = (() => {
       const owner = el.closest?.(SEL.article);
       if (owner && owner !== article) return false;
       if (el.closest?.('form, [role="textbox"], [contenteditable]')) return false;
-      if (el.querySelector?.('[id$="-text"], [role="group"], .x-avatar, img')) return false;
-      const text = (el.textContent || '').trim();
+      if (el.querySelector?.('[id$="-text"], [role="group"], .x-avatar, [data-post-avatar]')) return false;
+      const text = ownTextOf(el).trim();
       if (/^(?:回复|Replying to)\s*@/i.test(text)) return false;
       const h = handleOf(el);
       if (!h) return false;
       const hasProfileLink = [...(el.querySelectorAll?.('a[href^="/"]') || [])].some((a) => {
+        if (!ownTextOf(a).trim()) return false;
         const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
         return m && m[1].toLowerCase() === h;
       });
@@ -97,7 +122,22 @@ const XIRPage = (() => {
       || candidates[candidates.length - 1];
   }
 
-  /** 返回推文主作者容器（旧版 User-Name / 新版 [id$="-author"] / 详情页主帖作者块 / 通知回复作者块）。 */
+  /** 查找 x-web 引用帖（嵌套 <article>）紧邻 .x-avatar 的无链接作者行（<div class="flex items-center gap-1 min-w-0">）。 */
+  function findAvatarSiblingAuthor(article) {
+    for (const av of article.querySelectorAll?.('.x-avatar') || []) {
+      const owner = av.closest?.(SEL.article);
+      if (owner && owner !== article) continue;
+      if (av.closest?.('form, [role="textbox"], [contenteditable], [id$="-text"], [role="group"]')) continue;
+      const sib = av.nextElementSibling;
+      if (!sib || sib.tagName === 'A' || sib.querySelector?.('[id$="-text"], [role="group"], .x-avatar, [data-post-avatar]')) continue;
+      const text = ownTextOf(sib).trim();
+      if (!text || /^(?:回复|Replying to)\s*@/i.test(text)) continue;
+      if (/@[A-Za-z0-9_]{1,15}\b/.test(text) && handleOf(sib)) return sib;
+    }
+    return null;
+  }
+
+  /** 返回推文主作者容器（旧版 User-Name / 新版 [id$="-author"] / 详情页主帖作者块 / 引用帖作者块 / 通知回复作者块）。 */
   function mainAuthorOf(article) {
     if (!article) return null;
     const legacy = article.querySelector?.(SEL.userName);
@@ -108,23 +148,29 @@ const XIRPage = (() => {
     }
     const detailAuthor = findDetailAuthor(article);
     if (detailAuthor) return detailAuthor;
-    // 通知页回复项或引用帖兜底：找头部非正文/非头像/非操作栏/非回复提示的个人主页链接容器
+    const avatarSibling = findAvatarSiblingAuthor(article);
+    if (avatarSibling) return avatarSibling;
+    // 通知页回复项兜底：找头部非正文/非头像/非操作栏/非回复提示/非纯图标的个人主页链接容器，
+    // 优先命中 @handle 链接而非昵称链接，避免在详情页/分行布局里短暂退化到昵称行导致标签上下跳动。
+    let fallbackTarget = null;
     for (const a of article.querySelectorAll?.('a[href^="/"]') || []) {
       const owner = a.closest?.(SEL.article);
       if (owner && owner !== article) continue;
-      if (a.querySelector?.('.x-avatar, img')) continue;
+      if (a.querySelector?.('.x-avatar, [data-post-avatar]')) continue;
       if (a.closest?.('[data-post-avatar], .x-avatar, [id$="-text"], [role="group"], form, [role="textbox"], [contenteditable]')) continue;
+      const linkText = ownTextOf(a).trim();
+      if (!linkText) continue;
       const m = a.getAttribute?.('href')?.match(/^\/([A-Za-z0-9_]{1,15})$/);
       if (!m || RESERVED.has(m[1].toLowerCase())) continue;
       const box = a.parentElement;
-      if (box && box !== article && !box.querySelector?.('[role="group"], .x-avatar, img')) {
-        if (/^(?:回复|Replying to)\s*@/i.test((box.textContent || '').trim())) continue;
-        return box;
-      }
-      if (/^(?:回复|Replying to)\s*@/i.test((a.parentElement?.textContent || '').trim())) continue;
-      return a;
+      const validBox = box && box !== article && !box.querySelector?.('[role="group"], .x-avatar, [data-post-avatar]');
+      const textToCheck = ownTextOf(validBox ? box : a.parentElement);
+      if (/^(?:回复|Replying to)\s*@/i.test(textToCheck.trim())) continue;
+      const target = validBox ? box : a;
+      if (/^@[A-Za-z0-9_]{1,15}\b/.test(linkText)) return target;
+      if (!fallbackTarget) fallbackTarget = target;
     }
-    return null;
+    return fallbackTarget;
   }
 
   /** 返回页面或子树内全部作者容器（主帖 + 引用帖，兼容旧版与新版 x-web DOM 并合并去重）。 */
@@ -144,7 +190,7 @@ const XIRPage = (() => {
     return [...out];
   }
 
-  /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版避免塞进 <a> 内）。 */
+  /** 计算名次/关系/AI 小标在作者容器内的安全挂载点（旧版保持 FeedSieve 兼容，新版固定钉在 @handle 行，绝不钻进蓝标容器或 <a> 内）。 */
   function badgeHostOf(nameEl) {
     if (!nameEl) return null;
     const anchor = nameEl.tagName === 'A' ? nameEl : nameEl.closest?.('a');
@@ -157,8 +203,11 @@ const XIRPage = (() => {
       return nameEl;
     }
     if (nameEl.matches?.(SEL.xwebAuthor)) return nameEl;
-    const last = nameEl.lastElementChild;
-    if (last && last.tagName !== 'A' && !last.closest?.('a') && !isOurs(last)) return last;
+    const children = [...(nameEl.children || [])].filter((c) => c.tagName !== 'A' && !c.closest?.('a') && !isOurs(c));
+    const exactHandleRow = children.find((c) => /^@[A-Za-z0-9_]{1,15}\b/.test(ownTextOf(c).trim()));
+    if (exactHandleRow) return exactHandleRow;
+    const anyHandleRow = [...children].reverse().find((c) => /@[A-Za-z0-9_]{1,15}\b/.test(ownTextOf(c)));
+    if (anyHandleRow) return anyHandleRow;
     return nameEl;
   }
 
@@ -453,6 +502,7 @@ const XIRPage = (() => {
     authorsOf,
     badgeHostOf,
     isInsideQuote,
+    ownTextOf,
     handleOf,
     tweetIdOf,
     isDarkPage,

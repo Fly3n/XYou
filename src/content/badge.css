@@ -76,9 +76,20 @@
   font-size: 14px;
   line-height: 1;
 }
+/* 隐藏 AI 账号条目：x-web 虚拟列表（li[data-index] + ResizeObserver）会忽略 display:none 产生的 0px 高度而保留数百像素空白；
+   压成 1px 不可见空壳可触发虚拟列表立即重算并收拢间距，同时绝不删除 React 管理的 DOM 节点。 */
 article.xir-ai-hidden,
 [role="article"].xir-ai-hidden {
-  display: none !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  max-height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
 }
 /* 推文流速角标（固定并列于推文右上角 ··· 左侧，全档位统一圆角胶囊：浅绿 → 浅红 → 实心红，适配 X 亮/暗主题） */
 .xir-vel {

@@ -519,9 +519,20 @@ test('内容脚本 ai-tag.js 新版 x-web DOM：通知页 div[role="article"] �
   // P1-4: 虚拟滚动残留的 .xir-ai-hidden（不再属于当前隐藏集合的节点）在下次扫描时自动清理
   const staleHidden = new MiniEl('div', { role: 'article', class: 'xir-ai-hidden' });
   main.appendChild(staleHidden);
+  const staleAiChip = new MiniEl('span', { class: 'xir-chip xir-ai-chip' });
+  main.appendChild(staleAiChip);
   sandbox.__XIRAiTagTest.scanPage();
   assert.equal(staleHidden.classList.contains('xir-ai-hidden'), false, '虚拟滚动残留的 .xir-ai-hidden 应被自动清理');
+  assert.equal(staleAiChip.parentElement, null, '局部 DOM 切换残留的孤儿 .xir-ai-chip 应被自动清理');
+  assert.ok(handleRow.querySelector('.xir-ai-chip'), '清理孤儿 AI 小标时不得误删个人主页合法 AI 小标');
   staleHidden.remove();
+
+  // x-web 虚拟列表防大片空白回归：badge.css 对 .xir-ai-hidden 必须使用 1px 不可见折叠而非 display:none
+  const badgeCss = readFileSync(new URL('../src/content/badge.css', import.meta.url), 'utf8');
+  const hideRuleMatch = badgeCss.match(/article\.xir-ai-hidden[\s\S]*?\{([\s\S]*?)\}/);
+  assert.ok(hideRuleMatch, 'badge.css 应定义 .xir-ai-hidden 隐藏规则');
+  assert.equal(/display\s*:\s*none/i.test(hideRuleMatch[1]), false, 'x-web 虚拟列表会忽略 display:none 的 0px 高度导致大片空白，禁止使用 display:none');
+  assert.ok(/height\s*:\s*1px/i.test(hideRuleMatch[1]) && /overflow\s*:\s*hidden/i.test(hideRuleMatch[1]), '应压成 1px 不可见空壳触发 ResizeObserver 收拢虚拟列表间距');
 
   // P1-7: 自己的推文即使没有解析到 userId，仅凭 myHandle 也不得被标记或注入菜单
   const myArt = new MiniEl('article');

@@ -811,4 +811,73 @@ test('P1-1/P1-2/P1-5/P1-6/P2-8/P2-11：page-core.js + content.js + views.js DOM 
   const dupAuthors = XIRPage.authorsOf(focalDup);
   assert.equal(dupAuthors.length, 1, '焦点主帖只应返回 1 个作者容器，绝不重复');
   assert.equal(dupAuthors[0], realAuthor);
+  assert.equal(XIRPage.badgeHostOf(realAuthor), handleRow, '焦点主帖标签必须固定挂在 @handle 行，绝不漂到昵称行');
+
+  // ---- 焦点主帖昵称含 emoji <img>、蓝标 <div>，或临时无 flex-col class 时，始终钉死在 @handle 行绝不钻进蓝标 div ----
+  const focalEmoji = makeDomEl('article');
+  const emojiAuthor = makeDomEl('div', { class: 'flex flex-col items-start min-w-0' });
+  const emojiNameRow = makeDomEl('span', { class: 'flex shrink-0 items-center gap-1' });
+  const emojiNameLink = makeDomEl('a', { href: '/evanpunk2077', textContent: '画师@伪装' });
+  emojiNameLink.append(makeDomEl('img', { alt: '🎨' }));
+  const verifiedDiv = makeDomEl('div', { class: 'flex shrink-0 items-center gap-1' });
+  verifiedDiv.append(makeDomEl('span', { 'aria-label': '认证账号' }));
+  emojiNameRow.append(emojiNameLink, verifiedDiv);
+  const emojiHandleRow = makeDomEl('span', { class: 'flex items-center gap-2' });
+  emojiHandleRow.append(makeDomEl('a', { href: '/evanpunk2077', textContent: '@evanpunk2077' }));
+  emojiAuthor.append(emojiNameRow, emojiHandleRow);
+  focalEmoji.append(emojiAuthor);
+  body.append(focalEmoji);
+
+  assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiAuthor, '昵称含 twemoji <img> 时 findDetailAuthor 不得拒判');
+  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiHandleRow, '即使昵称含 @ 与蓝标 div，badgeHostOf 必须钉在 @handle 行');
+  assert.equal(XIRPage.badgeHostOf(emojiNameRow), emojiNameRow, '传入昵称行时 badgeHostOf 绝不得钻进蓝标 <div> 内部');
+
+  // 核心回归（evanpunk2077 实测往返跳动）：.xir-badge（2860）与 .xir-rel（互）挂入 @evanpunk2077 后，
+  // 原始 textContent 拼成 "@evanpunk20772860互"（16 位字母数字超过 15 位上限）；再次扫描时必须靠 ownTextOf 免疫，绝不漂移或回退
+  const mountedBadge = makeDomEl('span', { class: 'xir-badge', textContent: '2860' });
+  const mountedRel = makeDomEl('span', { class: 'xir-chip xir-rel', textContent: '互' });
+  emojiHandleRow.append(mountedBadge, mountedRel);
+  assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiAuthor, '已挂 .xir-badge（数字拼接超 15 位）后 findDetailAuthor 仍须命中原容器');
+  assert.equal(XIRPage.badgeHostOf(emojiAuthor), emojiHandleRow, '已挂 .xir-badge 后 badgeHostOf 仍须钉在 @handle 行，绝不回落到 flex-col 换行');
+  assert.equal(XIRPage.handleOf(emojiAuthor), 'evanpunk2077', 'handleOf 必须忽略 .xir-badge 文本');
+
+  // 短 handle + 徽章数字（如 @lingo24 + 17919 -> @lingo2417919 <= 15 位）在无 <a> 容器中也绝不得误拼 handle
+  const shortAuthor = makeDomEl('div');
+  shortAuthor.append(
+    makeDomEl('span', { textContent: '@lingo24' }),
+    makeDomEl('span', { class: 'xir-badge', textContent: '17919' }),
+  );
+  assert.equal(XIRPage.handleOf(shortAuthor), 'lingo24', '短 handle 旁挂数字徽章时 handleOf 不得拼出错误 handle');
+
+  // 退化兜底（无 flex-col 类名）：必须优先命中 @handle 链接所在行而非昵称行
+  emojiAuthor.setAttribute('class', 'min-w-0');
+  assert.equal(XIRPage.mainAuthorOf(focalEmoji), emojiHandleRow, '兜底扫描应优先返回 @handle 行而非昵称行，防止加载期上下跳动');
+  focalEmoji.remove();
+
+  // x-web 引用帖（嵌套 <article>）：无 author <a>，且含附属组织纯图徽标 <a href="/anomalyco"><img alt="Anomaly"></a>
+  const outerArt = makeDomEl('article');
+  const outerAuthor = makeDomEl('div', { id: 'p500-author' });
+  outerAuthor.append(makeDomEl('a', { href: '/outer_user', textContent: '@outer_user' }));
+  const nestedQuote = makeDomEl('article');
+  const qHeader = makeDomEl('div', { class: 'flex min-w-0 items-center gap-1' });
+  const qAvatar = makeDomEl('div', { class: 'x-avatar' });
+  qAvatar.append(makeDomEl('img', { alt: '@opencode' }));
+  const qAuthorBox = makeDomEl('div', { class: 'flex items-center gap-1 min-w-0' });
+  const qNameSpan = makeDomEl('span', { class: 'flex shrink-0 items-center gap-1' });
+  const qAffLink = makeDomEl('a', { href: '/anomalyco', 'aria-label': 'Anomaly' });
+  qAffLink.append(makeDomEl('img', { alt: 'Anomaly' }));
+  qNameSpan.append(makeDomEl('div', { textContent: 'OpenCode' }), qAffLink);
+  const qHandleSpan = makeDomEl('span', { class: 'flex items-center gap-2', textContent: '@opencode' });
+  qAuthorBox.append(qNameSpan, qHandleSpan);
+  qHeader.append(qAvatar, qAuthorBox);
+  nestedQuote.append(qHeader);
+  outerArt.append(outerAuthor, nestedQuote);
+  body.append(outerArt);
+
+  assert.equal(XIRPage.mainAuthorOf(nestedQuote), qAuthorBox, 'x-web 引用帖无链接作者行应通过 .x-avatar 紧邻兄弟识别');
+  assert.equal(XIRPage.handleOf(qAuthorBox), 'opencode', 'handleOf 必须跳过无文本的附属组织图标链接，提取真实 @opencode');
+  assert.equal(XIRPage.badgeHostOf(qAuthorBox), qHandleSpan, '引用帖标签应挂在 @handle 行');
+  const allOuterAuthors = XIRPage.authorsOf(outerArt);
+  assert.ok(allOuterAuthors.includes(outerAuthor) && allOuterAuthors.includes(qAuthorBox), 'authorsOf 应同时返回主帖与引用帖作者容器');
+  outerArt.remove();
 });

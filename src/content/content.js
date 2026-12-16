@@ -232,7 +232,8 @@
   function mark(nameEl, myHandle) {
     const handle = handleOf(nameEl);
     const u = show.rank && handle && users[handle];
-    let badge = nameEl.querySelector('.xir-badge');
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
+    let badge = host.querySelector?.(':scope > .xir-badge') || nameEl.querySelector('.xir-badge');
     markRel(nameEl, handle, myHandle);
     if (!u) {
       badge?.remove();
@@ -253,7 +254,6 @@
     }
     // 标签放进用户名区域的最后一行里（@handle · 时间 那一行），不直接挂在用户名区域下面：
     // 旧版保持 FeedSieve 兼容；新版 x-web [id$="-author"] 直接作为横向行挂载，避免塞进 <a> 内。
-    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     // 名次标签排在关系标签前面
     const next = host.querySelector(':scope > .xir-chip');
     if (badge.parentElement !== host || (next && badge.nextElementSibling !== next)) host.insertBefore(badge, next);
@@ -322,7 +322,8 @@
 
   /** 在用户名那一行放一个单字小标（cls 区分是哪种）；text 为空就去掉。before：要排在它前面的那个节点。 */
   function chip(nameEl, cls, text, kind, before) {
-    let el = nameEl.querySelector(`.${cls}`);
+    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
+    let el = host.querySelector?.(`:scope > .${cls}`) || nameEl.querySelector(`.${cls}`);
     if (!text) {
       el?.remove();
       return null;
@@ -331,7 +332,6 @@
       el = document.createElement('span');
       el.className = `xir-chip ${cls}`;
     }
-    const host = XIRPage.badgeHostOf(nameEl) || nameEl;
     if (el.parentElement !== host || (before && el.nextElementSibling !== before)) host.insertBefore(el, before?.parentElement === host ? before : null);
     if (el.textContent !== text) el.textContent = text;
     el.dataset.xirK = kind;
