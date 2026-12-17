@@ -16,6 +16,9 @@ export const SCHEDULE_STEPS = [15, 30, 60, 90, 120]; // 排期档位可选间隔
  */
 export const DEFAULT_RULES = {
   windowDays: 7, // 榜单范围
+  filterBlue: false, // 榜单筛选：仅看蓝 V 账号（持久化并同步作用于时间线小药丸）
+  filterMutual: false, // 榜单筛选：互关（与粉丝取并集，与蓝 V 取交集）
+  filterFan: false, // 榜单筛选：单向粉丝（他关注我、我未关注他）
   tapInEnabled: true, // 旁听收集 [别人回我]（默认开启，零主动请求）
   tapOutEnabled: true, // 旁听收集 [我回别人]（默认开启，零主动请求）
   topN: 100,
@@ -63,6 +66,9 @@ export function cleanRules(raw = {}) {
     .slice(0, LIMITS.maxTiers);
   return {
     windowDays: WINDOWS.includes(raw.windowDays) ? raw.windowDays : d.windowDays,
+    filterBlue: raw.filterBlue === true,
+    filterMutual: raw.filterMutual === true,
+    filterFan: raw.filterFan === true,
     tapInEnabled: raw.tapInEnabled !== false,
     tapOutEnabled: raw.tapOutEnabled !== false,
     topN: clampInt(raw.topN, LIMITS.topN, d.topN),
@@ -96,6 +102,19 @@ function cleanScheduleConfig(raw = {}) {
 }
 
 export const colorOf = (count, rules) => (rules.tiers.find((t) => count >= t.min) || { color: rules.baseColor }).color;
+
+/** 当前榜单规则是否开启了蓝 V / 互关 / 粉丝筛选。 */
+export const hasBoardFilter = (rules) => Boolean(rules?.filterBlue || rules?.filterMutual || rules?.filterFan);
+
+/** 单条互动成员是否满足当前蓝 V / 互关 / 粉丝筛选（互关与粉丝组内并集，与蓝 V 取交集）。 */
+export function matchesBoardFilter(row, rules) {
+  if (rules?.filterBlue && row?.blue_verified !== true) return false;
+  if (rules?.filterMutual || rules?.filterFan) {
+    const relHit = (rules.filterMutual && row?.rel === 'mutual') || (rules.filterFan && row?.rel === 'fan');
+    if (!relHit) return false;
+  }
+  return true;
+}
 
 /**
  * 「我回 N」计入的那一条：我直接评论他的帖子（第一层），记在帖子主人名下。
@@ -246,7 +265,8 @@ export function aggregate(events, windowDays, now = Date.now(), _out = []) {
  */
 export function ranking(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null, { includeAllRows = true, userMeta = null } = {}) {
   const since = now - rules.windowDays * DAY_MS;
-  const needBlue = includeAllRows;
+  const filtering = hasBoardFilter(rules);
+  const needBlue = includeAllRows || filtering;
   const needProfile = includeAllRows && showOut;
   const byActor = new Map();
   const latestBlue = needBlue ? new Map() : null;
@@ -361,6 +381,7 @@ export function ranking(events, rules, now = Date.now(), out = [], showOut = tru
   let replies = 0;
   for (const r of byActor.values()) {
     if (exclude?.has(r.actor_id)) continue;
+    if (filtering && !matchesBoardFilter(r, rules)) continue;
     inboundAll.push(r);
     replies += r.count;
     if (r.count >= rules.minCount) rankedPool.push(r);
@@ -435,9 +456,9 @@ export function repliesOf(events, actorId, rules, now = Date.now(), limit = 50, 
  * replied：同一窗口内我直接评论他的帖子几次。只有 showOut 为 true（「我回别人」已经读完）才带，没读过时不写 0，免得看成「一次没回」。
  * out 总是要传本机有的：认「哪些对话是我的」也要用它。
  */
-export function badgeSnapshot(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null) {
+export function badgeSnapshot(events, rules, now = Date.now(), out = [], showOut = true, excludedIds = null, { userMeta = null } = {}) {
   const users = {};
-  for (const r of ranking(events, rules, now, out || [], showOut, excludedIds, { includeAllRows: false }).rows) {
+  for (const r of ranking(events, rules, now, out || [], showOut, excludedIds, { includeAllRows: false, userMeta }).rows) {
     const key = String(r.handle || r.actor_id || '').toLowerCase();
     if (key) users[key] = { rank: r.rank, count: r.count, color: r.color, last: r.last, ...(showOut ? { replied: r.replied } : {}) };
   }

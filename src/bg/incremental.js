@@ -1,5 +1,6 @@
 // 别人回我：纯旁听浏览器通知页 / 提及页响应，零主动请求入库。
 import { putEventsDetailed, kvGet, kvSet, kvRemove, keys, getSettings } from '../db.js';
+import { hasBoardFilter } from '../rank.js';
 import { record } from '../diagnostics.js';
 import { parseNotificationsTap, notificationsTapMeta, ParseError, idGt } from '../x/parser.js';
 import { now, updateCursor, refreshSnapshot, mergeUserMeta } from './runtime.js';
@@ -71,8 +72,9 @@ export async function handleInboundTap(msg, sender) {
     }).catch(() => {});
     return { ok: false };
   }
+  let metaUpdated = 0;
   if (parsed.userMeta?.length) {
-    await mergeUserMeta(account, parsed.userMeta).catch(() => {});
+    ({ updated: metaUpdated = 0 } = await mergeUserMeta(account, parsed.userMeta).catch(() => ({ updated: 0 })));
   }
   const existingAlert = await kvGet(keys.alert(account));
   if (existingAlert?.code === 'inbound_tap_failed' || existingAlert?.code === 'save_failed') {
@@ -99,6 +101,8 @@ export async function handleInboundTap(msg, sender) {
     more: !!parsed.bottomCursor,
     decisions,
   });
-  if (added > 0 || updated > 0) await refreshSnapshot(account).catch(() => {});
+  if (added > 0 || updated > 0 || (metaUpdated > 0 && hasBoardFilter(settings))) {
+    await refreshSnapshot(account).catch(() => {});
+  }
   return { ok: true, added, updated, parsed: parsed.events.length, timeline };
 }

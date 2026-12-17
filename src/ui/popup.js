@@ -1,7 +1,7 @@
 // 弹窗：榜单页、设置页。只和后台通信，不直接发任何 X 请求。
 import {
   COLORS, LIMITS, DEFAULT_RULES, KEEP_DAYS, WARN_DAYS, DAY_MS,
-  colorOf,
+  colorOf, hasBoardFilter, matchesBoardFilter,
 } from '../rank.js';
 import {
   COLOR_NAMES, SHOW_KEYS, STORAGE_WATCH,
@@ -34,9 +34,6 @@ const view = {
   open: null,
   detail: null,
   outCountable: false,
-  blueOnly: false,
-  relMutual: false,
-  relFan: false,
   onboardDismissed: false,
   inlineError: '',
 };
@@ -191,25 +188,12 @@ function renderBoardSummary(q, matchedCount, stats) {
   hint.hidden = false;
 }
 
-function hasActiveFilter() {
-  return view.blueOnly || view.relMutual || view.relFan;
-}
-
-function matchesFilters(r) {
-  if (view.blueOnly && r.blue_verified !== true) return false;
-  if (view.relMutual || view.relFan) {
-    const relHit = (view.relMutual && r.rel === 'mutual') || (view.relFan && r.rel === 'fan');
-    if (!relHit) return false;
-  }
-  return true;
-}
-
 function activeFilterLabel() {
   const parts = [];
-  if (view.blueOnly) parts.push('蓝 V');
-  if (view.relMutual && view.relFan) parts.push('关注我');
-  else if (view.relMutual) parts.push('互关');
-  else if (view.relFan) parts.push('粉丝');
+  if (view.rules?.filterBlue) parts.push('蓝 V');
+  if (view.rules?.filterMutual && view.rules?.filterFan) parts.push('关注我');
+  else if (view.rules?.filterMutual) parts.push('互关');
+  else if (view.rules?.filterFan) parts.push('粉丝');
   return parts.join('且');
 }
 
@@ -217,29 +201,12 @@ function renderList() {
   const { eventCount } = view;
   const q = $('search').value.trim().toLowerCase().replace(/^@/, '');
   const excludeAi = Boolean(view.rules?.showAiTag && view.rules?.aiExcludeBoard);
-  const filtering = hasActiveFilter();
-  let rankedList = view.rows;
-  let filteredRankOf = null;
-  let stats = { people: view.people, replies: view.replies, ranked: view.rows.length };
-  if (filtering) {
-    // 从当前周期全库重算筛选榜（与后台 ranking 同口径：按 minCount 过滤、count/last/handle 排序、再截断 topN），避免被全局 topN 提前截断漏人
-    const activePool = view.allRows.filter((r) => matchesFilters(r) && r.count > 0 && !(excludeAi && view.aiTags?.[r.actor_id]));
-    const rankedPool = activePool
-      .filter((r) => r.count >= view.rules.minCount)
-      .sort((a, b) => b.count - a.count || b.last - a.last || a.handle.localeCompare(b.handle));
-    rankedList = rankedPool.slice(0, view.rules.topN);
-    filteredRankOf = new Map(rankedList.map((r, i) => [r.actor_id, i + 1]));
-    stats = {
-      people: activePool.length,
-      replies: activePool.reduce((sum, r) => sum + r.count, 0),
-      ranked: rankedList.length,
-    };
-  }
+  const filtering = hasBoardFilter(view.rules);
+  const stats = { people: view.people, replies: view.replies, ranked: view.rows.length };
   const source = q
-    ? (filtering ? view.allRows.filter(matchesFilters) : view.allRows)
-    : rankedList;
-  const matched = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
-  const rows = filteredRankOf ? matched.map((r) => ({ ...r, rank: filteredRankOf.get(r.actor_id) ?? null })) : matched;
+    ? (filtering ? view.allRows.filter((r) => matchesBoardFilter(r, view.rules)) : view.allRows)
+    : view.rows;
+  const rows = q ? source.filter((r) => `${r.handle || ''} ${r.name || ''} ${r.actor_id || ''}`.toLowerCase().includes(q)) : source;
   renderBoardSummary(q, rows.length, stats);
   const filterLabel = activeFilterLabel();
   const empty = !eventCount && !view.allRows.length
@@ -633,6 +600,7 @@ async function renderBoardPage(s, rules, { handle, targetAccount = view.account 
   $('boardMetaTip').hidden = !metaParts.length;
 
   $('window').value = String(rules.windowDays);
+  syncFilterBtns();
 
   await loadDetail();
   renderList();
@@ -961,50 +929,47 @@ $('account').addEventListener('change', (e) => {
   view.tab = null;
   view.open = null;
   resetAccountViewState();
-  view.blueOnly = false;
-  view.relMutual = false;
-  view.relFan = false;
   syncFilterBtns();
   render();
 });
 
 function syncFilterBtns() {
+  const blueOn = Boolean(view.rules?.filterBlue);
+  const mutualOn = Boolean(view.rules?.filterMutual);
+  const fanOn = Boolean(view.rules?.filterFan);
   const blueBtn = $('blueOnly');
   if (blueBtn) {
-    blueBtn.classList.toggle('on', view.blueOnly);
-    blueBtn.setAttribute('aria-pressed', String(view.blueOnly));
-    blueBtn.setAttribute('aria-label', view.blueOnly ? '已启用蓝 V 筛选，点击取消' : '只看蓝 V 账号');
+    blueBtn.classList.toggle('on', blueOn);
+    blueBtn.setAttribute('aria-pressed', String(blueOn));
+    blueBtn.setAttribute('aria-label', blueOn ? '已启用蓝 V 筛选，点击取消' : '只看蓝 V 账号');
   }
   const mutualBtn = $('relMutual');
   if (mutualBtn) {
-    mutualBtn.classList.toggle('on', view.relMutual);
-    mutualBtn.setAttribute('aria-pressed', String(view.relMutual));
-    mutualBtn.setAttribute('aria-label', view.relMutual ? '已启用互关筛选，点击取消' : '只看互关账号');
+    mutualBtn.classList.toggle('on', mutualOn);
+    mutualBtn.setAttribute('aria-pressed', String(mutualOn));
+    mutualBtn.setAttribute('aria-label', mutualOn ? '已启用互关筛选，点击取消' : '只看互关账号');
   }
   const fanBtn = $('relFan');
   if (fanBtn) {
-    fanBtn.classList.toggle('on', view.relFan);
-    fanBtn.setAttribute('aria-pressed', String(view.relFan));
-    fanBtn.setAttribute('aria-label', view.relFan ? '已启用单向粉丝筛选，点击取消' : '只看单向粉丝');
+    fanBtn.classList.toggle('on', fanOn);
+    fanBtn.setAttribute('aria-pressed', String(fanOn));
+    fanBtn.setAttribute('aria-label', fanOn ? '已启用单向粉丝筛选，点击取消' : '只看单向粉丝');
   }
 }
 
 $('blueOnly').addEventListener('click', () => {
-  view.blueOnly = !view.blueOnly;
-  syncFilterBtns();
-  renderList();
+  if (!view.rules) return;
+  saveRules({ filterBlue: !view.rules.filterBlue });
 });
 
 $('relMutual').addEventListener('click', () => {
-  view.relMutual = !view.relMutual;
-  syncFilterBtns();
-  renderList();
+  if (!view.rules) return;
+  saveRules({ filterMutual: !view.rules.filterMutual });
 });
 
 $('relFan').addEventListener('click', () => {
-  view.relFan = !view.relFan;
-  syncFilterBtns();
-  renderList();
+  if (!view.rules) return;
+  saveRules({ filterFan: !view.rules.filterFan });
 });
 
 $('keepExport').addEventListener('click', async () => {

@@ -226,3 +226,45 @@ test('调试日志开关（默认关闭零写入、开启记录 72 小时全链�
   const exportedCleared = await send({ type: 'exportDebugLogs', account: 'me' });
   assert.equal(exportedCleared.count, 0);
 });
+
+test('榜单筛选持久化并联动页面小药丸快照，userMeta 补齐后自动刷新快照', async () => {
+  await send({ type: 'clearData', account: 'me' });
+  await setSettings({ windowDays: 15, minCount: 2, filterBlue: false, filterMutual: false, filterFan: false });
+  const now = Date.now();
+  await putEvents('me', [
+    { id: '901', actor_id: '201', actor_handle: 'alice', actor_name: 'Alice', actor_avatar: '', created_at: now - 1 * DAY, target_post_id: '50', conversation_id: '50', root_mine: true, text: 'a1' },
+    { id: '902', actor_id: '201', actor_handle: 'alice', actor_name: 'Alice', actor_avatar: '', created_at: now - 2 * DAY, target_post_id: '51', conversation_id: '51', root_mine: true, text: 'a2' },
+    { id: '903', actor_id: '202', actor_handle: 'bob', actor_name: 'Bob', actor_avatar: '', created_at: now - 1 * DAY, target_post_id: '52', conversation_id: '52', root_mine: true, text: 'b1' },
+    { id: '904', actor_id: '202', actor_handle: 'bob', actor_name: 'Bob', actor_avatar: '', created_at: now - 2 * DAY, target_post_id: '53', conversation_id: '53', root_mine: true, text: 'b2' },
+    { id: '905', actor_id: '202', actor_handle: 'bob', actor_name: 'Bob', actor_avatar: '', created_at: now - 3 * DAY, target_post_id: '54', conversation_id: '54', root_mine: true, text: 'b3' },
+  ]);
+
+  // 仅先补齐 alice 为蓝 V + 互关
+  await pageSend({ type: 'xir:userMeta', userId: '1', items: [{ id: '201', blue: true, rel: 'mutual' }] });
+
+  // 开启「蓝 V + 互关」筛选（持久化到 settings）
+  assert.deepEqual(await send({ type: 'setSettings', account: 'me', patch: { filterBlue: true, filterMutual: true } }), { ok: true });
+
+  // 模拟弹窗关闭重开：重新读取账号状态，筛选状态保持选中
+  const state = await send({ type: 'getAccountState', account: 'me' });
+  assert.equal(state.settings.filterBlue, true);
+  assert.equal(state.settings.filterMutual, true);
+  assert.equal(state.settings.filterFan, false);
+
+  // 榜单列表与页面快照同步只包含 alice（且排第 1）
+  const board1 = await send({ type: 'getBoard', account: 'me' });
+  assert.deepEqual(board1.rows.map((r) => [r.handle, r.rank]), [['alice', 1]]);
+  assert.deepEqual(Object.keys(store['snap:me'].users), ['alice']);
+  assert.equal(store['snap:me'].users.alice.rank, 1);
+
+  // 后续刷 X 页面补齐 bob 也为蓝 V + 互关：快照应自动刷新，bob 升至第 1、alice 降至第 2
+  const metaRes = await pageSend({ type: 'xir:userMeta', userId: '1', items: [{ id: '202', blue: true, rel: 'mutual' }] });
+  assert.equal(metaRes.updated, 1);
+  assert.deepEqual(Object.entries(store['snap:me'].users).map(([k, v]) => [k, v.rank]), [['bob', 1], ['alice', 2]]);
+
+  // 关闭筛选后完整恢复，底层互动记录零修改
+  await send({ type: 'setSettings', account: 'me', patch: { filterBlue: false, filterMutual: false } });
+  const boardAll = await send({ type: 'getBoard', account: 'me' });
+  assert.deepEqual(boardAll.rows.map((r) => r.handle), ['bob', 'alice']);
+  assert.equal((await getEvents('me')).length, 5);
+});

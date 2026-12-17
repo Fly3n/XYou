@@ -39,7 +39,7 @@
   1. 通知页旁听（`NotificationsTimeline`）解析作者蓝 V（`verification.is_blue_verified` / `is_blue_verified`）与双向关注关系（`relationship_perspectives` / 旧 `legacy`）；
   2. 全站浏览旁听（`rel.js` → `content.js` 批量上报 `xir:userMeta`）增量更新已存在于互动库中的成员。
 - **持久化与底线**：仅保存互动库内成员的 `{ blue, rel, at }` 于 `chrome.storage.local` 的 `userMeta:<account>`；严格遵守**空值不覆盖已知事实**（绝不凭单侧 `is_following` 伪造 `followedBy: false` 降级互关/粉丝）；随 90 天定时维护自动清理过期条目。
-- **用途**：驱动弹窗榜单顶栏的「**蓝 V**」（交集）、「**互关** / **粉丝**」（组内并集）筛选胶囊与列表展示。
+- **用途**：驱动榜单的「**蓝 V**」（交集）、「**互关** / **粉丝**」（组内并集）持久化筛选（同时作用于弹窗榜单列表与 X 页面名次小药丸，仅算榜过滤不改底层数据）。
 
 ### 4. 全站页面内存旁听（纯内存不落盘，切号/关页清空）
 

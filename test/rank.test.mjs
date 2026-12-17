@@ -32,7 +32,7 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
   // 布尔开关：showRank/Rel/Place/ShareCopy 默认开；showSchedule/debugLog 默认关，仅显式 true 开启
-  assert.deepEqual(r, { windowDays: 7, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showViews: false, viewsFormat: 'zh', showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  assert.deepEqual(r, { windowDays: 7, filterBlue: false, filterMutual: false, filterFan: false, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showViews: false, viewsFormat: 'zh', showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   assert.equal(cleanRules({ viewsFormat: 'en' }).viewsFormat, 'en');
   assert.equal(cleanRules({ viewsFormat: 'bad' }).viewsFormat, 'zh');
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
@@ -194,4 +194,45 @@ test('新记录缺少作者资料时，不得覆盖旧记录已知的 handle/nam
   assert.equal(r.rows[0].handle, 'alice');
   assert.equal(r.rows[0].name, 'Alice');
   assert.equal(r.rows[0].avatar, 'https://pbs.twimg.com/a.jpg');
+});
+
+test('榜单筛选（蓝 V / 互关 / 粉丝）：ranking 与 badgeSnapshot 口径一致，仅筛选不改数据', () => {
+  const events = [
+    ev(1, 'u_bm', 1), ev(2, 'u_bm', 2), ev(3, 'u_bm', 3), // 3 次：蓝 V + 互关
+    ev(4, 'u_bf', 1), ev(5, 'u_bf', 2), // 2 次：蓝 V + 单向粉丝
+    ev(6, 'u_m', 1), ev(7, 'u_m', 2), ev(8, 'u_m', 3), ev(9, 'u_m', 4), // 4 次：非蓝 V + 互关
+    ev(10, 'u_none', 1), ev(11, 'u_none', 2), // 2 次：蓝 V + 无关注关系
+  ];
+  const userMeta = {
+    u_bm: { blue: true, rel: 'mutual' },
+    u_bf: { blue: true, rel: 'fan' },
+    u_m: { blue: false, rel: 'mutual' },
+    u_none: { blue: true, rel: 'none' },
+  };
+
+  // 只看蓝 V
+  const rBlue = rules({ windowDays: 7, minCount: 2, filterBlue: true });
+  const bBlue = ranking(events, rBlue, NOW, [], false, null, { userMeta });
+  assert.deepEqual(bBlue.rows.map((x) => [x.actor_id, x.rank]), [['u_bm', 1], ['u_bf', 2], ['u_none', 3]]);
+  assert.deepEqual([bBlue.people, bBlue.replies], [3, 7]);
+  assert.equal(bBlue.allRows.find((x) => x.actor_id === 'u_m')?.rank, null);
+  const sBlue = badgeSnapshot(events, rBlue, NOW, [], false, null, { userMeta });
+  assert.deepEqual(Object.entries(sBlue).map(([k, v]) => [k, v.rank]), [['u_bm', 1], ['u_bf', 2], ['u_none', 3]]);
+
+  // 互关 + 粉丝（组内并集）且 蓝 V（交集）
+  const rCombo = rules({ windowDays: 7, minCount: 2, filterBlue: true, filterMutual: true, filterFan: true });
+  const bCombo = ranking(events, rCombo, NOW, [], false, null, { userMeta });
+  assert.deepEqual(bCombo.rows.map((x) => [x.actor_id, x.rank]), [['u_bm', 1], ['u_bf', 2]]);
+  assert.deepEqual([bCombo.people, bCombo.replies], [2, 5]);
+  const sCombo = badgeSnapshot(events, rCombo, NOW, [], false, null, { userMeta });
+  assert.deepEqual(Object.entries(sCombo).map(([k, v]) => [k, v.rank]), [['u_bm', 1], ['u_bf', 2]]);
+
+  // 仅单向粉丝
+  const rFan = rules({ windowDays: 7, minCount: 2, filterFan: true });
+  const sFan = badgeSnapshot(events, rFan, NOW, [], false, null, { userMeta });
+  assert.deepEqual(Object.entries(sFan).map(([k, v]) => [k, v.rank]), [['u_bf', 1]]);
+
+  // 关闭全部筛选后完整恢复
+  const rAll = rules({ windowDays: 7, minCount: 2 });
+  assert.deepEqual(ranking(events, rAll, NOW, [], false, null, { userMeta }).rows.map((x) => x.actor_id), ['u_m', 'u_bm', 'u_bf', 'u_none']);
 });

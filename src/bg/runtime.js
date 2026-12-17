@@ -156,6 +156,7 @@ async function refreshSnapshotInner(account) {
   const rules = await getSettings(account);
   const cur = await kvGet(keys.cursor(account), {});
   const aiTags = await kvGet(keys.aiTags(account), {});
+  const userMeta = await kvGet(keys.userMeta(account), {});
   const out = await getEvents(account, OUT);
   const hasOutData = out.some((item) => !item.own) || !!cur.outLastTapAt || !!cur.out?.lastAt;
   const aiIds = Object.keys(aiTags).sort();
@@ -183,7 +184,7 @@ async function refreshSnapshotInner(account) {
     },
     scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
     aiTags: { ids: aiIds, handles: aiHandles },
-    users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags)),
+    users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags), { userMeta }),
   };
   const prev = await kvGet(keys.snap(account));
   if (prev && deepEqual({

@@ -1,6 +1,6 @@
 // 后台数据清理、备份恢复与消息路由表（内容脚本 xir:* 与弹窗 RPC，零主动网络请求）。
 import { getEvents, putEvents, clearEvents, pruneEvents, kvGet, kvSet, kvRemove, keys, getSettings, DEFAULT_SETTINGS, OUT } from '../db.js';
-import { replyPlaces, repliesOf, cleanRules, DAY_MS, WINDOWS, KEEP_DAYS } from '../rank.js';
+import { replyPlaces, repliesOf, cleanRules, hasBoardFilter, DAY_MS, WINDOWS, KEEP_DAYS } from '../rank.js';
 import { readDiagnostics, clearDiagnostics, DEBUG_LOG_HOURS } from '../diagnostics.js';
 import {
   now, accountForUser, tryAcquireBusy, releaseBusy,
@@ -332,7 +332,11 @@ export const handlers = {
   async 'xir:userMeta'(msg, sender) {
     const account = await senderAccount(msg, sender);
     if (!account || !Array.isArray(msg.items)) return { updated: 0 };
-    return mergeUserMeta(account, msg.items.slice(0, 200), { onlyKnown: true });
+    const res = await mergeUserMeta(account, msg.items.slice(0, 200), { onlyKnown: true });
+    if (res.updated > 0 && hasBoardFilter(await getSettings(account))) {
+      await refreshSnapshot(account).catch(() => {});
+    }
+    return res;
   },
   async 'xir:where'(msg, sender) {
     const { ids, convs } = msg;
