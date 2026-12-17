@@ -615,6 +615,21 @@ input.switch:disabled { opacity: 0.55; cursor: not-allowed; }
   border-color: rgba(224, 36, 94, 0.45);
   color: #e0245e;
 }
+.filter-pill.filter-bot {
+  padding: 0 7px;
+}
+.filter-pill.filter-bot .filter-bot-ico {
+  font-size: 12.5px;
+  line-height: 1;
+  filter: grayscale(0.6);
+  opacity: 0.72;
+  transition: filter 0.12s ease, opacity 0.12s ease;
+}
+.filter-pill.filter-bot:hover .filter-bot-ico,
+.filter-pill.filter-bot.on .filter-bot-ico {
+  filter: none;
+  opacity: 1;
+}
 .filter-pill.filter-bot.on {
   background: rgba(217, 119, 6, 0.12);
   border-color: rgba(217, 119, 6, 0.45);

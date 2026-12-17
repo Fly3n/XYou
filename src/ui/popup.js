@@ -958,10 +958,13 @@ function syncFilterBtns() {
   if (botBtn) {
     const showBot = Boolean(view.rules?.showAiTag);
     const botOn = showBot && view.rules?.aiExcludeBoard !== false;
+    const tipText = botOn ? '已排除 AI 账号（点击允许进榜）' : '未排除 AI 账号（点击从榜单与小药丸排除）';
     botBtn.hidden = !showBot;
     botBtn.classList.toggle('on', botOn);
     botBtn.setAttribute('aria-pressed', String(botOn));
-    botBtn.setAttribute('aria-label', botOn ? '已排除已标 BOT 账号，点击改为计入榜单' : '当前允许已标 BOT 进榜，点击排除');
+    botBtn.setAttribute('aria-label', tipText);
+    const botTip = $('excludeAiTip');
+    if (botTip) botTip.textContent = tipText;
   }
 }
 
