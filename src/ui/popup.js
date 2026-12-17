@@ -649,7 +649,6 @@ function renderDataSettings(s, rules, { handle, targetAccount = view.account }) 
   $('aiHideHome').checked = !!rules.aiHideHome;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
-  $('aiExcludeBoard').checked = rules.aiExcludeBoard !== false;
   renderAiTagList();
 }
 
@@ -955,6 +954,15 @@ function syncFilterBtns() {
     fanBtn.setAttribute('aria-pressed', String(fanOn));
     fanBtn.setAttribute('aria-label', fanOn ? '已启用单向粉丝筛选，点击取消' : '只看单向粉丝');
   }
+  const botBtn = $('excludeAi');
+  if (botBtn) {
+    const showBot = Boolean(view.rules?.showAiTag);
+    const botOn = showBot && view.rules?.aiExcludeBoard !== false;
+    botBtn.hidden = !showBot;
+    botBtn.classList.toggle('on', botOn);
+    botBtn.setAttribute('aria-pressed', String(botOn));
+    botBtn.setAttribute('aria-label', botOn ? '已排除已标 BOT 账号，点击改为计入榜单' : '当前允许已标 BOT 进榜，点击排除');
+  }
 }
 
 $('blueOnly').addEventListener('click', () => {
@@ -970,6 +978,11 @@ $('relMutual').addEventListener('click', () => {
 $('relFan').addEventListener('click', () => {
   if (!view.rules) return;
   saveRules({ filterFan: !view.rules.filterFan });
+});
+
+$('excludeAi').addEventListener('click', () => {
+  if (!view.rules) return;
+  saveRules({ aiExcludeBoard: !(view.rules.aiExcludeBoard !== false) });
 });
 
 $('keepExport').addEventListener('click', async () => {
@@ -1004,7 +1017,6 @@ $('viewsFormat').addEventListener('change', (e) => saveRules({ viewsFormat: e.ta
 $('aiHideHome').addEventListener('change', (e) => saveRules({ aiHideHome: e.target.checked }));
 $('aiHideNotifications').addEventListener('change', (e) => saveRules({ aiHideNotifications: e.target.checked }));
 $('aiHideReplies').addEventListener('change', (e) => saveRules({ aiHideReplies: e.target.checked }));
-$('aiExcludeBoard').addEventListener('change', (e) => saveRules({ aiExcludeBoard: e.target.checked }));
 $('aiListSearch').addEventListener('input', renderAiTagList);
 $('tapInEnabled').addEventListener('change', (e) => saveRules({ tapInEnabled: e.target.checked }));
 $('tapOutEnabled').addEventListener('change', (e) => saveRules({ tapOutEnabled: e.target.checked }));

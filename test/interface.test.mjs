@@ -31,6 +31,9 @@ test('弹窗纯旁听精简布局：无主动补读/诊断面板/固定入口，
   assert.match(html, /id="debugLogClear"/);
   assert.ok(html.indexOf('id="exportBackupCard"') < html.indexOf('id="advanced"'), '导出与备份卡片应在高级折叠区之前');
   assert.ok(html.indexOf('id="advanced"') < html.indexOf('id="debugLog"'), '调试日志开关应收纳在高级折叠区内');
+  assert.match(html, /id="excludeAi"/, '榜单页筛选栏应包含「去 BOT」胶囊');
+  assert.ok(html.indexOf('id="relFan"') < html.indexOf('id="excludeAi"'), '「去 BOT」胶囊应排在「粉丝」之后');
+  assert.doesNotMatch(html, /id="aiExcludeBoard"/, '设置页不再重复保留「不计入回复榜」复选框');
   assert.doesNotMatch(popup, /pinned|openPinned|manualFetchIn|manualFetchOut|startBackfill|syncOutNow/);
   assert.doesNotMatch(popup, /diagnoseMentions|getDiagnostics/);
 

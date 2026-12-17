@@ -62,6 +62,10 @@
             <span>粉丝</span>
             <span class="filter-tip" role="tooltip">只看单向粉丝（他关注我、我未关注他）</span>
           </button>
+          <button type="button" id="excludeAi" class="filter-pill filter-bot" aria-pressed="false" aria-label="排除已标 BOT 账号" hidden>
+            <span>去 BOT</span>
+            <span class="filter-tip" role="tooltip">从榜单与小药丸中排除已标 AI / BOT 账号（全库搜索仍可见）</span>
+          </button>
         </div>
         <span class="toolbar-stat" id="boardHint" hidden></span>
       </div>
@@ -69,7 +73,7 @@
       <div class="tip" id="tip-board" hidden>
         <ul>
           <li><b>时间范围</b>：切换左上角仅重算本机已有数据，不发任何请求。</li>
-          <li><b>状态筛选</b>：「互关」与「粉丝（他关我、我未关他）」可多选合并查看全部关注我的人，并与「蓝 V」组合取交集；与时间范围一样持久化保存，同步作用于榜单与 X 页面小药丸，仅做筛选不修改底层数据，状态随日常刷 X 自动保鲜。</li>
+          <li><b>状态筛选</b>：「互关」与「粉丝（他关我、我未关他）」可多选合并查看全部关注我的人，并与「蓝 V」、开启 AI 标记后显示的「去 BOT（排除已标 BOT）」组合生效；均持久化保存，同步作用于榜单与 X 页面小药丸，仅做筛选不修改底层数据，状态随日常刷 X 自动保鲜。</li>
           <li><b>全库搜索</b>：输入名字或 @ID 可搜当前周期内全部互动成员，未上榜成员会标注「未上榜」并照常展示。</li>
           <li><b>查看明细</b>：点头像打开对方主页；点整行其余区域展开双方最近 50 条互动（点时间跳原帖）。</li>
           <li><b>数据备份</b>：JSON 备份与恢复在「设置 → 数据备份」。</li>
@@ -260,7 +264,7 @@
               <span class="feat-title">AI 账号标记与隐藏</span>
               <span class="feat-demo-ai" aria-hidden="true">🤖</span>
             </span>
-            <span class="feat-desc">推文菜单私密打标，可选隐藏与不计入榜单</span>
+            <span class="feat-desc">推文菜单私密打标，可选隐藏并在榜单中一键去 BOT</span>
           </span>
           <input type="checkbox" class="switch" id="showAiTag">
         </label>
@@ -268,7 +272,6 @@
           <label class="mini-check"><input type="checkbox" id="aiHideHome"><span>在首页时间线隐藏</span></label>
           <label class="mini-check"><input type="checkbox" id="aiHideNotifications"><span>在通知列表隐藏</span></label>
           <label class="mini-check"><input type="checkbox" id="aiHideReplies"><span>在帖子评论区隐藏</span></label>
-          <label class="mini-check"><input type="checkbox" id="aiExcludeBoard"><span>不计入回复榜</span></label>
           <details class="mini-fold" id="aiListFold">
             <summary id="aiListSummary">已标名单（0 人）</summary>
             <div class="ai-list-body">
