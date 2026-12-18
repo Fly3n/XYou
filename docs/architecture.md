@@ -27,7 +27,7 @@ X 页面自身网络响应
 | `src/content/rel.js` | 解析旁听数据里的关注关系、帖子归属、推文完整原文（`note_tweet` / 外链展开 / 媒体直链）、通知页 / 个人回复栏 / 本人主页帖子栏 / `CreateTweet` / `CreateNoteTweet` / 排期旁听数据（含加载期短缓冲）；仅放页面内存（`rel` / `tweets` / `convOwners` 各最多 8000 条、`tweetTexts` 最多 2000 条），纯事件驱动切号（`cookieStore` / `focus` / `visibilitychange`），不落盘、不发请求 | 改旁听字段、关系判断或原文提取 |
 | `src/content/page-core.js` | 页面共享轻量底座（`document_idle` 首个加载）：单次订阅分发 `snap:<account>`、合并常驻 `MutationObserver` 为单一按需观察器（无活跃模块或后台时 `disconnect`，不跨帧缓存 `article` 归属防虚拟滚动复用错人），收敛 `isInsideQuote` / `handleOf` / `tweetIdOf` / `isDarkPage` / `showToast` / `closeMenu` 公共工具 | 改共享页面工具或 DOM 观察调度 |
 | `src/content/schedule.js` | 发帖排期纯逻辑：可配置时间窗口与档位间隔（默认 `07:00–24:00` / 30 分钟档）、归档区间、硬防撞间距、中点均分 / 顺排、具体档 ±1–3 分钟微调与前后参考时间差；无 DOM / Chrome 依赖 | 改档位规则 |
-| `src/content/schedule-ui.js` | X 原生排期弹窗快捷档期条与发帖弹窗（`/compose/post`）顶部时间轴：按需挂载观察器，识别排期表单（`data-testid` 优先、语义兜底与新版 `x-web` Base UI 日历弹窗）及原创/引用发帖弹窗（排除回复框与草稿箱列表），排期弹窗默认常驻展示三段式时间轴（未选档时按「现在」计算，选档后切为「本条」），发帖弹窗同步展示「现在」时间轴；点击填入日期/时间，绝不代点确认或发布 | X 改排期/发帖弹窗结构 |
+| `src/content/schedule-ui.js` | X 原生排期弹窗快捷档期条：按需挂载观察器，识别原生表单（`data-testid` 优先、语义兜底与新版 `x-web` Base UI 日历弹窗）、上下空档切换、默认常驻三段式时间轴（未选档时按「现在」计算，选档后切为「本条」）、点击填入日期/时间，绝不代点确认或发布 | X 改排期弹窗结构 |
 | `src/content/content.js` | 账号识别、转发旁听响应、注入名次小药丸 / 关系（互 / 粉）/ 通知归属（`M`）标签（纯 DOM `createElementNS` 构造 SVG）、一次性 DOM 结构自检与扩展更新后旧页右下角轻提示；未启用账号断开观察器；X DOM 选择器集中在顶部 `SEL` | X 改页面结构 |
 | `src/content/share-copy.js` | 分享菜单注入「复制原文」：受账号启用状态与 `snap:<account>.show.shareCopy` 控制，仅在点击分享按钮后的短窗口内挂载观察器；优先读 `rel.js` 原文内存（`XIRRel.tweetText`），无则退回纯 DOM 解析；不发请求 | X 改分享菜单或推文 DOM |
 | `src/content/ai-tag.js` | 手动 AI 账号标记与隐藏：受 `snap:<account>.show.aiTag` 与 `aiTags` 列表控制，借用推文原生 `···` 菜单短窗口注入「标记为 AI / 取消 AI 标记」，在用户名旁挂 `AI` 小标，按开关在通知页/评论区通过 CSS 隐藏已标账号条目（不删除 React 节点），零请求 | X 改更多菜单或推文 DOM |
@@ -82,7 +82,7 @@ X 页面自身网络响应
 | **帖子详情页评论区** (`/status/<id>`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ❌ 不显示 | ✅ 显示 `🤖`；可选 CSS 隐藏回复 | ❌ 不显示（仅非回复主帖） | ✅ 底部操作栏点赞右侧（原生无浏览量时补显） |
 | **通知页** (`/notifications`) | ✅ 用户名行末尾 | ✅ 用户名行末尾（无悬浮） | ✅ 我帖子下全层级回复（无悬浮） | ✅ 显示 `🤖`；可选 CSS 隐藏条目 | ❌ 通知页多为回复 | ✅ 含操作栏的推文且原生无浏览量时补显 |
 | **个人主页资料卡** (`/<handle>`) | ❌ | ❌ | ❌ | ✅ 顶部资料卡用户名旁显示 `🤖`（不隐藏主页） | ❌ | ❌ |
-| **原生菜单与弹窗** | — | — | — | `···` 菜单插入「标记/取消 AI」 | — | 分享菜单顶部插入「复制原文」(`share-copy.js`)；排期弹窗插入快捷档期与常驻时间轴、发帖弹窗顶部插入「现在」时间轴(`schedule-ui.js`) |
+| **原生菜单与弹窗** | — | — | — | `···` 菜单插入「标记/取消 AI」 | — | 分享菜单顶部插入「复制原文」(`share-copy.js`)；排期弹窗插入快捷档期与常驻时间轴(`schedule-ui.js`) |
 
 ### 2. 官方 DOM 实测结构与双兼容策略
 

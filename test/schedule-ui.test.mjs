@@ -833,84 +833,7 @@ test('P2-6 & P2-7 & P2-9: 紧凑 AM/PM 解析、monthTrigger 优先年月、排�
   assert.deepEqual(pop2.state.selectedDate, { year: 2026, month: 12, day: 20 });
 });
 
-/** 构造贴合 live x-web 实测结构的发帖弹窗（左下角「帖子」按钮打开的 /compose/post）。 */
-function buildXWebComposeDialog(body, { withScheduleIcon = true } = {}) {
-  const dialog = new MockElement('div', { role: 'dialog', 'data-slot': 'xds-modal-surface', 'data-open': '' });
-  const scroller = new MockElement('div', { 'data-slot': 'xds-modal-scroller' });
-  const header = new MockElement('div', { 'data-slot': 'xds-modal-header' });
-  const modalBody = new MockElement('div', { 'data-slot': 'xds-modal-body' });
-  const wrap = new MockElement('div', { class: 'relative' });
-  const form = new MockElement('form', { class: 'flex flex-col gap-3' });
-  const textarea = new MockElement('textarea', { placeholder: '有什么新鲜事？' });
-  const toolbar = new MockElement('div', { class: 'toolbar' });
-  if (withScheduleIcon) {
-    const schedBtn = new MockElement('button', { 'aria-label': '预排期帖子', type: 'button' });
-    schedBtn.appendChild(new MockElement('svg', { 'data-icon': 'icon-calendar-schedule' }));
-    toolbar.appendChild(schedBtn);
-  }
-  form.append(textarea, toolbar);
-  wrap.appendChild(form);
-  modalBody.appendChild(wrap);
-  scroller.append(header, modalBody);
-  dialog.appendChild(scroller);
-  body.appendChild(dialog);
-  return { dialog, modalBody, wrap, form, textarea, toolbar };
-}
-
-function buildLegacyComposeDialog(body, { withScheduleBtn = true } = {}) {
-  const dialog = new MockElement('div', { role: 'dialog' });
-  const inner = new MockElement('div', { class: 'legacy-compose' });
-  const editorRow = new MockElement('div', { class: 'editor-row' });
-  const textarea = new MockElement('div', { 'data-testid': 'tweetTextarea_0', role: 'textbox', contenteditable: 'true' });
-  editorRow.appendChild(textarea);
-  const toolbar = new MockElement('div', { class: 'toolbar' });
-  if (withScheduleBtn) {
-    toolbar.appendChild(new MockElement('button', { 'data-testid': 'scheduleOption' }));
-  }
-  inner.append(editorRow, toolbar);
-  dialog.appendChild(inner);
-  body.appendChild(dialog);
-  return { dialog, inner, editorRow, textarea, toolbar };
-}
-
-test('发帖弹窗识别与挂载：兼容 x-web 与旧版发帖弹窗，排除回复框、草稿箱列表与排期弹窗', () => {
-  const { body, ui } = createHarness();
-
-  // 1) 新版 x-web 发帖弹窗：识别并挂载在 xds-modal-body 顶部（form 包裹容器之前）
-  const xweb = buildXWebComposeDialog(body, { withScheduleIcon: true });
-  const info1 = ui.findComposeDialog(xweb.dialog);
-  assert.ok(info1, '应识别 x-web 发帖弹窗');
-  assert.equal(info1.kind, 'xweb');
-  const bar1 = new MockElement('div', { class: 'xir-sched-compose' });
-  ui.mountComposeBar(xweb.dialog, info1, bar1);
-  assert.equal(xweb.modalBody.firstElementChild, bar1);
-  assert.equal(xweb.modalBody.children[1], xweb.wrap);
-
-  // 2) 旧版发帖弹窗：识别并挂载在编辑行上方
-  const legacy = buildLegacyComposeDialog(body, { withScheduleBtn: true });
-  const info2 = ui.findComposeDialog(legacy.dialog);
-  assert.ok(info2, '应识别旧版发帖弹窗');
-  assert.equal(info2.kind, 'legacy');
-  const bar2 = new MockElement('div', { class: 'xir-sched-compose' });
-  ui.mountComposeBar(legacy.dialog, info2, bar2);
-  assert.equal(legacy.inner.firstElementChild, bar2);
-  assert.equal(legacy.inner.children[1], legacy.editorRow);
-
-  // 3) 回复弹窗（有输入框但无排期按钮）必须排除
-  const reply = buildXWebComposeDialog(body, { withScheduleIcon: false });
-  assert.equal(ui.findComposeDialog(reply.dialog), null, '回复框不含排期按钮，不应识别为发帖弹窗');
-
-  // 4) 草稿箱列表弹窗（无输入框、无排期按钮）必须排除
-  const drafts = new MockElement('div', { role: 'dialog', 'data-slot': 'xds-modal-surface' }, '草稿箱列表');
-  body.appendChild(drafts);
-  assert.equal(ui.findComposeDialog(drafts), null, '草稿箱列表不应识别为发帖弹窗');
-
-  // 5) 排期日历弹窗本身必须排除
-  const pop = buildXWebSchedulePopover(body);
-  assert.equal(ui.findComposeDialog(pop.dialog), null, '排期日历弹窗本身不应被误识别为发帖弹窗');
-});
-
-test('排期弹窗默认常驻时间轴 + 发帖弹窗顶部「现在」时间轴与双弹窗共存/切换清理', async () => {
+test('排期弹窗默认常驻时间轴（未选档按「现在」展示，无记录显示「无」），且不注入普通发帖/评论弹窗', async () => {
   const now = Date.now();
   const prevPostTs = now - 20 * 60_000;
   const nextSchedTs = now + 45 * 60_000;
@@ -922,53 +845,40 @@ test('排期弹窗默认常驻时间轴 + 发帖弹窗顶部「现在」时间�
   });
   await new Promise((r) => setTimeout(r, 20));
 
-  // 1) 打开 x-web 发帖弹窗 -> 顶部立即挂载 .xir-sched-compose，展示 刚发 — 20 分钟 — [现在] — 45 分钟 — 下一条
-  const comp = buildXWebComposeDialog(body, { withScheduleIcon: true });
+  // 1) 打开普通发帖/评论弹窗 -> 不应注入任何排期面板或时间轴
+  const compDialog = new MockElement('div', { role: 'dialog', 'data-slot': 'xds-modal-surface', 'data-open': '' });
+  const compForm = new MockElement('form');
+  compForm.appendChild(new MockElement('textarea', { placeholder: '发布你的回复' }));
+  const schedBtn = new MockElement('button', { 'aria-label': '预排期帖子' });
+  schedBtn.appendChild(new MockElement('svg', { 'data-icon': 'icon-calendar-schedule' }));
+  compForm.appendChild(schedBtn);
+  compDialog.appendChild(compForm);
+  body.appendChild(compDialog);
   triggerDomMutation();
   await new Promise((r) => setTimeout(r, 25));
+  assert.equal(compDialog.querySelector('.xir-sched'), null, '普通发帖/评论弹窗不应注入排期面板');
+  assert.equal(compDialog.querySelector('.xir-sched-timeline'), null, '普通发帖/评论弹窗不应注入时间轴');
 
-  const composeBar = comp.dialog.querySelector('.xir-sched-compose');
-  assert.ok(composeBar, '发帖弹窗打开后应自动挂载时间轴');
-  assert.equal(comp.modalBody.firstElementChild, composeBar);
-  const compText = composeBar.textContent;
-  assert.ok(compText.includes('刚发'), `应展示刚发节点: ${compText}`);
-  assert.ok(compText.includes('20 分钟'), `应展示距刚发 20 分钟: ${compText}`);
-  assert.ok(compText.includes('现在'), `应展示现在节点: ${compText}`);
-  assert.ok(compText.includes('45 分钟'), `应展示距下一条 45 分钟: ${compText}`);
-  assert.ok(compText.includes('下一条'), `应展示下一条节点: ${compText}`);
-  assert.ok(composeBar.querySelector('.xir-sched-node.is-now'), '未选档期基准应使用 is-now 样式');
-
-  // 2) 同时打开排期弹窗 -> 两者共存；未选档期前排期弹窗内也默认展示三段式时间轴（以「现在」为基准）
+  // 2) 打开排期弹窗 -> 未选档期前默认常驻展示三段式时间轴（以「现在」为基准）
   const pop = buildXWebSchedulePopover(body);
   triggerDomMutation();
   await new Promise((r) => setTimeout(r, 25));
 
   const schedPanel = pop.dialog.querySelector('.xir-sched');
   assert.ok(schedPanel, '排期弹窗应正常挂载快捷档期面板');
-  assert.ok(comp.dialog.contains(composeBar), '打开排期弹窗时发帖弹窗的时间轴应保持共存');
   const schedTimeline = schedPanel.querySelector('.xir-sched-timeline');
   assert.ok(schedTimeline, '排期弹窗未选档期前应默认展示时间轴');
-  assert.ok(schedTimeline.textContent.includes('现在'), `未选档期前应以「现在」展示: ${schedTimeline.textContent}`);
-  assert.ok(schedTimeline.textContent.includes('刚发') && schedTimeline.textContent.includes('下一条'));
+  assert.ok(schedTimeline.querySelector('.xir-sched-node.is-now'), '未选档期基准应使用 is-now 样式');
+  const tText = schedTimeline.textContent;
+  assert.ok(tText.includes('刚发') && tText.includes('20 分钟'), `应展示刚发与 20 分钟间隔: ${tText}`);
+  assert.ok(tText.includes('现在'), `未选档期前应以「现在」展示: ${tText}`);
+  assert.ok(tText.includes('下一条') && tText.includes('45 分钟'), `应展示下一条与 45 分钟间隔: ${tText}`);
 
   // 3) 排期缓存清空后 -> 上一条与下一条侧自动回退显示「无」
   triggerStorageChange({
     'scheduled:uid-1': { newValue: { items: [], recentSent: [], syncedAt: now } },
     'lastPostAt:uid-1': { newValue: 0 },
   });
-  const emptyText = comp.dialog.querySelector('.xir-sched-compose').textContent;
-  assert.ok(emptyText.includes('上一条无') && emptyText.includes('下一条无'), `无记录时两侧应显示「无」: ${emptyText}`);
   const schedEmptyText = pop.dialog.querySelector('.xir-sched-timeline').textContent;
   assert.ok(schedEmptyText.includes('上一条无') && schedEmptyText.includes('下一条无'), `排期弹窗无记录时两侧应显示「无」: ${schedEmptyText}`);
-
-  // 4) 关闭排期弹窗不影响发帖弹窗；若同一弹窗容器被 X 切换为草稿箱（移除输入框与排期按钮），时间轴自动卸载
-  pop.dialog.remove();
-  triggerDomMutation();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(comp.dialog.contains(composeBar), true, '关闭排期弹窗不应误卸发帖弹窗时间轴');
-
-  comp.wrap.remove();
-  triggerDomMutation();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(comp.dialog.querySelector('.xir-sched-compose'), null, '原弹窗切换为非发帖内容（如草稿箱）时应自动卸载时间轴');
 });
