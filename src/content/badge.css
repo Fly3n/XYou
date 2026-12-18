@@ -167,8 +167,9 @@ article.xir-ai-hidden,
 [data-xir-c="purple"] { --xir-bg: #9333ea; --xir-fg: #fff; }
 [data-xir-c="gray"] { --xir-bg: #6b7280; --xir-fg: #fff; }
 
-/* ---- 发帖排期快捷档期条（嵌入 X 原生排期弹窗） ---- */
-.xir-sched {
+/* ---- 发帖排期快捷档期条（嵌入 X 原生排期弹窗）与发帖弹窗时间轴 ---- */
+.xir-sched,
+.xir-sched-compose {
   --xir-s-bg: #f7f9f9;
   --xir-s-bd: #cfd9de;
   --xir-s-fg: #0f1419;
@@ -177,17 +178,30 @@ article.xir-ai-hidden,
   --xir-s-slot-hover: #e8f5fd;
   --xir-s-busy-bg: #eff3f4;
   --xir-s-busy-fg: #9aa5ad;
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--xir-s-bd);
-  border-radius: 12px;
-  background: var(--xir-s-bg);
   color: var(--xir-s-fg);
   font: 13px/1.4 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
   box-sizing: border-box;
 }
 
-.xir-sched[data-xir-theme="dark"] {
+.xir-sched {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--xir-s-bd);
+  border-radius: 12px;
+  background: var(--xir-s-bg);
+}
+
+.xir-sched-compose {
+  margin: 0 0 10px;
+}
+
+.xir-sched-compose .xir-sched-timeline {
+  margin-bottom: 0;
+  background: var(--xir-s-bg);
+}
+
+.xir-sched[data-xir-theme="dark"],
+.xir-sched-compose[data-xir-theme="dark"] {
   --xir-s-bg: #16181c;
   --xir-s-bd: #2f3336;
   --xir-s-fg: #e7e9ea;
@@ -268,6 +282,18 @@ article.xir-ai-hidden,
 .xir-sched-node.is-current .xir-sched-node-label,
 .xir-sched-node.is-current .xir-sched-node-val {
   color: #16a34a;
+  font-weight: 700;
+}
+
+.xir-sched-node.is-now {
+  padding: 2px 8px;
+  border: 1px solid rgba(29, 155, 240, 0.42);
+  border-radius: 999px;
+  background: rgba(29, 155, 240, 0.12);
+}
+.xir-sched-node.is-now .xir-sched-node-label,
+.xir-sched-node.is-now .xir-sched-node-val {
+  color: #1d9bf0;
   font-weight: 700;
 }
 

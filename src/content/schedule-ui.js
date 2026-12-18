@@ -5,7 +5,7 @@
 (() => {
   if (typeof XIRSchedule === 'undefined') return;
 
-  // X 原生排期表单选择器（优先 legacy data-testid / 语义 <select>，再识别新版 x-web Base UI 日历弹窗）
+  // X 原生排期表单与发帖弹窗选择器（优先 legacy data-testid / 语义 <select>，再识别新版 x-web Base UI 弹窗）
   const SEL = {
     dialog: '[role="dialog"]',
     month: 'select[data-testid="scheduledDateSelectMonth"]',
@@ -14,6 +14,11 @@
     hour: 'select[data-testid="scheduledDateSelectHour"]',
     minute: 'select[data-testid="scheduledDateSelectMinute"]',
     ampm: 'select[data-testid="scheduledDateSelectAmPm"]',
+    xwebModalBody: '[data-slot="xds-modal-body"]',
+    xwebSchedIcon: 'svg[data-icon="icon-calendar-schedule"]',
+    xwebSchedUse: 'use[href="#icon-calendar-schedule"]',
+    legacySchedBtn: '[data-testid="scheduleOption"]',
+    legacyTextarea: '[data-testid="tweetTextarea_0"]',
   };
 
   const MAX_MONTH_STEPS = 24;
@@ -42,8 +47,13 @@
   let state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
   let activeDialog = null;
   let panel = null;
+  let panelRenderedMinute = -1;
   let dropOpen = false;
   let lastPicked = null; // { slotTs, filledTs }
+  let composeDialog = null;
+  let composeBar = null;
+  let composeRenderedMinute = -1;
+  let composeFocusHandler = null;
 
   // ---------- 识别 X 原生排期表单 ----------
 
@@ -222,7 +232,9 @@
   function isInsideSchedulePanel(el, rootDialog) {
     let cur = el;
     while (cur && cur !== rootDialog) {
-      if (cur.classList?.contains?.('xir-sched') || String(cur.className || '').split(/\s+/).includes('xir-sched')) {
+      const classes = String(cur.className || '').split(/\s+/);
+      if (cur.classList?.contains?.('xir-sched') || cur.classList?.contains?.('xir-sched-compose')
+        || classes.includes('xir-sched') || classes.includes('xir-sched-compose')) {
         return true;
       }
       cur = cur.parentElement;
@@ -307,6 +319,60 @@
 
   function findScheduleForm(dialog) {
     return findByTestId(dialog) || findBySemantics(dialog) || findXWebForm(dialog);
+  }
+
+  /**
+   * 识别 X 原生发帖弹窗（左下角「帖子」按钮打开的 /compose/post 弹窗，同时兼容新版 x-web 与旧版）：
+   * - 必须包含发帖输入框（x-web 为 textarea，旧版为 tweetTextarea_0 / role="textbox" / contenteditable）；
+   * - 必须包含原生排期按钮（x-web 为 icon-calendar-schedule，旧版为 scheduleOption），天然排除回复框、草稿箱列表与确认弹窗；
+   * - 排除排期日历弹窗本身。
+   */
+  function findComposeDialog(dialog) {
+    if (!dialog || findScheduleForm(dialog)) return null;
+    const inputs = [
+      ...dialog.querySelectorAll('textarea'),
+      ...dialog.querySelectorAll(SEL.legacyTextarea),
+      ...dialog.querySelectorAll('[role="textbox"]'),
+      ...dialog.querySelectorAll('[contenteditable="true"]'),
+    ];
+    const input = inputs.find((el) => !isInsideNestedDialog(el, dialog) && !isInsideSchedulePanel(el, dialog)) || null;
+    if (!input) return null;
+
+    const schedMarkers = [
+      ...dialog.querySelectorAll(SEL.xwebSchedIcon),
+      ...dialog.querySelectorAll(SEL.xwebSchedUse),
+      ...dialog.querySelectorAll(SEL.legacySchedBtn),
+    ];
+    const schedMarker = schedMarkers.find((el) => !isInsideNestedDialog(el, dialog) && !isInsideSchedulePanel(el, dialog)) || null;
+    if (!schedMarker) return null;
+    const scheduleBtn = closestButton(schedMarker, dialog) || schedMarker;
+
+    const modalBody = [...dialog.querySelectorAll(SEL.xwebModalBody)]
+      .find((el) => !isInsideNestedDialog(el, dialog)) || null;
+    return {
+      kind: modalBody ? 'xweb' : 'legacy',
+      dialog,
+      modalBody,
+      input,
+      scheduleBtn,
+    };
+  }
+
+  function mountComposeBar(dialog, info, el) {
+    if (info?.kind === 'xweb' && info.modalBody) {
+      info.modalBody.insertBefore(el, info.modalBody.firstElementChild);
+      return;
+    }
+    let cur = info?.input || null;
+    while (cur && cur.parentElement && cur.parentElement !== dialog) {
+      if (info?.scheduleBtn && cur.parentElement.contains(info.scheduleBtn)) {
+        cur.parentElement.insertBefore(el, cur);
+        return;
+      }
+      cur = cur.parentElement;
+    }
+    if (dialog.firstElementChild) dialog.firstElementChild.insertBefore(el, dialog.firstElementChild.firstElementChild);
+    else dialog.prepend(el);
   }
 
   function isHourListbox(box) {
@@ -820,11 +886,75 @@
     return { text: '点下方「已排期帖子」可同步已有排期', tone: 'muted' };
   }
 
+  /** 构造单行三段式时间轴：上一条（或刚发/已发） — 间隔 — [现在/本条] — 间隔 — 下一条。 */
+  function buildTimelineEl(targetTs, nowTs, { isNow = false } = {}) {
+    const { prev, next } = XIRSchedule.neighborSummary(targetTs, {
+      scheduled: state.items,
+      recentSent: state.recentSent,
+      lastPostAt: state.lastPostAt,
+      nowTs,
+    });
+    const timeline = document.createElement('div');
+    timeline.className = 'xir-sched-timeline';
+
+    const makeNode = (label, val, extraClass = '') => {
+      const node = document.createElement('span');
+      node.className = `xir-sched-node${extraClass ? ` ${extraClass}` : ''}`;
+      const l = document.createElement('span');
+      l.className = 'xir-sched-node-label';
+      l.textContent = label;
+      const v = document.createElement('span');
+      v.className = 'xir-sched-node-val';
+      v.textContent = val;
+      node.append(l, v);
+      return node;
+    };
+
+    const makeGap = (info) => {
+      const gap = document.createElement('span');
+      gap.className = `xir-sched-gap${info ? '' : ' is-empty'}`;
+      if (info) {
+        const text = document.createElement('span');
+        text.className = 'xir-sched-gap-text';
+        text.textContent = XIRSchedule.formatGap(info.gapMs);
+        gap.appendChild(text);
+      }
+      return gap;
+    };
+
+    timeline.append(
+      makeNode(
+        prev?.kind === 'post' ? '刚发' : prev?.kind === 'sent' ? '已发' : '上一条',
+        prev ? XIRSchedule.formatRefTime(prev.ts, targetTs) : '无',
+        prev ? '' : 'is-empty',
+      ),
+      makeGap(prev),
+      makeNode(isNow ? '现在' : '本条', XIRSchedule.formatTime(targetTs), isNow ? 'is-now' : 'is-current'),
+      makeGap(next),
+      makeNode(
+        '下一条',
+        next ? XIRSchedule.formatRefTime(next.ts, targetTs) : '无',
+        next ? 'is-right' : 'is-right is-empty',
+      ),
+    );
+    return timeline;
+  }
+
+  function renderComposeBar() {
+    if (!composeBar || !composeDialog) return;
+    const nowTs = Date.now();
+    composeRenderedMinute = Math.floor(nowTs / 60_000);
+    composeBar.dataset.xirTheme = isDarkPage() ? 'dark' : 'light';
+    composeBar.innerHTML = '';
+    composeBar.appendChild(buildTimelineEl(nowTs, nowTs, { isNow: true }));
+  }
+
   function renderPanel(form) {
     if (!panel || !activeDialog) return;
     panel.dataset.xirTheme = isDarkPage() ? 'dark' : 'light';
 
     const nowTs = Date.now();
+    panelRenderedMinute = Math.floor(nowTs / 60_000);
     const plan = XIRSchedule.buildSchedulePlan({
       nowTs,
       days: DAYS_AHEAD,
@@ -852,59 +982,10 @@
     head.append(title, stat);
     panel.appendChild(head);
 
-    // 选定时间后，单行三段式时间轴展示：上一条（或刚发/已发） — 间隔 — [本条] — 间隔 — 下一条
-    if (lastPicked?.ok) {
-      const { prev, next } = XIRSchedule.neighborSummary(lastPicked.filledTs, {
-        scheduled: state.items,
-        recentSent: state.recentSent,
-        lastPostAt: state.lastPostAt,
-        nowTs,
-      });
-      const timeline = document.createElement('div');
-      timeline.className = 'xir-sched-timeline';
-
-      const makeNode = (label, val, extraClass = '') => {
-        const node = document.createElement('span');
-        node.className = `xir-sched-node${extraClass ? ` ${extraClass}` : ''}`;
-        const l = document.createElement('span');
-        l.className = 'xir-sched-node-label';
-        l.textContent = label;
-        const v = document.createElement('span');
-        v.className = 'xir-sched-node-val';
-        v.textContent = val;
-        node.append(l, v);
-        return node;
-      };
-
-      const makeGap = (info) => {
-        const gap = document.createElement('span');
-        gap.className = `xir-sched-gap${info ? '' : ' is-empty'}`;
-        if (info) {
-          const text = document.createElement('span');
-          text.className = 'xir-sched-gap-text';
-          text.textContent = XIRSchedule.formatGap(info.gapMs);
-          gap.appendChild(text);
-        }
-        return gap;
-      };
-
-      timeline.append(
-        makeNode(
-          prev?.kind === 'post' ? '刚发' : prev?.kind === 'sent' ? '已发' : '上一条',
-          prev ? XIRSchedule.formatRefTime(prev.ts, lastPicked.filledTs) : '无',
-          prev ? '' : 'is-empty',
-        ),
-        makeGap(prev),
-        makeNode('本条', XIRSchedule.formatTime(lastPicked.filledTs), 'is-current'),
-        makeGap(next),
-        makeNode(
-          '下一条',
-          next ? XIRSchedule.formatRefTime(next.ts, lastPicked.filledTs) : '无',
-          next ? 'is-right' : 'is-right is-empty',
-        ),
-      );
-      panel.appendChild(timeline);
-    }
+    // 默认常驻三段式时间轴：未选档期时以「现在」为基准，选定档期后切换为「本条」对应时间与间隔
+    const picked = Boolean(lastPicked?.ok);
+    const targetTs = picked ? lastPicked.filledTs : nowTs;
+    panel.appendChild(buildTimelineEl(targetTs, nowTs, { isNow: !picked }));
 
     // 快捷上下空档切换：无上一档/下一档时自动置灰
     const freeSlots = XIRSchedule.availableSlots(plan);
@@ -986,33 +1067,109 @@
     panel?.remove();
     panel = null;
     activeDialog = null;
+    panelRenderedMinute = -1;
     dropOpen = false;
     lastPicked = null;
   }
 
+  function unmountCompose() {
+    if (composeDialog && composeFocusHandler) {
+      composeDialog.removeEventListener?.('focusin', composeFocusHandler);
+    }
+    composeBar?.remove();
+    composeBar = null;
+    composeDialog = null;
+    composeRenderedMinute = -1;
+    composeFocusHandler = null;
+  }
+
+  function unmountAll() {
+    unmount();
+    unmountCompose();
+  }
+
+  function refreshTimeIfStale() {
+    if (!enabled || XIRRel.session()?.account !== account) return;
+    const curMin = Math.floor(Date.now() / 60_000);
+    if (composeDialog && document.contains(composeDialog) && composeBar && curMin !== composeRenderedMinute) {
+      renderComposeBar();
+    }
+    if (activeDialog && document.contains(activeDialog) && panel && !lastPicked?.ok && curMin !== panelRenderedMinute) {
+      const form = findScheduleForm(activeDialog);
+      if (form) renderPanel(form);
+    }
+  }
+
   function scanDialogs() {
     if (!enabled || XIRRel.session()?.account !== account) {
-      if (panel) unmount();
+      if (panel || composeBar) unmountAll();
       return;
     }
     if (activeDialog && !document.contains(activeDialog)) unmount();
+    if (composeDialog && !document.contains(composeDialog)) unmountCompose();
+
+    let schedDialog = null;
+    let schedForm = null;
+    let compDialog = null;
+    let compInfo = null;
 
     for (const dialog of document.querySelectorAll(SEL.dialog)) {
-      const form = findScheduleForm(dialog);
-      if (!form) continue;
-      if (activeDialog === dialog && panel && dialog.contains(panel)) return;
+      if (!schedForm) {
+        const form = findScheduleForm(dialog);
+        if (form) {
+          schedDialog = dialog;
+          schedForm = form;
+          continue;
+        }
+      }
+      if (!compInfo) {
+        const info = findComposeDialog(dialog);
+        if (info) {
+          compDialog = dialog;
+          compInfo = info;
+        }
+      }
+    }
 
-      if (activeDialog || panel) unmount();
-      activeDialog = dialog;
-      panel = document.createElement('div');
-      panel.className = 'xir-sched';
-      mountPanel(dialog, form, panel);
+    if (!schedDialog && activeDialog) unmount();
+    if (!compDialog && composeDialog) unmountCompose();
 
-      // 纯读本机排期缓存与近期已发记录，零主动请求
-      loadLocalCache().then(() => {
-        if (activeDialog === dialog) renderPanel(form);
-      });
-      return;
+    const curMin = Math.floor(Date.now() / 60_000);
+
+    if (schedDialog && schedForm) {
+      if (activeDialog === schedDialog && panel && schedDialog.contains(panel)) {
+        if (!lastPicked?.ok && curMin !== panelRenderedMinute) renderPanel(schedForm);
+      } else {
+        if (activeDialog || panel) unmount();
+        activeDialog = schedDialog;
+        panel = document.createElement('div');
+        panel.className = 'xir-sched';
+        mountPanel(schedDialog, schedForm, panel);
+
+        // 纯读本机排期缓存与近期已发记录，零主动请求
+        loadLocalCache().then(() => {
+          if (activeDialog === schedDialog && enabled && XIRRel.session()?.account === account) renderPanel(schedForm);
+        });
+      }
+    }
+
+    if (compDialog && compInfo) {
+      if (composeDialog === compDialog && composeBar && compDialog.contains(composeBar)) {
+        if (curMin !== composeRenderedMinute) renderComposeBar();
+      } else {
+        if (composeDialog || composeBar) unmountCompose();
+        composeDialog = compDialog;
+        composeBar = document.createElement('div');
+        composeBar.className = 'xir-sched-compose';
+        mountComposeBar(compDialog, compInfo, composeBar);
+        composeFocusHandler = () => refreshTimeIfStale();
+        compDialog.addEventListener?.('focusin', composeFocusHandler);
+        renderComposeBar();
+
+        loadLocalCache().then(() => {
+          if (composeDialog === compDialog && enabled && XIRRel.session()?.account === account) renderComposeBar();
+        });
+      }
     }
   }
 
@@ -1040,7 +1197,7 @@
   function applySnap(snapVal, session) {
     const nextAcc = session?.account || null;
     if (nextAcc !== account) {
-      if (account || activeDialog || panel) unmount();
+      if (account || activeDialog || panel || composeDialog || composeBar) unmountAll();
       account = nextAcc;
       enabled = false;
       syncObserver();
@@ -1050,7 +1207,7 @@
     if (!account || !alive()) {
       enabled = false;
       syncObserver();
-      unmount();
+      unmountAll();
       return;
     }
     const next = snapVal?.show?.schedule === true;
@@ -1065,7 +1222,7 @@
           if (enabled && XIRRel.session()?.account === account) scanDialogs();
         });
       } else {
-        unmount();
+        unmountAll();
       }
     } else if (enabled && cfgChanged && activeDialog && document.contains(activeDialog)) {
       const form = findScheduleForm(activeDialog);
@@ -1089,17 +1246,32 @@
         const form = findScheduleForm(activeDialog);
         if (form) renderPanel(form);
       }
+      if (composeDialog && document.contains(composeDialog)) {
+        renderComposeBar();
+      }
     }
   });
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('focus', refreshTimeIfStale);
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refreshTimeIfStale();
+    });
+  }
 
   XIRPage.onSnap(applySnap);
 
   globalThis.XIRScheduleUI = {
     findScheduleForm,
+    findComposeDialog,
     findXWebForm,
     findClockSubDialog,
     readSelectedDateTime,
     mountPanel,
+    mountComposeBar,
+    buildTimelineEl,
     fillNativeForm,
     parseYearMonth,
     parseDateLabel,

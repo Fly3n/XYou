@@ -338,7 +338,7 @@ const XIRSchedule = (() => {
     let next = null;
     for (const item of scheduled) {
       if (!item || !Number.isFinite(item.executeAt)) continue;
-      if (item.executeAt < targetTs) {
+      if (item.executeAt < targetTs || (item.executeAt === targetTs && item.executeAt <= nowTs)) {
         const isSent = item.executeAt <= nowTs;
         if (isSent && targetTs - item.executeAt > DAY_WINDOW) continue;
         if (!prev || item.executeAt > prev.ts) {
@@ -350,13 +350,13 @@ const XIRSchedule = (() => {
     }
     for (const item of recentSent) {
       if (!item || !Number.isFinite(item.executeAt)) continue;
-      if (item.executeAt < targetTs && targetTs - item.executeAt <= DAY_WINDOW) {
+      if (item.executeAt <= targetTs && targetTs - item.executeAt <= DAY_WINDOW) {
         if (!prev || item.executeAt > prev.ts) {
           prev = { ts: item.executeAt, gapMs: targetTs - item.executeAt, kind: 'sent' };
         }
       }
     }
-    if (lastPostAt > 0 && lastPostAt < targetTs && targetTs - lastPostAt <= DAY_WINDOW) {
+    if (lastPostAt > 0 && lastPostAt <= targetTs && targetTs - lastPostAt <= DAY_WINDOW) {
       if (!prev || lastPostAt > prev.ts) {
         prev = { ts: lastPostAt, gapMs: targetTs - lastPostAt, kind: 'post' };
       }

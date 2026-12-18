@@ -24,7 +24,7 @@ const XIRPage = (() => {
     'analytics', 'media', 'highlights', 'likes', 'creator-studio',
     'premium_sign_up', 'logout', 'login', 'signup', 'account', 'tos', 'privacy',
   ]);
-  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
+  const OURS = '.xir-badge, .xir-chip, .xir-vel, .xir-views, .xir-sched, .xir-sched-compose, .xir-copy-item, .xir-ai-menu-item, .xir-toast, .xir-reload-toast';
 
   const alive = () => !!globalThis.chrome?.runtime?.id;
 

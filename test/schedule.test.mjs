@@ -241,6 +241,26 @@ test('排期冲突与安全间距：硬性 25 分钟防撞、优先贴合 30–4
   const staleInList = neighborSummary(at(14, 35), { scheduled: sentRecently, nowTs: at(14, 10) });
   assert.equal(staleInList.prev.kind, 'sent');
   assert.equal(formatGap(staleInList.prev.gapMs), '35 分钟');
+
+  // 以「现在」为基准（未选档期 / 发帖弹窗直发）：同时命中刚发主帖与下一条待发排期，含同刻 0 分钟边界
+  const nowSummary = neighborSummary(at(14, 10), {
+    scheduled: [{ id: 'next-1', executeAt: at(14, 45) }],
+    lastPostAt: at(13, 52),
+    nowTs: at(14, 10),
+  });
+  assert.equal(nowSummary.prev.kind, 'post');
+  assert.equal(formatGap(nowSummary.prev.gapMs), '18 分钟');
+  assert.equal(nowSummary.next.kind, 'scheduled');
+  assert.equal(formatGap(nowSummary.next.gapMs), '35 分钟');
+
+  const exactNowPost = neighborSummary(at(14, 10), {
+    scheduled: [],
+    lastPostAt: at(14, 10),
+    nowTs: at(14, 10),
+  });
+  assert.equal(exactNowPost.prev.kind, 'post');
+  assert.equal(formatGap(exactNowPost.prev.gapMs), '0 分钟');
+  assert.equal(exactNowPost.next, null);
 });
 
 test('排期可配置窗口与档位间隔：自定义起止小时与 15/60 分钟档防撞联动', () => {
