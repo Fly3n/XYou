@@ -14,7 +14,10 @@
     hour: 'select[data-testid="scheduledDateSelectHour"]',
     minute: 'select[data-testid="scheduledDateSelectMinute"]',
     ampm: 'select[data-testid="scheduledDateSelectAmPm"]',
+    legacyTextarea: '[data-testid="tweetTextarea_0"]',
   };
+
+  const EDIT_ACTION_RE = /^(清除|clear|クリア|지우기|移除|remove|更新|update|업데이트)$/i;
 
   const MAX_MONTH_STEPS = 24;
   const EN_MONTHS = {
@@ -45,6 +48,7 @@
   let panelRenderedMinute = -1;
   let dropOpen = false;
   let lastPicked = null; // { slotTs, filledTs }
+  let initialContext = null; // { isEdit, initialTs, initialDate, composeText }
 
   // ---------- 识别 X 原生排期表单 ----------
 
@@ -391,6 +395,9 @@
     if (!time) {
       const selOpt = form.timeListbox?.querySelector('[role="option"][aria-selected="true"]');
       if (selOpt) time = parseTimeLabel(selOpt.textContent);
+    }
+    if (!time && form.clockBtn) {
+      time = parseTimeLabel(form.clockBtn.textContent) || parseTimeLabel(form.clockBtn.getAttribute?.('aria-label'));
     }
 
     if (!date && !time) return null;
@@ -757,12 +764,85 @@
     return fillLegacyForm(form, targetTs);
   }
 
+  function isInsideRole(el, root, roles) {
+    let cur = el;
+    while (cur && cur !== root) {
+      if (roles.includes(cur.getAttribute?.('role'))) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  /** 判断排期弹窗是否处于修改已有排期的编辑态（出现「清除/更新」按钮；兼容嵌套 role="dialog" 壳层）。 */
+  function isEditScheduleDialog(dialog) {
+    if (!dialog) return false;
+    for (const btn of dialog.querySelectorAll('button')) {
+      if (isInsideSchedulePanel(btn, dialog)) continue;
+      if (isInsideRole(btn, dialog, ['grid', 'listbox'])) continue;
+      const label = String(btn.textContent || '').trim();
+      if (EDIT_ACTION_RE.test(label)) return true;
+    }
+    return false;
+  }
+
+  /** 只读采集页面上可见发帖框正文（排除排期弹窗与搜索框），辅助在多语/无精准分钟场景下定位改期条目。 */
+  function readComposeText(excludeDialog) {
+    const readFrom = (root) => {
+      if (!root) return '';
+      const candidates = [
+        ...root.querySelectorAll(SEL.legacyTextarea),
+        ...root.querySelectorAll('textarea'),
+        ...root.querySelectorAll('[role="textbox"]'),
+      ];
+      for (const el of candidates) {
+        if (excludeDialog && excludeDialog.contains?.(el)) continue;
+        if (isInsideRole(el, document.body, ['search', 'combobox'])) continue;
+        const raw = typeof el.value === 'string' && el.value ? el.value : (el.textContent || '');
+        const text = String(raw).trim();
+        if (text) return text;
+      }
+      return '';
+    };
+    for (const d of document.querySelectorAll(SEL.dialog)) {
+      if (d === excludeDialog || excludeDialog?.contains?.(d) || d.contains?.(excludeDialog)) continue;
+      const t = readFrom(d);
+      if (t) return t;
+    }
+    return readFrom(document.querySelector('main') || document.body);
+  }
+
+  function captureDialogContext(dialog, form) {
+    const sel = readSelectedDateTime(form);
+    const initialDate = sel && Number.isFinite(sel.year) && Number.isFinite(sel.month) && Number.isFinite(sel.day)
+      ? { year: sel.year, month: sel.month, day: sel.day }
+      : null;
+    return {
+      isEdit: isEditScheduleDialog(dialog),
+      initialTs: Number.isFinite(sel?.ts) ? sel.ts : null,
+      initialDate,
+      composeText: readComposeText(dialog),
+    };
+  }
+
+  function getEditingItem(nowTs) {
+    if (!initialContext) return null;
+    return XIRSchedule.findEditingItem(state.items, { ...initialContext, nowTs });
+  }
+
+  function getEffectiveScheduled(editingItem) {
+    if (!editingItem) return state.items;
+    return state.items.filter((x) => x !== editingItem && (!editingItem.id || x.id !== editingItem.id));
+  }
+
   // ---------- 渲染与交互 ----------
 
   const isDarkPage = () => XIRPage.isDarkPage();
 
-  function slotTooltip(slot) {
+  function slotTooltip(slot, editingItem = null, originSlotTs = null) {
     const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
+    if (!slot.occupied && editingItem && originSlotTs === slot.ts) {
+      return `原定档期（${XIRSchedule.formatTime(editingItem.executeAt)}），点击可重选此档或改选其他档期`;
+    }
     if (!slot.occupied) return `点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
     if (slot.tooClose) {
       return slot.items
@@ -776,8 +856,11 @@
 
   async function pickSlot(slot, form, closeDrop, mode = 'slot') {
     if (!slot || slot.occupied || XIRRel.session()?.account !== account || !enabled) return;
+    const nowTs = Date.now();
+    const editingItem = getEditingItem(nowTs);
+    const effectiveItems = getEffectiveScheduled(editingItem);
     const filledTs = XIRSchedule.pickJitteredTime(slot.ts, {
-      nowTs: Date.now(), scheduled: state.items, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode, config: scheduleConfig,
+      nowTs, scheduled: effectiveItems, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode, config: scheduleConfig,
     });
     if (!Number.isFinite(filledTs)) {
       lastPicked = null;
@@ -792,13 +875,14 @@
     renderPanel((activeDialog && findScheduleForm(activeDialog)) || form);
   }
 
-  function makeSlotButton(slot, form, inDropdown) {
+  function makeSlotButton(slot, form, inDropdown, editingItem = null, originSlotTs = null) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'xir-sched-slot' + (slot.isHour ? ' is-hour' : '') + (slot.occupied ? ' is-busy' : '');
+    if (!slot.occupied && editingItem && originSlotTs === slot.ts) btn.classList.add('is-origin');
     if (lastPicked && lastPicked.slotTs === slot.ts) btn.classList.add('is-picked');
     btn.textContent = slot.label;
-    btn.title = slotTooltip(slot);
+    btn.title = slotTooltip(slot, editingItem, originSlotTs);
     if (slot.occupied) {
       btn.disabled = true;
     } else {
@@ -811,20 +895,24 @@
     return btn;
   }
 
-  function statusSummary(nowTs) {
+  function statusSummary(nowTs, editingItem = null) {
     if (lastPicked && !lastPicked.ok) {
       const t = XIRSchedule.formatTime(lastPicked.filledTs);
       return { text: `未能自动填入，请手动选 ${t}`, tone: 'warn' };
+    }
+    if (editingItem) {
+      const otherCount = getEffectiveScheduled(editingItem).filter((x) => x.executeAt > nowTs).length;
+      return { text: `改期中（原 ${XIRSchedule.formatTime(editingItem.executeAt)}）· 其余 ${otherCount} 条待发`, tone: 'muted' };
     }
     const futureCount = state.items.filter((x) => x.executeAt > nowTs).length;
     if (state.syncedAt || futureCount > 0) return { text: `本地记录 · ${futureCount} 条待发`, tone: 'muted' };
     return { text: '点下方「已排期帖子」可同步已有排期', tone: 'muted' };
   }
 
-  /** 构造单行三段式时间轴：上一条（或刚发/已发） — 间隔 — [现在/本条] — 间隔 — 下一条。 */
-  function buildTimelineEl(targetTs, nowTs, { isNow = false } = {}) {
+  /** 构造单行三段式时间轴：上一条（或刚发/已发） — 间隔 — [现在/原定/本条] — 间隔 — 下一条。 */
+  function buildTimelineEl(targetTs, nowTs, { isNow = false, isOrigin = false, scheduled = state.items } = {}) {
     const { prev, next } = XIRSchedule.neighborSummary(targetTs, {
-      scheduled: state.items,
+      scheduled,
       recentSent: state.recentSent,
       lastPostAt: state.lastPostAt,
       nowTs,
@@ -857,6 +945,10 @@
       return gap;
     };
 
+    const centerLabel = isNow ? '现在' : isOrigin ? '原定' : '本条';
+    const centerVal = isOrigin ? XIRSchedule.formatRefTime(targetTs, nowTs) : XIRSchedule.formatTime(targetTs);
+    const centerClass = isNow ? 'is-now' : isOrigin ? 'is-origin' : 'is-current';
+
     timeline.append(
       makeNode(
         prev?.kind === 'post' ? '刚发' : prev?.kind === 'sent' ? '已发' : '上一条',
@@ -864,7 +956,7 @@
         prev ? '' : 'is-empty',
       ),
       makeGap(prev),
-      makeNode(isNow ? '现在' : '本条', XIRSchedule.formatTime(targetTs), isNow ? 'is-now' : 'is-current'),
+      makeNode(centerLabel, centerVal, centerClass),
       makeGap(next),
       makeNode(
         '下一条',
@@ -881,18 +973,34 @@
 
     const nowTs = Date.now();
     panelRenderedMinute = Math.floor(nowTs / 60_000);
+    if (!lastPicked && initialContext && !Number.isFinite(initialContext.initialTs)) {
+      initialContext = captureDialogContext(activeDialog, form);
+    }
+    const editingItem = getEditingItem(nowTs);
+    const effectiveItems = getEffectiveScheduled(editingItem);
+    const cfg = XIRSchedule.resolveConfig(scheduleConfig);
     const plan = XIRSchedule.buildSchedulePlan({
       nowTs,
       days: DAYS_AHEAD,
-      scheduled: state.items,
+      scheduled: effectiveItems,
       recentSent: state.recentSent,
       lastPostAt: state.lastPostAt,
       config: scheduleConfig,
     });
+    let originSlotTs = null;
+    if (editingItem) {
+      for (const g of plan.groups) {
+        const hit = g.slots.find((s) => XIRSchedule.conflictsFor(s.ts, [editingItem], cfg.conflictMs).length > 0);
+        if (hit) {
+          originSlotTs = hit.ts;
+          break;
+        }
+      }
+    }
     const primary = plan.primary;
     const inlineSlots = primary.slots.slice(0, INLINE_LIMIT);
     const hasMore = primary.slots.length > INLINE_LIMIT || plan.groups.length > 1;
-    const status = statusSummary(nowTs);
+    const status = statusSummary(nowTs, editingItem);
 
     panel.innerHTML = '';
 
@@ -908,14 +1016,20 @@
     head.append(title, stat);
     panel.appendChild(head);
 
-    // 默认常驻三段式时间轴：未选档期时以「现在」为基准，选定档期后切换为「本条」对应时间与间隔
+    // 默认常驻三段式时间轴：新建未选档时以「现在」为基准；改期未重选时以「原定」为基准；选定档期后切换为「本条」对应时间与间隔
     const picked = Boolean(lastPicked?.ok);
-    const targetTs = picked ? lastPicked.filledTs : nowTs;
-    panel.appendChild(buildTimelineEl(targetTs, nowTs, { isNow: !picked }));
+    const useOrigin = !picked && Boolean(editingItem);
+    const targetTs = picked ? lastPicked.filledTs : useOrigin ? editingItem.executeAt : nowTs;
+    panel.appendChild(buildTimelineEl(targetTs, nowTs, {
+      isNow: !picked && !useOrigin,
+      isOrigin: useOrigin,
+      scheduled: effectiveItems,
+    }));
 
-    // 快捷上下空档切换：无上一档/下一档时自动置灰
+    // 快捷上下空档切换：改期未选档时以原档位为锚点前后顺移，无上一档/下一档时自动置灰
     const freeSlots = XIRSchedule.availableSlots(plan);
-    const pickedIdx = lastPicked ? freeSlots.findIndex((s) => s.ts === lastPicked.slotTs) : -1;
+    const anchorSlotTs = lastPicked ? lastPicked.slotTs : originSlotTs;
+    const pickedIdx = anchorSlotTs != null ? freeSlots.findIndex((s) => s.ts === anchorSlotTs) : -1;
     const prevSlot = pickedIdx > 0 ? freeSlots[pickedIdx - 1] : null;
     const nextSlot = pickedIdx < 0 ? freeSlots[0] || null : freeSlots[pickedIdx + 1] || null;
     const nav = document.createElement('div');
@@ -948,7 +1062,7 @@
     // 直接排列行：当天最近几个半小时档 + 「更多档期 ▾」下拉按钮
     const row = document.createElement('div');
     row.className = 'xir-sched-row';
-    for (const slot of inlineSlots) row.appendChild(makeSlotButton(slot, form, false));
+    for (const slot of inlineSlots) row.appendChild(makeSlotButton(slot, form, false, editingItem, originSlotTs));
     if (hasMore) {
       const more = document.createElement('button');
       more.type = 'button';
@@ -979,7 +1093,7 @@
         dayTitle.textContent = i === 0 ? `${group.title} · 其余档期` : group.title;
         const grid = document.createElement('div');
         grid.className = 'xir-sched-grid';
-        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true));
+        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true, editingItem, originSlotTs));
         sec.append(dayTitle, grid);
         drop.appendChild(sec);
       }
@@ -996,6 +1110,7 @@
     panelRenderedMinute = -1;
     dropOpen = false;
     lastPicked = null;
+    initialContext = null;
   }
 
   function refreshTimeIfStale() {
@@ -1038,6 +1153,7 @@
 
     if (activeDialog || panel) unmount();
     activeDialog = schedDialog;
+    initialContext = captureDialogContext(schedDialog, schedForm);
     panel = document.createElement('div');
     panel.className = 'xir-sched';
     mountPanel(schedDialog, schedForm, panel);
@@ -1140,6 +1256,7 @@
     findXWebForm,
     findClockSubDialog,
     readSelectedDateTime,
+    isEditScheduleDialog,
     mountPanel,
     buildTimelineEl,
     fillNativeForm,

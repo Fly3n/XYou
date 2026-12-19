@@ -62,6 +62,21 @@ test('多账号启用、排期旁听与切号隔离（全程零主动请求）',
   assert.equal(createRes.ok, true);
   assert.ok(store['scheduled:uid-9'].items.some((x) => x.id === 'sched-new' && x.text === '新增测试排期'));
 
+  // 修改已有排期时间（scheduleTweetUpdateMutation）：必须用新 executeAt 覆盖旧时间，并保留已有非空正文
+  const tUpdated = tCreate + 3_600_000;
+  const updateRes = await pageSend({
+    type: 'xir:postEvent',
+    op: 'scheduleTweetUpdateMutation',
+    at: Date.now(),
+    req: JSON.stringify({ variables: { scheduled_tweet_id: 'sched-new', execute_at: Math.floor(tUpdated / 1000) } }),
+    res: JSON.stringify({ data: { scheduledtweet_put: 'Done' } }),
+  }, 9);
+  assert.equal(updateRes.ok, true);
+  const updatedItem = store['scheduled:uid-9'].items.find((x) => x.id === 'sched-new');
+  assert.ok(updatedItem, '修改排期后条目仍存在');
+  assert.equal(updatedItem.executeAt, Math.floor(tUpdated / 1000) * 1000, '修改排期后本地 executeAt 必须更新为新时间');
+  assert.equal(updatedItem.text, '新增测试排期', '修改排期载荷未带正文时保留原正文');
+
   const delRes = await pageSend({
     type: 'xir:postEvent',
     op: 'DeleteScheduledTweet',

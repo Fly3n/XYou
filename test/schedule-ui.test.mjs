@@ -19,20 +19,23 @@ class MockElement {
     this.disabled = false;
     this._text = text;
     this.listeners = new Map();
+    this._classSet = new Set();
     this.classList = {
-      _set: new Set(),
       add: (...cls) => {
-        for (const c of cls) this.classList._set.add(c);
-        this.className = [...this.classList._set].join(' ');
+        for (const c of cls) if (c) this._classSet.add(c);
       },
-      contains: (c) => this.classList._set.has(c),
+      contains: (c) => this._classSet.has(c),
     };
-    this.className = '';
     for (const [k, v] of Object.entries(attrs)) {
       if (k === 'disabled') this.disabled = Boolean(v);
       else if (k === 'class') this.className = v;
       else this.setAttribute(k, v);
     }
+  }
+
+  get className() { return [...this._classSet].join(' '); }
+  set className(v) {
+    this._classSet = new Set(String(v || '').split(/\s+/).filter(Boolean));
   }
 
   get firstElementChild() { return this.children[0] || null; }
@@ -197,7 +200,13 @@ class MockSelect extends MockElement {
   }
 }
 
-function createHarness({ storageData = {} } = {}) {
+function createHarness({ storageData = {}, nowTs = null } = {}) {
+  const DateImpl = Number.isFinite(nowTs)
+    ? class FakeDate extends Date {
+      constructor(...args) { super(...(args.length ? args : [nowTs])); }
+      static now() { return nowTs; }
+    }
+    : Date;
   const body = new MockElement('body');
   const document = {
     body,
@@ -245,8 +254,8 @@ function createHarness({ storageData = {} } = {}) {
       },
     },
     requestAnimationFrame: (fn) => setTimeout(fn, 0),
-    performance: { now: () => Date.now() },
-    Date,
+    performance: { now: () => DateImpl.now() },
+    Date: DateImpl,
     Math,
     Number,
     String,
@@ -881,4 +890,84 @@ test('排期弹窗默认常驻时间轴（未选档按「现在」展示，无�
   });
   const schedEmptyText = pop.dialog.querySelector('.xir-sched-timeline').textContent;
   assert.ok(schedEmptyText.includes('上一条无') && schedEmptyText.includes('下一条无'), `排期弹窗无记录时两侧应显示「无」: ${schedEmptyText}`);
+});
+
+test('改期模式自动排除自身原档期：不把自己算作前一条、不误锁原档/相邻档，新建排期不受影响', async () => {
+  const at = (h, m) => new Date(2026, 11, 20, h, m, 0, 0).getTime();
+  const nowTs = at(13, 0);
+  const { body, triggerDomMutation } = createHarness({
+    nowTs,
+    storageData: {
+      'scheduled:uid-1': {
+        items: [
+          { id: 'self-1400', executeAt: at(14, 2), text: '原定两点发布的草稿' },
+          { id: 'other-1600', executeAt: at(16, 1), text: '四点已有排期' },
+        ],
+        recentSent: [],
+        syncedAt: nowTs,
+      },
+      'lastPostAt:uid-1': 0,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+
+  // 1) 编辑态排期弹窗（模拟草稿箱打开原定 14:02 的排期，含「清除」「更新」按钮与嵌套 role="dialog" 壳层）
+  const outer = new MockElement('div', { role: 'dialog' });
+  const leg = buildLegacyScheduleDialog(outer, { withTestId: false, use12h: false });
+  leg.year.value = '2026';
+  leg.month.value = '12';
+  leg.day.value = '20';
+  leg.hour.value = '14';
+  leg.minute.value = '2';
+  const headerBar = new MockElement('div');
+  headerBar.append(new MockElement('button', {}, '清除'), new MockElement('button', {}, '更新'));
+  leg.container.prepend(headerBar);
+  body.appendChild(outer);
+  triggerDomMutation();
+  await new Promise((r) => setTimeout(r, 25));
+
+  const panel = outer.querySelector('.xir-sched');
+  assert.ok(panel, '编辑态排期弹窗应正常挂载快捷档期面板');
+  assert.ok(panel.querySelector('.xir-sched-stat').textContent.includes('改期中（原 14:02）'), '顶栏应明确标出正在修改原定 14:02 的排期');
+
+  // 未重选档期前：时间轴以「原定 14:02」为基准，且上一条为「无」（不把自己当上一条）、下一条为 16:01
+  const beforeTl = panel.querySelector('.xir-sched-timeline').textContent;
+  assert.ok(beforeTl.includes('上一条无'), `改期初始时间轴上一条应为无: ${beforeTl}`);
+  assert.ok(beforeTl.includes('原定14:02'), `改期初始时间轴应以原定 14:02 展示: ${beforeTl}`);
+  assert.ok(beforeTl.includes('下一条16:01'), `改期初始时间轴下一条应为 16:01: ${beforeTl}`);
+
+  // 14:00 原档位标为 is-origin 且仍可点击（非 is-busy 置灰），16:00 其他排期仍置灰
+  const slots = panel.querySelectorAll('.xir-sched-slot');
+  const slot1400 = slots.find((b) => b.textContent === '14:00');
+  const slot1500 = slots.find((b) => b.textContent === '15:00');
+  const slot1600 = slots.find((b) => b.textContent === '16:00');
+  assert.ok(slot1400 && !slot1400.disabled && slot1400.classList.contains('is-origin'), '原定 14:00 档应轻标 is-origin 且允许点回');
+  assert.ok(slot1500 && !slot1500.disabled, '15:00 档应可用');
+  assert.ok(slot1600 && slot1600.disabled, '其他帖子的 16:00 档仍应保持已占用置灰');
+
+  // 点击 15:00 改期后：时间轴绝不把原 14:02 算作「距前面 1 小时」，上一条保持「无」，下一条为 16:01
+  slot1500.click();
+  await new Promise((r) => setTimeout(r, 380));
+  const afterTl = panel.querySelector('.xir-sched-timeline').textContent;
+  assert.ok(afterTl.includes('上一条无'), `改选 15:00 后不得把原 14:02 算作前一条: ${afterTl}`);
+  assert.ok(!afterTl.includes('14:02'), `改选 15:00 后时间轴不得出现原 14:02: ${afterTl}`);
+  assert.ok(afterTl.includes('下一条16:01'), `改选 15:00 后下一条应为 16:01: ${afterTl}`);
+
+  // 2) 新建排期弹窗（无「清除」「更新」按钮）：即使 X 默认初始时间碰巧也是 14:02，绝不误排除已有排期
+  outer.remove();
+  triggerDomMutation();
+  const newLeg = buildLegacyScheduleDialog(body, { withTestId: false, use12h: false });
+  newLeg.year.value = '2026';
+  newLeg.month.value = '12';
+  newLeg.day.value = '20';
+  newLeg.hour.value = '14';
+  newLeg.minute.value = '2';
+  newLeg.container.prepend(new MockElement('button', {}, '确认'));
+  triggerDomMutation();
+  await new Promise((r) => setTimeout(r, 25));
+
+  const newPanel = newLeg.dialog.querySelector('.xir-sched');
+  const newSlot1400 = newPanel.querySelectorAll('.xir-sched-slot').find((b) => b.textContent === '14:00');
+  assert.equal(newSlot1400.disabled, true, '新建排期时 14:00 已有排期必须保持已占用置灰，绝不误排除');
+  assert.ok(newPanel.querySelector('.xir-sched-timeline').textContent.includes('下一条14:02'), '新建排期时间轴仍应将 14:02 视为下一条');
 });

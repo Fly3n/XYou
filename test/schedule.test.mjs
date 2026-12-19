@@ -392,3 +392,52 @@ test('排期界面观察器生命周期：关闭或切出账号时必须 disconn
   assert.equal(observing, false, '停用或切出账号后 dialogObserver 必须停止观察');
   assert.ok(disconnectCount > beforeDisconnect, '应显式调用 dialogObserver.disconnect()');
 });
+
+test('改期识别 findEditingItem：编辑态准确排除自身原排期，新建态绝不误排除其他排期', () => {
+  const { findEditingItem } = globalThis.XIRSchedule;
+  const at = (h, m, dayOffset = 0) => new Date(2026, 11, 20 + dayOffset, h, m, 0, 0).getTime();
+  const nowTs = at(13, 0);
+  const items = [
+    { id: 'past', executeAt: at(12, 30), text: '已过点排期' },
+    { id: 's1', executeAt: at(14, 2), text: '两点原本要发的帖子正文' },
+    { id: 's2', executeAt: at(16, 5), text: '四点的另一条帖子' },
+  ];
+
+  // 1) 编辑态 + 同分钟匹配：即使正文已被用户修改或为空，仍准确命中 s1
+  assert.equal(findEditingItem(items, { isEdit: true, initialTs: at(14, 2), composeText: '刚改过文案', nowTs })?.id, 's1');
+  assert.equal(findEditingItem(items, { isEdit: true, initialTs: at(14, 2), composeText: '', nowTs })?.id, 's1');
+
+  // 2) 新建态（非编辑态）：即使 X 默认填的初始时间碰巧撞上已有排期，只要正文不一致就绝不误排除
+  assert.equal(findEditingItem(items, { isEdit: false, initialTs: at(14, 2), composeText: '', nowTs }), null);
+  assert.equal(findEditingItem(items, { isEdit: false, initialTs: at(14, 2), composeText: '全新帖子', nowTs }), null);
+  // 非编辑态但时间+正文均完全匹配（兼容未知语种/无清除按钮的新弹窗）：允许命中
+  assert.equal(findEditingItem(items, { isEdit: false, initialTs: at(14, 2), composeText: '两点原本要发的帖子正文', nowTs })?.id, 's1');
+
+  // 3) 同一分钟有两条排期时，优先命中正文一致的那一条
+  const dupMin = [
+    { id: 'a', executeAt: at(14, 2), text: '第一条' },
+    { id: 'b', executeAt: at(14, 2), text: '第二条' },
+  ];
+  assert.equal(findEditingItem(dupMin, { isEdit: true, initialTs: at(14, 2), composeText: '第二条', nowTs })?.id, 'b');
+
+  // 4) 编辑态未读出精确分钟（如 x-web 非整刻时间）但有日期 + 正文：按同日正文匹配
+  assert.equal(
+    findEditingItem(items, {
+      isEdit: true,
+      initialTs: null,
+      initialDate: { year: 2026, month: 12, day: 20 },
+      composeText: '两点原本要发的帖子正文',
+      nowTs,
+    })?.id,
+    's1',
+  );
+
+  // 5) 编辑态下弹窗已改过一次时间但尚未保存回 X 又重开排期：唯一正文仍可命中
+  assert.equal(
+    findEditingItem(items, { isEdit: true, initialTs: at(15, 1), composeText: '两点原本要发的帖子正文', nowTs })?.id,
+    's1',
+  );
+
+  // 6) 已过点条目绝不误匹配
+  assert.equal(findEditingItem(items, { isEdit: true, initialTs: at(12, 30), composeText: '已过点排期', nowTs }), null);
+});

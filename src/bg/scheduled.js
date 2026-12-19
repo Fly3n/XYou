@@ -18,9 +18,7 @@ function dedupeSort(list) {
     if (!validEntry(item)) continue;
     const id = String(item.id ?? item.executeAt);
     const prev = byKey.get(id);
-    if (!prev || (!prev.text && item.text)) {
-      byKey.set(id, { id, executeAt: item.executeAt, text: item.text || '' });
-    }
+    byKey.set(id, { id, executeAt: item.executeAt, text: item.text || prev?.text || '' });
   }
   return [...byKey.values()].sort((a, b) => a.executeAt - b.executeAt);
 }

@@ -364,6 +364,58 @@ const XIRSchedule = (() => {
     return { prev, next };
   }
 
+  const normalizeSnippet = (raw) => (typeof raw === 'string' ? [...raw.replace(/\s+/g, ' ').trim()].slice(0, 60).join('') : '');
+
+  /**
+   * 识别当前正在修改的已有排期条目（草稿箱/已排期帖子改期时排除其自身原时间，避免把旧时间算作相邻排期或防撞冲突）。
+   * 仅匹配未来待发项（executeAt > nowTs）；新建排期时绝不误排除其他排期。
+   */
+  function findEditingItem(scheduled = [], { isEdit = false, initialTs = null, initialDate = null, composeText = '', nowTs = 0 } = {}) {
+    const candidates = (scheduled || []).filter((x) => x && Number.isFinite(x.executeAt) && (!nowTs || x.executeAt > nowTs));
+    if (!candidates.length) return null;
+    const normCompose = normalizeSnippet(composeText);
+    const textMatches = (item) => {
+      const t = normalizeSnippet(item.text);
+      return Boolean(t && normCompose && t === normCompose);
+    };
+    const sameDay = (ts, date) => {
+      if (!date || !Number.isFinite(date.year) || !Number.isFinite(date.month) || !Number.isFinite(date.day)) return false;
+      const d = new Date(ts);
+      return d.getFullYear() === date.year && d.getMonth() + 1 === date.month && d.getDate() === date.day;
+    };
+
+    // 1) 同分钟精确匹配：编辑态直接命中（多条同分优先正文一致）；非编辑态仅在正文也一致时命中（兼容未识别按钮文案的新版/多语弹窗）
+    if (Number.isFinite(initialTs)) {
+      const targetMin = Math.floor(initialTs / MIN_MS);
+      const byTime = candidates.filter((x) => Math.floor(x.executeAt / MIN_MS) === targetMin);
+      if (byTime.length) {
+        const both = byTime.find(textMatches);
+        if (both) return both;
+        if (isEdit) return byTime[0];
+      }
+    }
+
+    if (!isEdit) return null;
+
+    // 2) 编辑态未读出精确分钟但读出了日期（如 x-web 15 分钟列表未高亮非整刻时间）：同日优先正文匹配，或同日唯一项且无正文冲突
+    if (!Number.isFinite(initialTs) && initialDate) {
+      const onDay = candidates.filter((x) => sameDay(x.executeAt, initialDate));
+      if (onDay.length) {
+        const byText = onDay.find(textMatches);
+        if (byText) return byText;
+        if (onDay.length === 1 && (!normCompose || !normalizeSnippet(onDay[0].text))) return onDay[0];
+      }
+    }
+
+    // 3) 编辑态下弹窗已改过时间但尚未保存回 X 又重开排期弹窗：正文足够明确且全库唯一匹配时仍识别为同一条
+    if (normCompose.length >= 6) {
+      const byText = candidates.filter(textMatches);
+      if (byText.length === 1) return byText[0];
+    }
+
+    return null;
+  }
+
   return {
     STEP_MIN,
     START_MIN,
@@ -387,6 +439,7 @@ const XIRSchedule = (() => {
     availableSlots,
     neighborSummary,
     pickJitteredTime,
+    findEditingItem,
   };
 })();
 if (typeof globalThis !== 'undefined') globalThis.XIRSchedule = XIRSchedule;

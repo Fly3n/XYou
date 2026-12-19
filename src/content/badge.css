@@ -283,6 +283,18 @@ article.xir-ai-hidden,
   font-weight: 700;
 }
 
+.xir-sched-node.is-origin {
+  padding: 2px 8px;
+  border: 1px dashed rgba(29, 155, 240, 0.55);
+  border-radius: 999px;
+  background: rgba(29, 155, 240, 0.08);
+}
+.xir-sched-node.is-origin .xir-sched-node-label,
+.xir-sched-node.is-origin .xir-sched-node-val {
+  color: #1d9bf0;
+  font-weight: 700;
+}
+
 .xir-sched-gap {
   flex: 1 1 24px;
   min-width: 18px;
@@ -398,7 +410,14 @@ article.xir-ai-hidden,
   color: #1d9bf0;
 }
 
+.xir-sched-slot.is-origin {
+  border-style: dashed;
+  border-color: rgba(29, 155, 240, 0.72);
+  color: #1d9bf0;
+}
+
 .xir-sched-slot.is-picked {
+  border-style: solid;
   border-color: #1d9bf0;
   background: #1d9bf0;
   color: #fff;
