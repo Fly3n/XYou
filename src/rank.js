@@ -5,8 +5,7 @@ export const WINDOWS = [7, 15, 30, 60, 90]; // 榜单范围（天）：榜单、
 export const KEEP_DAYS = 90; // 本机数据保存多久，和最长的榜单范围一致；更早的每天自动清掉
 export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上方提示「快到期了，先备份」
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'gray']; // 色值在 content/badge.css
-export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4 }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色
-export const SCHEDULE_STEPS = [15, 30, 60, 90, 120]; // 排期档位可选间隔（分钟）
+export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4, scheduleStepMin: [15, 240] }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色；排期每档 15–240 分钟
 
 /**
  * 榜单口径和标签颜色的默认值，用户可在弹窗「设置」里改，「恢复默认」回到这里（不含 windowDays）。
@@ -97,7 +96,10 @@ function cleanScheduleConfig(raw = {}) {
   const start = clampInt(raw.scheduleStartHour, [0, 23], DEFAULT_RULES.scheduleStartHour);
   const endRaw = clampInt(raw.scheduleEndHour, [1, 24], DEFAULT_RULES.scheduleEndHour);
   const end = endRaw > start ? endRaw : Math.min(24, start + 1);
-  const step = SCHEDULE_STEPS.includes(Number(raw.scheduleStepMin)) ? Number(raw.scheduleStepMin) : DEFAULT_RULES.scheduleStepMin;
+  const rawStep = raw.scheduleStepMin;
+  const step = rawStep !== '' && rawStep !== null && rawStep !== undefined
+    ? clampInt(rawStep, LIMITS.scheduleStepMin, DEFAULT_RULES.scheduleStepMin)
+    : DEFAULT_RULES.scheduleStepMin;
   return { scheduleStartHour: start, scheduleEndHour: end, scheduleStepMin: step };
 }
 

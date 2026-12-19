@@ -36,7 +36,11 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(cleanRules({ viewsFormat: 'en' }).viewsFormat, 'en');
   assert.equal(cleanRules({ viewsFormat: 'bad' }).viewsFormat, 'zh');
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
-  assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 30], '非法起止小时与间隔自动修正');
+  assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 45], '非法起止小时自动修正，合法自定义分钟间隔保留');
+  assert.equal(cleanRules({ scheduleStepMin: 5 }).scheduleStepMin, 15, '低于 15 分钟夹回到下限 15');
+  assert.equal(cleanRules({ scheduleStepMin: 999 }).scheduleStepMin, 240, '高于 240 分钟夹回到上限 240');
+  assert.equal(cleanRules({ scheduleStepMin: '' }).scheduleStepMin, 30, '空值回退默认 30 分钟');
+  assert.equal(cleanRules({ scheduleStepMin: 'abc' }).scheduleStepMin, 30, '非法字符回退默认 30 分钟');
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showShareCopy, false);
   assert.equal(cleanRules({ topN: 3 }).topN, 10);

@@ -299,13 +299,8 @@
           </span>
           <span class="sched-opt-group">
             <span class="dim-label">每档</span>
-            <select id="scheduleStepMin" aria-label="排期档位间隔">
-              <option value="15">15 分钟</option>
-              <option value="30">30 分钟</option>
-              <option value="60">1 小时</option>
-              <option value="90">1.5 小时</option>
-              <option value="120">2 小时</option>
-            </select>
+            <input type="number" id="scheduleStepMin" min="15" max="240" step="1" inputmode="numeric" aria-label="排期档位间隔（分钟）">
+            <span class="dim-label">分钟</span>
           </span>
         </div>
       </section>

@@ -63,7 +63,7 @@ X 页面自身网络响应
 ## 关键实现约定
 
 - **账号识别与会话隔离**：新账号数据键为 `uid-<用户 ID>`，升级旧账号沿用原键；启用状态独立于 `tapInEnabled` / `tapOutEnabled` 旁听开关。页面层仅旁听已启用会话，切号清空页面内存缓存；每次旁听上报均经 `senderAccount` 核验 `userId` 与 `activation`。
-- **规则校验单点化**：默认值、上下限与合法化集中在 `src/rank.js`（`DEFAULT_RULES`、`LIMITS`、`SCHEDULE_STEPS`、`cleanRules`）；读出与写入时统一走 `cleanRules`，「恢复默认」只重置 `topN`、`minCount`、`tiers`、`baseColor`。
+- **规则校验单点化**：默认值、上下限与合法化集中在 `src/rank.js`（`DEFAULT_RULES`、`LIMITS`、`cleanRules`）；读出与写入时统一走 `cleanRules`，「恢复默认」只重置 `topN`、`minCount`、`tiers`、`baseColor`。
 - **标签渲染与显示开关**：`rank.js` `COLORS` 对应 `src/content/badge.css` `[data-xir-c]`（实心底色+固定字色，不随 X 主题变；弹窗复用该 CSS）。名次小药丸、关系小标（`互`/`粉`）与归属标（`M`）均不显示悬浮提示（规则说明集中在弹窗设置页 `?`）；推文浏览量使用纯 CSS 即时浮层显示精确查看数。`show`（`rank` / `out` / `rel` / `place` / `shareCopy` / `aiTag` / `views` / `velocity` / `schedule`）与 `scheduleConfig` 随快照下发。
 - **弹窗交互约定**：小问号使用 `<button class="q" data-tip="id">` + `<div class="tip" id="id" hidden>`，由 `popup.js` 单一事件委托处理；列表行仅头像是外链，点击行其余区域展开双方最近 50 条互动明细；搜索基于当前周期全库（`allRows`），未上榜项标注「未上榜」；全部危险操作改用内联二次确认，零原生 `alert`/`confirm`。
 - **扩展更新后的三处刷新提示**：不再静默调用 `chrome.tabs.reload()` 刷新用户页面，改由旧 X 页面右下角可关闭轻提示、弹窗顶部「立即刷新」按钮与扩展工具栏 `↻` 角标三处联动，仅在用户主动点击时刷新。

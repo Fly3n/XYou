@@ -1011,7 +1011,14 @@ $('scheduleEndHour').addEventListener('change', (e) => {
   const start = Number($('scheduleStartHour').value);
   saveRules({ scheduleEndHour: end, ...(start >= end ? { scheduleStartHour: Math.max(0, end - 1) } : {}) });
 });
-$('scheduleStepMin').addEventListener('change', (e) => saveRules({ scheduleStepMin: Number(e.target.value) }));
+$('scheduleStepMin').addEventListener('change', (e) => {
+  const raw = e.target.value.trim();
+  const [lo, hi] = LIMITS.scheduleStepMin;
+  const n = raw === '' ? DEFAULT_RULES.scheduleStepMin : Math.round(Number(raw));
+  const step = Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : DEFAULT_RULES.scheduleStepMin;
+  e.target.value = String(step);
+  saveRules({ scheduleStepMin: step });
+});
 
 for (const k of SHOW_KEYS) {
   $(k)?.addEventListener('change', (e) => saveRules({ [k]: e.target.checked }));

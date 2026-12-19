@@ -971,3 +971,34 @@ test('改期模式自动排除自身原档期：不把自己算作前一条、�
   assert.equal(newSlot1400.disabled, true, '新建排期时 14:00 已有排期必须保持已占用置灰，绝不误排除');
   assert.ok(newPanel.querySelector('.xir-sched-timeline').textContent.includes('下一条14:02'), '新建排期时间轴仍应将 14:02 视为下一条');
 });
+
+test('过点补发当前档（方案 A）：15:04 打开半小时档显示 15:00+ 且点击后顺延填入 15:09–15:14', async () => {
+  const at = (h, m) => new Date(2026, 11, 20, h, m, 0, 0).getTime();
+  const nowTs = at(15, 4);
+  const { body, triggerDomMutation } = createHarness({
+    nowTs,
+    storageData: {
+      'scheduled:uid-1': { items: [], recentSent: [], syncedAt: nowTs },
+      'lastPostAt:uid-1': at(14, 0),
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+
+  const leg = buildLegacyScheduleDialog(body, { withTestId: false, use12h: false });
+  triggerDomMutation();
+  await new Promise((r) => setTimeout(r, 25));
+
+  const panel = leg.dialog.querySelector('.xir-sched');
+  const slots = panel.querySelectorAll('.xir-sched-slot');
+  assert.equal(slots[0].textContent, '15:00+', '过点仍在归属宽限期内的首档应轻标为 15:00+');
+  assert.ok(slots[0].classList.contains('is-late'), '过点补发首档应带 is-late 类');
+  assert.ok(slots[0].title.includes('补发 15:00 档') && slots[0].title.includes('15:09'), `提示应说明顺延至 15:09 附近: ${slots[0].title}`);
+  assert.equal(slots[1].textContent, '15:30');
+
+  slots[0].click();
+  await new Promise((r) => setTimeout(r, 380));
+  const filledHour = Number(leg.hour.value);
+  const filledMin = Number(leg.minute.value);
+  assert.equal(filledHour, 15);
+  assert.ok(filledMin >= 9 && filledMin <= 14, `点击 15:00+ 应顺延填入 15:09–15:14，实际 15:${filledMin}`);
+});

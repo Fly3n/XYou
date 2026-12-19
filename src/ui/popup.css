@@ -185,6 +185,13 @@ button.danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
+.sched-opts input[type="number"] {
+  width: 52px;
+  padding: 2px 6px;
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .switch-main {
   flex: 1 1 auto;
   min-width: 0;

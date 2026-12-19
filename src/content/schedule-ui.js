@@ -838,10 +838,18 @@
 
   const isDarkPage = () => XIRPage.isDarkPage();
 
-  function slotTooltip(slot, editingItem = null, originSlotTs = null) {
+  function slotDisplayLabel(slot) {
+    return slot.late && !slot.occupied ? `${slot.label}+` : slot.label;
+  }
+
+  function slotTooltip(slot, editingItem = null, originSlotTs = null, earliestTs = 0) {
     const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) {
       return `原定档期（${XIRSchedule.formatTime(editingItem.executeAt)}），点击可重选此档或改选其他档期`;
+    }
+    if (!slot.occupied && slot.late) {
+      const targetHint = earliestTs ? XIRSchedule.formatTime(earliestTs) : '5 分钟后';
+      return `补发 ${slot.label} 档（将顺延至 ${targetHint} 附近，仍归属本档且距相邻排期 ≥ ${gapMin} 分钟）`;
     }
     if (!slot.occupied) return `点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
     if (slot.tooClose) {
@@ -875,14 +883,15 @@
     renderPanel((activeDialog && findScheduleForm(activeDialog)) || form);
   }
 
-  function makeSlotButton(slot, form, inDropdown, editingItem = null, originSlotTs = null) {
+  function makeSlotButton(slot, form, inDropdown, editingItem = null, originSlotTs = null, earliestTs = 0) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'xir-sched-slot' + (slot.isHour ? ' is-hour' : '') + (slot.occupied ? ' is-busy' : '');
+    if (!slot.occupied && slot.late) btn.classList.add('is-late');
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) btn.classList.add('is-origin');
     if (lastPicked && lastPicked.slotTs === slot.ts) btn.classList.add('is-picked');
-    btn.textContent = slot.label;
-    btn.title = slotTooltip(slot, editingItem, originSlotTs);
+    btn.textContent = slotDisplayLabel(slot);
+    btn.title = slotTooltip(slot, editingItem, originSlotTs, earliestTs);
     if (slot.occupied) {
       btn.disabled = true;
     } else {
@@ -979,6 +988,7 @@
     const editingItem = getEditingItem(nowTs);
     const effectiveItems = getEffectiveScheduled(editingItem);
     const cfg = XIRSchedule.resolveConfig(scheduleConfig);
+    const earliestTs = XIRSchedule.earliestAllowedTs(nowTs, state.lastPostAt, state.recentSent, effectiveItems, cfg.postBufferMs);
     const plan = XIRSchedule.buildSchedulePlan({
       nowTs,
       days: DAYS_AHEAD,
@@ -1039,7 +1049,7 @@
     prevBtn.className = 'xir-sched-step';
     prevBtn.textContent = '← 上一档';
     prevBtn.disabled = !prevSlot;
-    prevBtn.title = prevSlot ? `切到上一个可用空档（${prevSlot.label}）` : '没有更早的可用空档';
+    prevBtn.title = prevSlot ? `切到上一个可用空档（${slotDisplayLabel(prevSlot)}）` : '没有更早的可用空档';
     prevBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1050,7 +1060,7 @@
     nextBtn.className = 'xir-sched-step is-primary';
     nextBtn.textContent = '下一空档 →';
     nextBtn.disabled = !nextSlot;
-    nextBtn.title = nextSlot ? `自动选择下一个安全空档（${nextSlot.label} 附近）` : '今明两天已无可用空档';
+    nextBtn.title = nextSlot ? `自动选择下一个安全空档（${slotDisplayLabel(nextSlot)} 附近）` : '今明两天已无可用空档';
     nextBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1062,7 +1072,7 @@
     // 直接排列行：当天最近几个半小时档 + 「更多档期 ▾」下拉按钮
     const row = document.createElement('div');
     row.className = 'xir-sched-row';
-    for (const slot of inlineSlots) row.appendChild(makeSlotButton(slot, form, false, editingItem, originSlotTs));
+    for (const slot of inlineSlots) row.appendChild(makeSlotButton(slot, form, false, editingItem, originSlotTs, earliestTs));
     if (hasMore) {
       const more = document.createElement('button');
       more.type = 'button';
@@ -1093,7 +1103,7 @@
         dayTitle.textContent = i === 0 ? `${group.title} · 其余档期` : group.title;
         const grid = document.createElement('div');
         grid.className = 'xir-sched-grid';
-        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true, editingItem, originSlotTs));
+        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true, editingItem, originSlotTs, earliestTs));
         sec.append(dayTitle, grid);
         drop.appendChild(sec);
       }
