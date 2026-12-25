@@ -526,4 +526,60 @@ test('重点窗口 priorityWindows：支持区间与单节点，且切换每档�
   const plain = buildDaySlots({ nowTs: at(7, 0), dayOffset: 0 });
   assert.equal(plain.slots.some((s) => s.priority), false);
   assert.equal(isPrioritySlot(1200, []), false);
+
+  // 4) 跨午夜重点窗口（23:00–次日 02:00）：跨零点与 24:00 均精准命中
+  const overnightPw = [{ startMin: 23 * 60, endMin: 2 * 60 }];
+  assert.equal(isPrioritySlot(22 * 60 + 30, overnightPw), false);
+  assert.equal(isPrioritySlot(23 * 60, overnightPw), true);
+  assert.equal(isPrioritySlot(24 * 60, overnightPw), true);
+  assert.equal(isPrioritySlot(0, overnightPw), true);
+  assert.equal(isPrioritySlot(2 * 60, overnightPw), true);
+  assert.equal(isPrioritySlot(2 * 60 + 30, overnightPw), false);
+});
+
+test('跨午夜排期窗口（17:00–次日 12:00）：凌晨余档不漏、休眠区跳过、跨零点步进连贯且边界防越界', () => {
+  const { buildDaySlots, buildSchedulePlan, pickJitteredTime } = globalThis.XIRSchedule;
+  const at = (h, m, dayOffset = 0) => new Date(2026, 11, 20 + dayOffset, h, m, 0, 0).getTime();
+  const cfg30 = { startHour: 17, endHour: 12, stepMin: 30, priorityWindows: [{ startMin: 23 * 60, endMin: 2 * 60 }] };
+
+  // 1) 凌晨 02:00 打开：包含昨晚开启的本轮余档（02:00+..12:00），跳过 12:00–17:00 休眠区，再接今晚 17:00..23:30
+  const at2am = buildDaySlots({ nowTs: at(2, 0), dayOffset: 0, config: cfg30 });
+  const labels2am = at2am.slots.map((s) => s.label);
+  assert.equal(labels2am[0], '02:00');
+  assert.equal(at2am.slots[0].late, true);
+  assert.ok(labels2am.includes('12:00'), '应包含 12:00 上界档');
+  assert.ok(!labels2am.includes('12:30') && !labels2am.includes('16:30'), '休眠区 12:00–17:00 不应生成档位');
+  assert.equal(labels2am[labels2am.indexOf('12:00') + 1], '17:00', '12:00 之后直接接 17:00');
+  assert.equal(labels2am[labels2am.length - 1], '23:30');
+  // 跨午夜重点窗口（23:00–次日 02:00）命中 02:00 与 23:00/23:30
+  assert.deepEqual(at2am.slots.filter((s) => s.priority).map((s) => s.label), ['02:00', '23:00', '23:30']);
+
+  // 2) 休眠区 14:00 打开：今天直接从 17:00 开始到 23:30，明天从 00:00 到 12:00 再接 17:00..23:30
+  const plan14 = buildSchedulePlan({ nowTs: at(14, 0), days: 2, config: cfg30 });
+  assert.equal(plan14.groups[0].slots[0].label, '17:00');
+  assert.equal(plan14.groups[0].slots[plan14.groups[0].slots.length - 1].label, '23:30');
+  assert.equal(plan14.groups[1].slots[0].label, '00:00');
+  assert.ok(plan14.groups[1].slots.some((s) => s.label === '12:00'));
+  assert.ok(!plan14.groups[1].slots.some((s) => s.label === '14:00'));
+
+  // 3) 窗口首尾防越界 + 零点中间可自由微调
+  const slot17 = plan14.groups[0].slots[0];
+  const slot00 = plan14.groups[1].slots[0];
+  const slot12 = plan14.groups[1].slots.find((s) => s.label === '12:00');
+  for (const r of [0, 0.5, 0.99]) {
+    const p17 = pickJitteredTime(slot17.ts, { nowTs: at(14, 0), windowMin: slot17.windowMin, windowMax: slot17.windowMax, random: () => r, mode: 'slot', config: cfg30 });
+    assert.ok(p17 >= at(17, 0) && p17 <= at(17, 3), `17:00 档不得早于 17:00，实际 ${new Date(p17).toTimeString()}`);
+    const p12 = pickJitteredTime(slot12.ts, { nowTs: at(14, 0), windowMin: slot12.windowMin, windowMax: slot12.windowMax, random: () => r, mode: 'slot', config: cfg30 });
+    assert.ok(p12 >= at(11, 57, 1) && p12 <= at(12, 0, 1), `次日 12:00 档不得晚于 12:00，实际 ${new Date(p12).toTimeString()}`);
+  }
+  const p00Early = pickJitteredTime(slot00.ts, { nowTs: at(14, 0), random: () => 0, mode: 'slot', config: cfg30 });
+  const p00Late = pickJitteredTime(slot00.ts, { nowTs: at(14, 0), random: () => 0.99, mode: 'slot', config: cfg30 });
+  assert.ok(p00Early >= at(23, 57, 0) && p00Early < at(0, 0, 1), `00:00 档应允许向前微调到 23:57–23:59，实际 ${new Date(p00Early).toISOString()}`);
+  assert.ok(p00Late > at(0, 0, 1) && p00Late <= at(0, 3, 1), `00:00 档应允许向后微调到 00:01–00:03，实际 ${new Date(p00Late).toISOString()}`);
+
+  // 4) 跨午夜 + 45 分钟步长：23:45 下一档应直接是次日 00:30（不重置到 00:00 撞车）
+  const cfg45 = { startHour: 17, endHour: 12, stepMin: 45 };
+  const plan45 = buildSchedulePlan({ nowTs: at(22, 0), days: 2, config: cfg45 });
+  assert.deepEqual(plan45.groups[0].slots.map((s) => s.label), ['22:15', '23:00', '23:45']);
+  assert.equal(plan45.groups[1].slots[0].label, '00:30', '45 分钟步长跨零点后首档应为 00:30 而非 00:00');
 });

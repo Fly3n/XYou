@@ -43,9 +43,9 @@ export const DEFAULT_RULES = {
   showVelocity: false, // 推文流速角标总开关（新账号默认关闭）
   showSchedule: false, // 发帖排期快捷档期总开关（新账号默认关闭，老账号保留原设置）
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
-  scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
+  scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00；小于起始小时表示跨午夜至次日）
   scheduleStepMin: 30, // 排期每档间隔（分钟，默认 30）
-  schedulePriorityWindows: [], // 排期重点时间窗口列表（[{ startMin, endMin }]，0–1440，起止相同为单节点）
+  schedulePriorityWindows: [], // 排期重点时间窗口列表（[{ startMin, endMin }]，0–1440；endMin < startMin 为跨午夜，相等为单节点）
   debugLog: false, // 调试日志开关（默认关闭；开启后保留 72 小时全链路日志）
 };
 
@@ -105,9 +105,8 @@ function cleanSchedulePriorityWindows(raw) {
   for (const w of raw) {
     if (!w || typeof w !== 'object') continue;
     const startMin = parseMin(w.startMin);
-    const endRaw = parseMin(w.endMin);
-    if (startMin === null || endRaw === null) continue;
-    const endMin = endRaw >= startMin ? endRaw : startMin;
+    const endMin = parseMin(w.endMin);
+    if (startMin === null || endMin === null) continue;
     const key = `${startMin}-${endMin}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -120,7 +119,7 @@ function cleanSchedulePriorityWindows(raw) {
 function cleanScheduleConfig(raw = {}) {
   const start = clampInt(raw.scheduleStartHour, [0, 23], DEFAULT_RULES.scheduleStartHour);
   const endRaw = clampInt(raw.scheduleEndHour, [1, 24], DEFAULT_RULES.scheduleEndHour);
-  const end = endRaw > start ? endRaw : Math.min(24, start + 1);
+  const end = endRaw !== start ? endRaw : Math.min(24, start + 1);
   const rawStep = raw.scheduleStepMin;
   const step = rawStep !== '' && rawStep !== null && rawStep !== undefined
     ? clampInt(rawStep, LIMITS.scheduleStepMin, DEFAULT_RULES.scheduleStepMin)

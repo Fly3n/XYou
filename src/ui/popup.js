@@ -644,7 +644,7 @@ function renderDataSettings(s, rules, { handle, targetAccount = view.account }) 
 
   $('scheduleOpts').hidden = !rules.showSchedule;
   $('scheduleStartHour').value = String(rules.scheduleStartHour);
-  $('scheduleEndHour').value = String(rules.scheduleEndHour);
+  syncScheduleEndOptions(rules.scheduleStartHour, rules.scheduleEndHour);
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
   renderPriorityWindows(rules);
 
@@ -655,6 +655,22 @@ function renderDataSettings(s, rules, { handle, targetAccount = view.account }) 
   renderAiTagList();
 }
 
+function syncScheduleEndOptions(startHour, selectedEndHour) {
+  const endSelect = $('scheduleEndHour');
+  if (!endSelect) return;
+  const opts = [];
+  for (let h = startHour + 1; h <= 24; h++) {
+    opts.push({ value: h, label: `${pad(h)}:00` });
+  }
+  for (let h = 1; h < startHour; h++) {
+    opts.push({ value: h, label: `次日 ${pad(h)}:00` });
+  }
+  endSelect.replaceChildren(
+    ...opts.map((o) => el('option', { value: String(o.value), textContent: o.label, selected: o.value === selectedEndHour })),
+  );
+  if (opts.some((o) => o.value === selectedEndHour)) endSelect.value = String(selectedEndHour);
+}
+
 // ---------- 设置页：排期重点窗口 ----------
 
 const PRIORITY_TIME_PRESETS = [
@@ -662,6 +678,7 @@ const PRIORITY_TIME_PRESETS = [
   { startMin: 480, endMin: 570 },   // 08:00–09:30
   { startMin: 720, endMin: 810 },   // 12:00–13:30
   { startMin: 1080, endMin: 1170 }, // 18:00–19:30
+  { startMin: 1320, endMin: 60 },   // 22:00–次日 01:00（跨午夜英文区常见高峰）
   { startMin: 600, endMin: 660 },   // 10:00–11:00
   { startMin: 900, endMin: 960 },   // 15:00–16:00
   { startMin: 1320, endMin: 1410 }, // 22:00–23:30
@@ -689,21 +706,60 @@ function makeMinuteSelect(currentMin, ariaLabel, onChange) {
   return select;
 }
 
-function pickNextPriorityPreset(existing, startHour, endHour) {
-  const used = new Set(existing.map((w) => `${w.startMin}-${w.endMin}`));
+function makePriorityEndSelect(startMin, currentEndMin, onChange) {
+  const sameDay = [];
+  const nextDay = [];
+  for (let m = 0; m <= 1440; m += 15) {
+    if (m >= startMin) sameDay.push(m);
+    else if (!(startMin === 1440 && m === 0)) nextDay.push(m);
+  }
+  if (Number.isInteger(currentEndMin) && currentEndMin >= 0 && currentEndMin <= 1440) {
+    if (currentEndMin >= startMin && !sameDay.includes(currentEndMin)) {
+      sameDay.push(currentEndMin);
+      sameDay.sort((a, b) => a - b);
+    } else if (currentEndMin < startMin && !nextDay.includes(currentEndMin)) {
+      nextDay.push(currentEndMin);
+      nextDay.sort((a, b) => a - b);
+    }
+  }
+  const opts = [
+    ...sameDay.map((m) => el('option', { value: String(m), textContent: fmtMinuteOfDay(m), selected: m === currentEndMin })),
+    ...nextDay.map((m) => el('option', { value: String(m), textContent: `次日 ${fmtMinuteOfDay(m)}`, selected: m === currentEndMin })),
+  ];
+  const select = el('select', { ariaLabel: '重点窗口结束时间' }, opts);
+  select.addEventListener('change', () => onChange(Number(select.value)));
+  return select;
+}
+
+function isPresetInMainWindow(preset, startHour, endHour) {
   const winStart = startHour * 60;
   const winEnd = endHour * 60;
+  const spansMidnight = endHour < startHour;
+  if (!spansMidnight) {
+    return preset.startMin <= preset.endMin && preset.startMin >= winStart && preset.endMin <= winEnd;
+  }
+  const inOvernight = (m) => m >= winStart || m <= winEnd;
+  if (preset.startMin <= preset.endMin) {
+    return (preset.startMin >= winStart && preset.endMin <= 1440) || (preset.startMin >= 0 && preset.endMin <= winEnd);
+  }
+  return inOvernight(preset.startMin) && inOvernight(preset.endMin);
+}
+
+function pickNextPriorityPreset(existing, startHour, endHour) {
+  const used = new Set(existing.map((w) => `${w.startMin}-${w.endMin}`));
   const inRange = PRIORITY_TIME_PRESETS.find(
-    (p) => p.startMin >= winStart && p.endMin <= winEnd && !used.has(`${p.startMin}-${p.endMin}`),
+    (p) => isPresetInMainWindow(p, startHour, endHour) && !used.has(`${p.startMin}-${p.endMin}`),
   );
   if (inRange) return inRange;
   const anyPreset = PRIORITY_TIME_PRESETS.find((p) => !used.has(`${p.startMin}-${p.endMin}`));
   if (anyPreset) return anyPreset;
-  for (let m = winStart; m <= winEnd; m += 30) {
-    const end = Math.min(winEnd, m + 60);
-    if (!used.has(`${m}-${end}`)) return { startMin: m, endMin: end };
+  const winStart = startHour * 60;
+  for (let off = 0; off < 1440; off += 30) {
+    const startMin = (winStart + off) % 1440;
+    const endMin = (startMin + 60) % 1440;
+    if (!used.has(`${startMin}-${endMin}`)) return { startMin, endMin };
   }
-  return { startMin: winStart, endMin: Math.min(1440, winStart + 60) };
+  return { startMin: winStart, endMin: (winStart + 60) % 1440 };
 }
 
 function renderPriorityWindows(rules) {
@@ -718,7 +774,7 @@ function renderPriorityWindows(rules) {
   if (!container) return;
   if (!list.length) {
     container.replaceChildren(
-      el('p', { className: 'sched-priority-empty', textContent: '未设置（添加后在排期弹窗以醒目颜色高亮，起止相同即为单节点）' }),
+      el('p', { className: 'sched-priority-empty', textContent: '未设置（添加后在排期弹窗以醒目颜色高亮，支持跨次日，起止相同为单节点）' }),
     );
     return;
   }
@@ -727,13 +783,13 @@ function renderPriorityWindows(rules) {
     ...list.map((w, idx) => {
       const startSel = makeMinuteSelect(w.startMin, '重点窗口开始时间', (nextStart) => {
         const next = list.map((it, j) => (
-          j === idx ? { startMin: nextStart, endMin: Math.max(nextStart, it.endMin) } : it
+          j === idx ? { startMin: nextStart, endMin: it.endMin } : it
         ));
         saveRules({ schedulePriorityWindows: next });
       });
-      const endSel = makeMinuteSelect(w.endMin, '重点窗口结束时间', (nextEnd) => {
+      const endSel = makePriorityEndSelect(w.startMin, w.endMin, (nextEnd) => {
         const next = list.map((it, j) => (
-          j === idx ? { startMin: Math.min(it.startMin, nextEnd), endMin: nextEnd } : it
+          j === idx ? { startMin: it.startMin, endMin: nextEnd } : it
         ));
         saveRules({ schedulePriorityWindows: next });
       });
@@ -1094,22 +1150,20 @@ $('keepExport').addEventListener('click', async () => {
   $('exportBackupCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 
-// 初始化排期起止小时下拉选项（00:00–23:00 与 01:00–24:00）
+// 初始化排期起止小时下拉选项（开始 00:00–23:00，结束按开始时间动态列出当天与次日整点）
 $('scheduleStartHour').replaceChildren(
   ...Array.from({ length: 24 }, (_, h) => el('option', { value: String(h), textContent: `${pad(h)}:00` })),
 );
-$('scheduleEndHour').replaceChildren(
-  ...Array.from({ length: 24 }, (_, i) => el('option', { value: String(i + 1), textContent: `${pad(i + 1)}:00` })),
-);
+syncScheduleEndOptions(DEFAULT_RULES.scheduleStartHour, DEFAULT_RULES.scheduleEndHour);
 $('scheduleStartHour').addEventListener('change', (e) => {
   const start = Number(e.target.value);
-  const end = Number($('scheduleEndHour').value);
-  saveRules({ scheduleStartHour: start, ...(end <= start ? { scheduleEndHour: Math.min(24, start + 1) } : {}) });
+  const curEnd = Number($('scheduleEndHour').value);
+  const nextEnd = curEnd === start ? Math.min(24, start + 1) : curEnd;
+  syncScheduleEndOptions(start, nextEnd);
+  saveRules({ scheduleStartHour: start, ...(curEnd === start ? { scheduleEndHour: nextEnd } : {}) });
 });
 $('scheduleEndHour').addEventListener('change', (e) => {
-  const end = Number(e.target.value);
-  const start = Number($('scheduleStartHour').value);
-  saveRules({ scheduleEndHour: end, ...(start >= end ? { scheduleStartHour: Math.max(0, end - 1) } : {}) });
+  saveRules({ scheduleEndHour: Number(e.target.value) });
 });
 $('scheduleStepMin').addEventListener('change', (e) => {
   const raw = e.target.value.trim();

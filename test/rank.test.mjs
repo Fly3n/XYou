@@ -35,17 +35,19 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.deepEqual(r, { windowDays: 7, filterBlue: false, filterMutual: false, filterFan: false, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showViews: false, viewsFormat: 'zh', showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, schedulePriorityWindows: [], tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   assert.equal(cleanRules({ viewsFormat: 'en' }).viewsFormat, 'en');
   assert.equal(cleanRules({ viewsFormat: 'bad' }).viewsFormat, 'zh');
-  const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
-  assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [20, 21, 45], '非法起止小时自动修正，合法自定义分钟间隔保留');
+  const sched = cleanRules({ scheduleStartHour: 17, scheduleEndHour: 12, scheduleStepMin: 45 });
+  assert.deepEqual([sched.scheduleStartHour, sched.scheduleEndHour, sched.scheduleStepMin], [17, 12, 45], '跨午夜窗口（17:00–次日 12:00）与自定义分钟间隔应原样保留');
+  const sameHour = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 20 });
+  assert.deepEqual([sameHour.scheduleStartHour, sameHour.scheduleEndHour], [20, 21], '起止小时相同时自动顺延 1 小时');
   assert.equal(cleanRules({ scheduleStepMin: 5 }).scheduleStepMin, 15, '低于 15 分钟夹回到下限 15');
   assert.equal(cleanRules({ scheduleStepMin: 999 }).scheduleStepMin, 240, '高于 240 分钟夹回到上限 240');
   assert.equal(cleanRules({ scheduleStepMin: '' }).scheduleStepMin, 30, '空值回退默认 30 分钟');
   assert.equal(cleanRules({ scheduleStepMin: 'abc' }).scheduleStepMin, 30, '非法字符回退默认 30 分钟');
   const pw = cleanRules({
     schedulePriorityWindows: [
-      { startMin: 1200, endMin: 1320 },
-      { startMin: 600, endMin: 540 }, // 倒挂修正为单节点 600–600
-      { startMin: 1200, endMin: 1320 }, // 重复去重
+      { startMin: 1380, endMin: 120 }, // 跨午夜 23:00–次日 02:00 保留
+      { startMin: 600, endMin: 600 }, // 单节点 10:00
+      { startMin: 1380, endMin: 120 }, // 重复去重
       { startMin: -30, endMin: 2000 }, // 夹回 0–1440
       { startMin: '', endMin: 600 }, // 非法丢弃
       null,
@@ -54,8 +56,8 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.deepEqual(pw, [
     { startMin: 0, endMin: 1440 },
     { startMin: 600, endMin: 600 },
-    { startMin: 1200, endMin: 1320 },
-  ], '重点窗口应排序、去重、修正倒挂并丢弃非法项');
+    { startMin: 1380, endMin: 120 },
+  ], '重点窗口应保留跨午夜区间与单节点，排序去重并丢弃非法项');
   const manyPw = cleanRules({
     schedulePriorityWindows: Array.from({ length: 12 }, (_, i) => ({ startMin: i * 60, endMin: i * 60 + 30 })),
   }).schedulePriorityWindows;

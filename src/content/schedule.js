@@ -33,9 +33,8 @@ const XIRSchedule = (() => {
     for (const w of raw) {
       if (!w || typeof w !== 'object') continue;
       const startMin = parseMin(w.startMin);
-      const endRaw = parseMin(w.endMin);
-      if (startMin === null || endRaw === null) continue;
-      const endMin = endRaw >= startMin ? endRaw : startMin;
+      const endMin = parseMin(w.endMin);
+      if (startMin === null || endMin === null) continue;
       const key = `${startMin}-${endMin}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -45,17 +44,31 @@ const XIRSchedule = (() => {
     return out.slice(0, MAX_PRIORITY_WINDOWS);
   }
 
-  /** 判断某档位分钟数（0–1440）是否落在任一重点时间窗口 [startMin, endMin] 内。 */
+  /** 判断某档位分钟数（0–1440）是否落在任一重点时间窗口内（支持当天区间、单节点与跨午夜区间）。 */
   function isPrioritySlot(minuteOfDay, priorityWindows = []) {
     if (!Number.isFinite(minuteOfDay) || !Array.isArray(priorityWindows) || !priorityWindows.length) return false;
-    return priorityWindows.some((w) => w && minuteOfDay >= w.startMin && minuteOfDay <= w.endMin);
+    const m = ((minuteOfDay % END_MIN) + END_MIN) % END_MIN;
+    return priorityWindows.some((w) => {
+      if (!w) return false;
+      if (w.startMin <= w.endMin) {
+        if (minuteOfDay >= w.startMin && minuteOfDay <= w.endMin) return true;
+        if (minuteOfDay === END_MIN && w.startMin === 0) return true;
+        if (minuteOfDay === 0 && w.endMin === END_MIN) return true;
+        return false;
+      }
+      return m >= w.startMin || m <= w.endMin || minuteOfDay >= w.startMin;
+    });
   }
 
-  /** 将用户配置的窗口与档位间隔换算为全套自洽的防撞与浮动参数（默认 7–24 / 30m，支持 15–240 任意整数分钟）。 */
+  /** 将用户配置的窗口与档位间隔换算为全套自洽的防撞与浮动参数（支持跨午夜如 17:00–次日 12:00，步长 15–240 分钟）。 */
   function resolveConfig(raw = {}) {
     const startH = Number.isFinite(Number(raw?.startHour)) ? Math.min(23, Math.max(0, Math.round(Number(raw.startHour)))) : 7;
     const endRaw = Number.isFinite(Number(raw?.endHour)) ? Math.min(24, Math.max(1, Math.round(Number(raw.endHour)))) : 24;
-    const endH = endRaw > startH ? endRaw : Math.min(24, startH + 1);
+    const endH = endRaw !== startH ? endRaw : Math.min(24, startH + 1);
+    const spansMidnight = endH < startH;
+    const startMin = startH * 60;
+    const endMin = endH * 60;
+    const spanMin = spansMidnight ? (END_MIN - startMin) + endMin : endMin - startMin;
     const rawStep = raw?.stepMin;
     const stepNum = rawStep !== null && rawStep !== undefined && rawStep !== '' ? Math.round(Number(rawStep)) : NaN;
     const stepMin = Number.isFinite(stepNum) && stepNum > 0
@@ -75,8 +88,10 @@ const XIRSchedule = (() => {
     return {
       startHour: startH,
       endHour: endH,
-      startMin: startH * 60,
-      endMin: endH * 60,
+      spansMidnight,
+      startMin,
+      endMin,
+      spanMin,
       stepMin,
       conflictMs,
       minGapMin,
@@ -194,10 +209,9 @@ const XIRSchedule = (() => {
 
   /**
    * 生成某一天（从 dayOffset = 0 今天起）的档位列表。
-   * 只要档位在本档归属上限内（ts + forwardMax，严格 < ts + step/2 且不越出当天窗口）仍存在 >= earliestAllowedTs 的合法分钟就保留：
-   * - 刚过标称时间但在归属宽限期内的当前档（如 30 分钟档 15:04 打开时的 15:00 档，now + 5m = 15:09 <= 15:14）保留并标记 late: true，
-   *   允许顺延补发本档而不越界吃掉下一档；
-   * - 一旦 earliestAllowedTs 越过本档归属上限（如 15:10 时 15:15 已属 15:30 档，或刚发主帖缓冲未结束），自动顺延到下一档。
+   * - 非跨午夜窗口（如 07:00–24:00）：按自然日 [startMin, endMin] 步进生成；
+   * - 跨午夜窗口（如 17:00–次日 12:00）：按整轮连续班次递增生成（昨日班次的次日凌晨余档 + 今日班次的晚间档），
+   *   保证跨零点步进严丝合缝不撞车、凌晨打开不漏昨晚开启的本轮档位，且微调边界精准贴合班次首尾。
    */
   function buildDaySlots({ nowTs = Date.now(), dayOffset = 0, scheduled = [], recentSent = [], lastPostAt = 0, config = null } = {}) {
     const cfg = resolveConfig(config);
@@ -205,18 +219,15 @@ const XIRSchedule = (() => {
     const base = new Date(startOfDay(nowTs));
     base.setDate(base.getDate() + dayOffset);
     const dayStart = base.getTime();
-    const dayMin = dayStart + cfg.startMin * MIN_MS;
-    const dayMax = dayStart + cfg.endMin * MIN_MS;
     const minTs = earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs);
     const slots = [];
-    for (let m = cfg.startMin; m <= cfg.endMin; m += cfg.stepMin) {
-      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(m / 60), m % 60, 0, 0);
-      const ts = d.getTime();
-      if (Math.min(dayMax, ts + cfg.forwardMax * MIN_MS) < minTs) continue;
+
+    const pushSlot = ({ ts, slotDayStart, minuteOfDay, windowMin, windowMax }) => {
+      if (Math.min(windowMax, ts + cfg.forwardMax * MIN_MS) < minTs) return;
       const items = conflictsFor(ts, combined, cfg.conflictMs);
       let tooClose = false;
       let occupied = items.length > 0;
-      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs, dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs, searchMax: cfg.searchMax, forwardMax: cfg.forwardMax })) {
+      if (!occupied && !hasSafeMinuteInSlot(ts, { minTs, dayMin: windowMin, dayMax: windowMax, scheduled: combined, minGapMs: cfg.minGapMs, searchMax: cfg.searchMax, forwardMax: cfg.forwardMax })) {
         occupied = true;
         tooClose = true;
         for (const item of combined) {
@@ -228,16 +239,41 @@ const XIRSchedule = (() => {
       }
       slots.push({
         ts,
-        dayStart,
-        minuteOfDay: m,
-        label: formatSlotLabel(m),
-        isHour: m % 60 === 0,
-        priority: isPrioritySlot(m, cfg.priorityWindows),
+        dayStart: slotDayStart,
+        windowMin,
+        windowMax,
+        minuteOfDay,
+        label: formatSlotLabel(minuteOfDay),
+        isHour: minuteOfDay % 60 === 0,
+        priority: isPrioritySlot(minuteOfDay, cfg.priorityWindows),
         late: ts <= nowTs,
         occupied,
         tooClose,
         items,
       });
+    };
+
+    if (!cfg.spansMidnight) {
+      const windowMin = new Date(base.getFullYear(), base.getMonth(), base.getDate(), cfg.startHour, 0, 0, 0).getTime();
+      const windowMax = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(cfg.endMin / 60), cfg.endMin % 60, 0, 0).getTime();
+      for (let m = cfg.startMin; m <= cfg.endMin; m += cfg.stepMin) {
+        const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), Math.floor(m / 60), m % 60, 0, 0);
+        pushSlot({ ts: d.getTime(), slotDayStart: dayStart, minuteOfDay: m, windowMin, windowMax });
+      }
+    } else {
+      for (const shiftDelta of [-1, 0]) {
+        const shiftBase = new Date(base.getFullYear(), base.getMonth(), base.getDate() + shiftDelta);
+        const windowMin = new Date(shiftBase.getFullYear(), shiftBase.getMonth(), shiftBase.getDate(), cfg.startHour, 0, 0, 0).getTime();
+        const windowMax = new Date(shiftBase.getFullYear(), shiftBase.getMonth(), shiftBase.getDate() + 1, cfg.endHour, 0, 0, 0).getTime();
+        for (let off = 0; off <= cfg.spanMin; off += cfg.stepMin) {
+          const totalMin = cfg.startMin + off;
+          const d = new Date(shiftBase.getFullYear(), shiftBase.getMonth(), shiftBase.getDate(), Math.floor(totalMin / 60), totalMin % 60, 0, 0);
+          const ts = d.getTime();
+          if (startOfDay(ts) !== dayStart) continue;
+          const minuteOfDay = d.getHours() * 60 + d.getMinutes();
+          pushSlot({ ts, slotDayStart: dayStart, minuteOfDay, windowMin, windowMax });
+        }
+      }
     }
     return { dayOffset, dayStart, title: formatDayTitle(dayStart, nowTs), slots };
   }
@@ -279,18 +315,31 @@ const XIRSchedule = (() => {
    * - mode === 'slot'（点具体档位，如 22:00）：
    *   · 优先在 ±1–3 分钟内小幅浮动（避开整点/半点）；若不足 25 分钟安全间距，则就近微调到最贴近的安全分钟。
    */
-  function pickJitteredTime(slotTs, { nowTs = Date.now(), scheduled = [], recentSent = [], random = Math.random, dayStart = null, lastPostAt = 0, mode = 'slot', config = null } = {}) {
+  function pickJitteredTime(slotTs, { nowTs = Date.now(), scheduled = [], recentSent = [], random = Math.random, dayStart = null, windowMin = null, windowMax = null, lastPostAt = 0, mode = 'slot', config = null } = {}) {
     const cfg = resolveConfig(config);
     const combined = mergeAllItems(scheduled, recentSent);
     const minTs = earliestAllowedTs(nowTs, lastPostAt, recentSent, scheduled, cfg.postBufferMs);
-    let slotDay = dayStart;
-    if (!Number.isFinite(slotDay)) {
-      const d = new Date(slotTs);
-      const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-      slotDay = d.getHours() === 0 && d.getMinutes() === 0 ? midnight - 86_400_000 : midnight;
+    let dayMin = windowMin;
+    let dayMax = windowMax;
+    if (!Number.isFinite(dayMin) || !Number.isFinite(dayMax)) {
+      if (!cfg.spansMidnight) {
+        let slotDay = dayStart;
+        if (!Number.isFinite(slotDay)) {
+          const d = new Date(slotTs);
+          const midnight = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+          slotDay = d.getHours() === 0 && d.getMinutes() === 0 ? midnight - 86_400_000 : midnight;
+        }
+        dayMin = slotDay + cfg.startMin * MIN_MS;
+        dayMax = slotDay + cfg.endMin * MIN_MS;
+      } else {
+        const d = new Date(slotTs);
+        const mOfDay = d.getHours() * 60 + d.getMinutes();
+        const baseDate = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        if (mOfDay < cfg.startMin) baseDate.setDate(baseDate.getDate() - 1);
+        dayMin = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), cfg.startHour, 0, 0, 0).getTime();
+        dayMax = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + 1, cfg.endHour, 0, 0, 0).getTime();
+      }
     }
-    const dayMin = slotDay + cfg.startMin * MIN_MS;
-    const dayMax = slotDay + cfg.endMin * MIN_MS;
     const ctx = { minTs, dayMin, dayMax, scheduled: combined, minGapMs: cfg.minGapMs };
     const pickRandom = (list) => list[Math.min(list.length - 1, Math.floor(random() * list.length))];
     const isRoundStep = (ts) => new Date(ts).getMinutes() % Math.min(30, cfg.stepMin) === 0;

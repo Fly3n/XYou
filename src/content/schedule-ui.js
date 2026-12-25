@@ -842,17 +842,18 @@
     return slot.late && !slot.occupied ? `${slot.label}+` : slot.label;
   }
 
-  function slotTooltip(slot, editingItem = null, originSlotTs = null, earliestTs = 0) {
+  function slotTooltip(slot, editingItem = null, originSlotTs = null, earliestTs = 0, isNextDayInline = false) {
     const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
     const prefix = !slot.occupied && slot.priority ? '重点档期 · ' : '';
+    const slotName = isNextDayInline ? `次日 ${slot.label}` : slot.label;
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) {
       return `${prefix}原定档期（${XIRSchedule.formatTime(editingItem.executeAt)}），点击可重选此档或改选其他档期`;
     }
     if (!slot.occupied && slot.late) {
       const targetHint = earliestTs ? XIRSchedule.formatTime(earliestTs) : '5 分钟后';
-      return `${prefix}补发 ${slot.label} 档（将顺延至 ${targetHint} 附近，仍归属本档且距相邻排期 ≥ ${gapMin} 分钟）`;
+      return `${prefix}补发 ${slotName} 档（将顺延至 ${targetHint} 附近，仍归属本档且距相邻排期 ≥ ${gapMin} 分钟）`;
     }
-    if (!slot.occupied) return `${prefix}点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
+    if (!slot.occupied) return `${prefix}点击填入 ${slotName} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
     if (slot.tooClose) {
       return slot.items
         .map((it) => `与 ${XIRSchedule.formatTime(it.executeAt)} 排期间隔不足 ${gapMin} 分钟${it.text ? `：${it.text}` : ''}`)
@@ -869,7 +870,15 @@
     const editingItem = getEditingItem(nowTs);
     const effectiveItems = getEffectiveScheduled(editingItem);
     const filledTs = XIRSchedule.pickJitteredTime(slot.ts, {
-      nowTs, scheduled: effectiveItems, recentSent: state.recentSent, dayStart: slot.dayStart, lastPostAt: state.lastPostAt, mode, config: scheduleConfig,
+      nowTs,
+      scheduled: effectiveItems,
+      recentSent: state.recentSent,
+      dayStart: slot.dayStart,
+      windowMin: slot.windowMin,
+      windowMax: slot.windowMax,
+      lastPostAt: state.lastPostAt,
+      mode,
+      config: scheduleConfig,
     });
     if (!Number.isFinite(filledTs)) {
       lastPicked = null;
@@ -884,7 +893,7 @@
     renderPanel((activeDialog && findScheduleForm(activeDialog)) || form);
   }
 
-  function makeSlotButton(slot, form, inDropdown, editingItem = null, originSlotTs = null, earliestTs = 0) {
+  function makeSlotButton(slot, form, inDropdown, editingItem = null, originSlotTs = null, earliestTs = 0, isNextDayInline = false) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'xir-sched-slot' + (slot.isHour ? ' is-hour' : '') + (slot.occupied ? ' is-busy' : '');
@@ -893,7 +902,7 @@
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) btn.classList.add('is-origin');
     if (lastPicked && lastPicked.slotTs === slot.ts) btn.classList.add('is-picked');
     btn.textContent = slotDisplayLabel(slot);
-    btn.title = slotTooltip(slot, editingItem, originSlotTs, earliestTs);
+    btn.title = slotTooltip(slot, editingItem, originSlotTs, earliestTs, isNextDayInline);
     if (slot.occupied) {
       btn.disabled = true;
     } else {
@@ -1011,7 +1020,16 @@
     }
     const primary = plan.primary;
     const inlineSlots = primary.slots.slice(0, INLINE_LIMIT);
-    const hasMore = primary.slots.length > INLINE_LIMIT || plan.groups.length > 1;
+    if (cfg.spansMidnight && inlineSlots.length < INLINE_LIMIT && plan.groups.length > 1) {
+      const lastWinMin = inlineSlots[inlineSlots.length - 1]?.windowMin;
+      for (const s of plan.groups[1].slots) {
+        if (inlineSlots.length >= INLINE_LIMIT) break;
+        if (Number.isFinite(lastWinMin) && s.windowMin !== lastWinMin) break;
+        inlineSlots.push(s);
+      }
+    }
+    const inlineTsSet = new Set(inlineSlots.map((s) => s.ts));
+    const hasMore = plan.groups.some((g) => g.slots.some((s) => !inlineTsSet.has(s.ts)));
     const status = statusSummary(nowTs, editingItem);
 
     panel.innerHTML = '';
@@ -1071,10 +1089,12 @@
     nav.append(prevBtn, nextBtn);
     panel.appendChild(nav);
 
-    // 直接排列行：当天最近几个半小时档 + 「更多档期 ▾」下拉按钮
+    // 直接排列行：最近几个档位（跨午夜模式夜间自动顺接同班次的次日凌晨档）+ 「更多档期 ▾」下拉按钮
     const row = document.createElement('div');
     row.className = 'xir-sched-row';
-    for (const slot of inlineSlots) row.appendChild(makeSlotButton(slot, form, false, editingItem, originSlotTs, earliestTs));
+    for (const slot of inlineSlots) {
+      row.appendChild(makeSlotButton(slot, form, false, editingItem, originSlotTs, earliestTs, slot.dayStart !== primary.dayStart));
+    }
     if (hasMore) {
       const more = document.createElement('button');
       more.type = 'button';
@@ -1090,22 +1110,22 @@
     }
     panel.appendChild(row);
 
-    // 下拉列表：今天横排之后剩余的档位 + 明天全天（07:00–24:00），不与上方横排重复
+    // 下拉列表：按自然日分组展示未出现在上方横排中的其余档位，不与上方横排重复
     if (dropOpen && hasMore) {
       const drop = document.createElement('div');
       drop.className = 'xir-sched-drop';
       for (let i = 0; i < plan.groups.length; i++) {
         const group = plan.groups[i];
-        const slots = i === 0 ? group.slots.slice(INLINE_LIMIT) : group.slots;
+        const slots = group.slots.filter((s) => !inlineTsSet.has(s.ts));
         if (!slots.length) continue;
         const sec = document.createElement('div');
         sec.className = 'xir-sched-day';
         const dayTitle = document.createElement('div');
         dayTitle.className = 'xir-sched-day-title';
-        dayTitle.textContent = i === 0 ? `${group.title} · 其余档期` : group.title;
+        dayTitle.textContent = slots.length < group.slots.length ? `${group.title} · 其余档期` : group.title;
         const grid = document.createElement('div');
         grid.className = 'xir-sched-grid';
-        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true, editingItem, originSlotTs, earliestTs));
+        for (const slot of slots) grid.appendChild(makeSlotButton(slot, form, true, editingItem, originSlotTs, earliestTs, false));
         sec.append(dayTitle, grid);
         drop.appendChild(sec);
       }

@@ -1045,3 +1045,52 @@ test('重点窗口在排期弹窗中突出高亮：仅可用重点档挂 is-prio
   assert.equal(slot2100.classList.contains('is-priority'), true, '重点窗口结束边界 21:00 应挂 is-priority');
   assert.equal(slot2130.classList.contains('is-priority'), false, '窗口外 21:30 不应高亮');
 });
+
+test('跨午夜窗口（17:00–次日 12:00）夜间打开：横排无缝续接次日凌晨档且下拉不重复', async () => {
+  const at = (h, m, dayOffset = 0) => new Date(2026, 11, 20 + dayOffset, h, m, 0, 0).getTime();
+  const nowTs = at(23, 0);
+  const { body, triggerDomMutation } = createHarness({
+    nowTs,
+    scheduleConfig: {
+      startHour: 17,
+      endHour: 12,
+      stepMin: 30,
+      priorityWindows: [{ startMin: 23 * 60 + 30, endMin: 1 * 60 }], // 23:30–次日 01:00
+    },
+    storageData: {
+      'scheduled:uid-1': { items: [], recentSent: [], syncedAt: nowTs },
+      'lastPostAt:uid-1': 0,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+
+  const leg = buildLegacyScheduleDialog(body, { withTestId: false, use12h: false });
+  triggerDomMutation();
+  await new Promise((r) => setTimeout(r, 25));
+
+  const panel = leg.dialog.querySelector('.xir-sched');
+  const row = panel.querySelector('.xir-sched-row');
+  const inlineBtns = row.querySelectorAll('.xir-sched-slot');
+  assert.deepEqual(
+    inlineBtns.map((b) => b.textContent),
+    ['23:00+', '23:30', '00:00', '00:30', '01:00', '01:30', '02:00'],
+    '23:00 打开跨午夜窗口，横排应自动顺接同班次的次日 00:00–02:00 档',
+  );
+  // 跨午夜重点窗口（23:30–次日 01:00）高亮验证 + 次日提示验证
+  assert.equal(inlineBtns[0].classList.contains('is-priority'), false);
+  assert.equal(inlineBtns[1].classList.contains('is-priority'), true);
+  assert.equal(inlineBtns[2].classList.contains('is-priority'), true);
+  assert.ok(inlineBtns[2].title.includes('次日 00:00'), `横排次日档 tooltip 应标明次日: ${inlineBtns[2].title}`);
+  assert.equal(inlineBtns[4].classList.contains('is-priority'), true);
+  assert.equal(inlineBtns[5].classList.contains('is-priority'), false);
+
+  // 展开「更多档期」：不与上方横排重复，明天从 02:30 起且标题标为「其余档期」
+  const moreBtn = row.querySelector('.xir-sched-more');
+  moreBtn.click();
+  const drop = panel.querySelector('.xir-sched-drop');
+  const dropDays = drop.querySelectorAll('.xir-sched-day');
+  assert.equal(dropDays.length, 1, '今天档位已全部在横排显示，下拉应仅显示明天其余档期');
+  assert.ok(dropDays[0].querySelector('.xir-sched-day-title').textContent.includes('其余档期'));
+  const dropFirst = dropDays[0].querySelectorAll('.xir-sched-slot')[0];
+  assert.equal(dropFirst.textContent, '02:30', '下拉区首档应紧接横排 02:00 之后，不重复');
+});
