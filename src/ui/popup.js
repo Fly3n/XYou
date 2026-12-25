@@ -31,6 +31,7 @@ const view = {
   people: 0,
   replies: 0,
   tiersKey: '',
+  priorityWindowsKey: '',
   open: null,
   detail: null,
   outCountable: false,
@@ -468,6 +469,7 @@ function resetAccountViewState() {
     people: 0,
     replies: 0,
     tiersKey: '',
+    priorityWindowsKey: '',
     open: null,
     detail: null,
     outCountable: false,
@@ -644,12 +646,110 @@ function renderDataSettings(s, rules, { handle, targetAccount = view.account }) 
   $('scheduleStartHour').value = String(rules.scheduleStartHour);
   $('scheduleEndHour').value = String(rules.scheduleEndHour);
   $('scheduleStepMin').value = String(rules.scheduleStepMin);
+  renderPriorityWindows(rules);
 
   $('aiTagOpts').hidden = !rules.showAiTag;
   $('aiHideHome').checked = !!rules.aiHideHome;
   $('aiHideNotifications').checked = !!rules.aiHideNotifications;
   $('aiHideReplies').checked = !!rules.aiHideReplies;
   renderAiTagList();
+}
+
+// ---------- 设置页：排期重点窗口 ----------
+
+const PRIORITY_TIME_PRESETS = [
+  { startMin: 1200, endMin: 1320 }, // 20:00–22:00
+  { startMin: 480, endMin: 570 },   // 08:00–09:30
+  { startMin: 720, endMin: 810 },   // 12:00–13:30
+  { startMin: 1080, endMin: 1170 }, // 18:00–19:30
+  { startMin: 600, endMin: 660 },   // 10:00–11:00
+  { startMin: 900, endMin: 960 },   // 15:00–16:00
+  { startMin: 1320, endMin: 1410 }, // 22:00–23:30
+  { startMin: 540, endMin: 600 },   // 09:00–10:00
+];
+
+function fmtMinuteOfDay(min) {
+  if (min >= 1440) return '24:00';
+  return `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+}
+
+function makeMinuteSelect(currentMin, ariaLabel, onChange) {
+  const vals = [];
+  for (let m = 0; m <= 1440; m += 15) vals.push(m);
+  if (Number.isInteger(currentMin) && currentMin >= 0 && currentMin <= 1440 && !vals.includes(currentMin)) {
+    vals.push(currentMin);
+    vals.sort((a, b) => a - b);
+  }
+  const select = el(
+    'select',
+    { ariaLabel },
+    vals.map((m) => el('option', { value: String(m), textContent: fmtMinuteOfDay(m), selected: m === currentMin })),
+  );
+  select.addEventListener('change', () => onChange(Number(select.value)));
+  return select;
+}
+
+function pickNextPriorityPreset(existing, startHour, endHour) {
+  const used = new Set(existing.map((w) => `${w.startMin}-${w.endMin}`));
+  const winStart = startHour * 60;
+  const winEnd = endHour * 60;
+  const inRange = PRIORITY_TIME_PRESETS.find(
+    (p) => p.startMin >= winStart && p.endMin <= winEnd && !used.has(`${p.startMin}-${p.endMin}`),
+  );
+  if (inRange) return inRange;
+  const anyPreset = PRIORITY_TIME_PRESETS.find((p) => !used.has(`${p.startMin}-${p.endMin}`));
+  if (anyPreset) return anyPreset;
+  for (let m = winStart; m <= winEnd; m += 30) {
+    const end = Math.min(winEnd, m + 60);
+    if (!used.has(`${m}-${end}`)) return { startMin: m, endMin: end };
+  }
+  return { startMin: winStart, endMin: Math.min(1440, winStart + 60) };
+}
+
+function renderPriorityWindows(rules) {
+  const list = Array.isArray(rules.schedulePriorityWindows) ? rules.schedulePriorityWindows : [];
+  const key = JSON.stringify(list);
+  const addBtn = $('addPriorityWindow');
+  if (addBtn) addBtn.disabled = list.length >= LIMITS.maxPriorityWindows;
+  if (key === view.priorityWindowsKey) return;
+  view.priorityWindowsKey = key;
+
+  const container = $('schedulePriorityList');
+  if (!container) return;
+  if (!list.length) {
+    container.replaceChildren(
+      el('p', { className: 'sched-priority-empty', textContent: '未设置（添加后在排期弹窗以醒目颜色高亮，起止相同即为单节点）' }),
+    );
+    return;
+  }
+
+  container.replaceChildren(
+    ...list.map((w, idx) => {
+      const startSel = makeMinuteSelect(w.startMin, '重点窗口开始时间', (nextStart) => {
+        const next = list.map((it, j) => (
+          j === idx ? { startMin: nextStart, endMin: Math.max(nextStart, it.endMin) } : it
+        ));
+        saveRules({ schedulePriorityWindows: next });
+      });
+      const endSel = makeMinuteSelect(w.endMin, '重点窗口结束时间', (nextEnd) => {
+        const next = list.map((it, j) => (
+          j === idx ? { startMin: Math.min(it.startMin, nextEnd), endMin: nextEnd } : it
+        ));
+        saveRules({ schedulePriorityWindows: next });
+      });
+      const del = el('button', { type: 'button', className: 'sched-priority-del', title: '删除该重点窗口', textContent: '×' });
+      del.addEventListener('click', () => {
+        saveRules({ schedulePriorityWindows: list.filter((_, j) => j !== idx) });
+      });
+      return el('div', { className: 'sched-priority-row' }, [
+        el('span', { className: 'sched-priority-dot', ariaHidden: 'true' }),
+        startSel,
+        el('span', { className: 'dim-label', textContent: '–' }),
+        endSel,
+        del,
+      ]);
+    }),
+  );
 }
 
 function renderAiTagList() {
@@ -1018,6 +1118,13 @@ $('scheduleStepMin').addEventListener('change', (e) => {
   const step = Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : DEFAULT_RULES.scheduleStepMin;
   e.target.value = String(step);
   saveRules({ scheduleStepMin: step });
+});
+$('addPriorityWindow').addEventListener('click', () => {
+  if (!view.rules) return;
+  const cur = Array.isArray(view.rules.schedulePriorityWindows) ? view.rules.schedulePriorityWindows : [];
+  if (cur.length >= LIMITS.maxPriorityWindows) return;
+  const next = pickNextPriorityPreset(cur, view.rules.scheduleStartHour, view.rules.scheduleEndHour);
+  saveRules({ schedulePriorityWindows: [...cur, next] });
 });
 
 for (const k of SHOW_KEYS) {

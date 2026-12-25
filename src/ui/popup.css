@@ -192,6 +192,74 @@ button.danger-solid:hover:not(:disabled) { background: #b91c1c; border-color: #b
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.sched-opts-col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.sched-opt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sched-priority-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+.sched-priority-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sched-priority-add {
+  padding: 1px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.sched-priority-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sched-priority-empty {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dim);
+  line-height: 1.4;
+}
+.sched-priority-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sched-priority-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+.sched-priority-del {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 15px;
+  line-height: 1;
+}
+.sched-priority-del:hover {
+  color: var(--err-fg);
+  background: transparent;
+}
 .switch-main {
   flex: 1 1 auto;
   min-width: 0;

@@ -32,7 +32,7 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(DEFAULT_RULES.tapOutEnabled, true);
   const r = cleanRules({ windowDays: 45, topN: 9999, minCount: 0, baseColor: 'pink', tapInEnabled: false, tapOutEnabled: 0, showRel: false, showPlace: 0, tiers: [{ min: 5, color: 'green' }, { min: 30, color: 'nope' }, { min: 5, color: 'red' }, { min: 'x', color: 'red' }] });
   // 布尔开关：showRank/Rel/Place/ShareCopy 默认开；showSchedule/debugLog 默认关，仅显式 true 开启
-  assert.deepEqual(r, { windowDays: 7, filterBlue: false, filterMutual: false, filterFan: false, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showViews: false, viewsFormat: 'zh', showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
+  assert.deepEqual(r, { windowDays: 7, filterBlue: false, filterMutual: false, filterFan: false, tapInEnabled: false, tapOutEnabled: true, topN: 500, minCount: 1, baseColor: 'gray', showRank: true, showRel: false, showPlace: true, showShareCopy: true, showAiTag: false, aiHideHome: false, aiHideNotifications: false, aiHideReplies: false, aiExcludeBoard: true, showViews: false, viewsFormat: 'zh', showVelocity: false, showSchedule: false, debugLog: false, scheduleStartHour: 7, scheduleEndHour: 24, scheduleStepMin: 30, schedulePriorityWindows: [], tiers: [{ min: 30, color: 'gray' }, { min: 5, color: 'green' }] });
   assert.equal(cleanRules({ viewsFormat: 'en' }).viewsFormat, 'en');
   assert.equal(cleanRules({ viewsFormat: 'bad' }).viewsFormat, 'zh');
   const sched = cleanRules({ scheduleStartHour: 20, scheduleEndHour: 18, scheduleStepMin: 45 });
@@ -41,6 +41,25 @@ test('规则整理：越界夹回范围，档位排序去重，非法颜色兜�
   assert.equal(cleanRules({ scheduleStepMin: 999 }).scheduleStepMin, 240, '高于 240 分钟夹回到上限 240');
   assert.equal(cleanRules({ scheduleStepMin: '' }).scheduleStepMin, 30, '空值回退默认 30 分钟');
   assert.equal(cleanRules({ scheduleStepMin: 'abc' }).scheduleStepMin, 30, '非法字符回退默认 30 分钟');
+  const pw = cleanRules({
+    schedulePriorityWindows: [
+      { startMin: 1200, endMin: 1320 },
+      { startMin: 600, endMin: 540 }, // 倒挂修正为单节点 600–600
+      { startMin: 1200, endMin: 1320 }, // 重复去重
+      { startMin: -30, endMin: 2000 }, // 夹回 0–1440
+      { startMin: '', endMin: 600 }, // 非法丢弃
+      null,
+    ],
+  }).schedulePriorityWindows;
+  assert.deepEqual(pw, [
+    { startMin: 0, endMin: 1440 },
+    { startMin: 600, endMin: 600 },
+    { startMin: 1200, endMin: 1320 },
+  ], '重点窗口应排序、去重、修正倒挂并丢弃非法项');
+  const manyPw = cleanRules({
+    schedulePriorityWindows: Array.from({ length: 12 }, (_, i) => ({ startMin: i * 60, endMin: i * 60 + 30 })),
+  }).schedulePriorityWindows;
+  assert.equal(manyPw.length, 8, '重点窗口最多保留 8 段');
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showSchedule, true);
   assert.equal(cleanRules({ showSchedule: true, showShareCopy: false }).showShareCopy, false);
   assert.equal(cleanRules({ topN: 3 }).topN, 10);

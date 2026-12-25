@@ -270,11 +270,11 @@ function renderDemoScheduleHtml(theme = 'dark') {
     { label: '11:00', hour: true, busy: false, picked: true },
     { label: '11:30', hour: false, busy: false },
     { label: '12:00', hour: true, busy: true },
-    { label: '12:30', hour: false, busy: false },
-    { label: '13:00', hour: true, busy: false },
+    { label: '12:30', hour: false, busy: false, priority: true },
+    { label: '13:00', hour: true, busy: false, priority: true },
   ];
   const slotBtns = slots.map((s) => {
-    const cls = ['xir-sched-slot', s.hour ? 'is-hour' : '', s.busy ? 'is-busy' : '', s.picked ? 'is-picked' : ''].filter(Boolean).join(' ');
+    const cls = ['xir-sched-slot', s.hour ? 'is-hour' : '', s.busy ? 'is-busy' : '', !s.busy && s.priority ? 'is-priority' : '', s.picked ? 'is-picked' : ''].filter(Boolean).join(' ');
     return `<button type="button" class="${cls}" data-slot="${s.label}" ${s.busy ? 'disabled' : ''}>${s.label}</button>`;
   }).join('');
 

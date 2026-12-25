@@ -200,7 +200,7 @@ class MockSelect extends MockElement {
   }
 }
 
-function createHarness({ storageData = {}, nowTs = null } = {}) {
+function createHarness({ storageData = {}, nowTs = null, scheduleConfig = null } = {}) {
   const DateImpl = Number.isFinite(nowTs)
     ? class FakeDate extends Date {
       constructor(...args) { super(...(args.length ? args : [nowTs])); }
@@ -241,7 +241,7 @@ function createHarness({ storageData = {}, nowTs = null } = {}) {
       storage: {
         local: {
           get: async (keys) => {
-            if (keys === 'snap:uid-1') return { 'snap:uid-1': { show: { schedule: true }, scheduleConfig: null } };
+            if (keys === 'snap:uid-1') return { 'snap:uid-1': { show: { schedule: true }, scheduleConfig } };
             if (Array.isArray(keys)) {
               const out = {};
               for (const k of keys) if (k in storageData) out[k] = storageData[k];
@@ -1001,4 +1001,47 @@ test('过点补发当前档（方案 A）：15:04 打开半小时档显示 15:00
   const filledMin = Number(leg.minute.value);
   assert.equal(filledHour, 15);
   assert.ok(filledMin >= 9 && filledMin <= 14, `点击 15:00+ 应顺延填入 15:09–15:14，实际 15:${filledMin}`);
+});
+
+test('重点窗口在排期弹窗中突出高亮：仅可用重点档挂 is-priority 与提示，已占用保持置灰', async () => {
+  const at = (h, m) => new Date(2026, 11, 20, h, m, 0, 0).getTime();
+  const nowTs = at(19, 0);
+  const { body, triggerDomMutation } = createHarness({
+    nowTs,
+    scheduleConfig: {
+      startHour: 7,
+      endHour: 24,
+      stepMin: 30,
+      priorityWindows: [{ startMin: 20 * 60, endMin: 21 * 60 }],
+    },
+    storageData: {
+      'scheduled:uid-1': {
+        items: [{ id: 'busy-2030', executeAt: at(20, 31), text: '已排一条' }],
+        recentSent: [],
+        syncedAt: nowTs,
+      },
+      'lastPostAt:uid-1': 0,
+    },
+  });
+  await new Promise((r) => setTimeout(r, 20));
+
+  const leg = buildLegacyScheduleDialog(body, { withTestId: false, use12h: false });
+  triggerDomMutation();
+  await new Promise((r) => setTimeout(r, 25));
+
+  const panel = leg.dialog.querySelector('.xir-sched');
+  const slots = panel.querySelectorAll('.xir-sched-slot');
+  const slot1930 = slots.find((b) => b.textContent === '19:30');
+  const slot2000 = slots.find((b) => b.textContent === '20:00');
+  const slot2030 = slots.find((b) => b.textContent === '20:30');
+  const slot2100 = slots.find((b) => b.textContent === '21:00');
+  const slot2130 = slots.find((b) => b.textContent === '21:30');
+
+  assert.equal(slot1930.classList.contains('is-priority'), false, '窗口外 19:30 不应高亮');
+  assert.equal(slot2000.classList.contains('is-priority'), true, '重点窗口内可用 20:00 应挂 is-priority');
+  assert.ok(slot2000.title.startsWith('重点档期 · '), `重点空档 tooltip 应标注重点档期: ${slot2000.title}`);
+  assert.equal(slot2030.disabled, true, '已被占用的 20:30 应禁用');
+  assert.equal(slot2030.classList.contains('is-priority'), false, '已被占用的重点档不应挂 is-priority 误导用户');
+  assert.equal(slot2100.classList.contains('is-priority'), true, '重点窗口结束边界 21:00 应挂 is-priority');
+  assert.equal(slot2130.classList.contains('is-priority'), false, '窗口外 21:30 不应高亮');
 });

@@ -182,7 +182,12 @@ async function refreshSnapshotInner(account) {
       velocity: rules.showVelocity,
       schedule: rules.showSchedule,
     },
-    scheduleConfig: { startHour: rules.scheduleStartHour, endHour: rules.scheduleEndHour, stepMin: rules.scheduleStepMin },
+    scheduleConfig: {
+      startHour: rules.scheduleStartHour,
+      endHour: rules.scheduleEndHour,
+      stepMin: rules.scheduleStepMin,
+      priorityWindows: rules.schedulePriorityWindows,
+    },
     aiTags: { ids: aiIds, handles: aiHandles },
     users: badgeSnapshot(await getEvents(account), rules, now(), out, hasOutData, aiExcludedSet(rules, aiTags), { userMeta }),
   };

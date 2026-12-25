@@ -495,3 +495,35 @@ test('改期识别 findEditingItem：编辑态准确排除自身原排期，新�
   // 6) 已过点条目绝不误匹配
   assert.equal(findEditingItem(items, { isEdit: true, initialTs: at(12, 30), composeText: '已过点排期', nowTs }), null);
 });
+
+test('重点窗口 priorityWindows：支持区间与单节点，且切换每档间隔后仍按闭区间命中', () => {
+  const { buildDaySlots, isPrioritySlot } = globalThis.XIRSchedule;
+  const at = (h, m) => new Date(2026, 11, 20, h, m, 0, 0).getTime();
+  const priorityWindows = [
+    { startMin: 8 * 60, endMin: 9 * 60 + 30 }, // 08:00–09:30 区间
+    { startMin: 21 * 60, endMin: 21 * 60 },    // 21:00 单节点
+  ];
+
+  // 1) 30 分钟默认间隔：08:00/08:30/09:00/09:30 与 21:00 命中，其余不命中
+  const day30 = buildDaySlots({
+    nowTs: at(7, 0),
+    dayOffset: 0,
+    config: { startHour: 7, endHour: 24, stepMin: 30, priorityWindows },
+  });
+  const hit30 = day30.slots.filter((s) => s.priority).map((s) => s.label);
+  assert.deepEqual(hit30, ['08:00', '08:30', '09:00', '09:30', '21:00']);
+
+  // 2) 改为 45 分钟间隔：08:00–09:30 自动命中落在区间内的 08:30 与 09:15，无需重配
+  const day45 = buildDaySlots({
+    nowTs: at(7, 0),
+    dayOffset: 0,
+    config: { startHour: 7, endHour: 24, stepMin: 45, priorityWindows },
+  });
+  const hit45 = day45.slots.filter((s) => s.priority).map((s) => s.label);
+  assert.deepEqual(hit45, ['08:30', '09:15']);
+
+  // 3) 未配置重点窗口时全为 false
+  const plain = buildDaySlots({ nowTs: at(7, 0), dayOffset: 0 });
+  assert.equal(plain.slots.some((s) => s.priority), false);
+  assert.equal(isPrioritySlot(1200, []), false);
+});

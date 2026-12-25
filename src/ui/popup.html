@@ -172,7 +172,7 @@
             <li><b>推文浏览量</b>：在信息流推文底部还原浏览数（详情页主帖官方已有显示，自动跳过）。</li>
             <li><b>推文流速</b>：在 72 小时活跃主帖右上角显示每小时浏览增速（纯旁听、零请求）。</li>
             <li><b>AI 账号标记</b>：在推文「···」菜单或弹窗明细中私密标记 AI 账号，可选隐藏显示并排除出榜单。</li>
-            <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位；关闭后同步停用排期旁听。</li>
+            <li><b>发帖排期</b>：宽屏排期弹窗插入快捷档位，支持提前设置重点窗口在弹窗内高亮显示；关闭后同步停用排期旁听。</li>
           </ul>
         </div>
 
@@ -290,18 +290,27 @@
           </span>
           <input type="checkbox" class="switch" id="showSchedule">
         </label>
-        <div class="sched-opts" id="scheduleOpts" hidden>
-          <span class="sched-opt-group">
-            <span class="dim-label">窗口</span>
-            <select id="scheduleStartHour" aria-label="排期开始时间"></select>
-            <span class="dim-label">–</span>
-            <select id="scheduleEndHour" aria-label="排期结束时间"></select>
-          </span>
-          <span class="sched-opt-group">
-            <span class="dim-label">每档</span>
-            <input type="number" id="scheduleStepMin" min="15" max="240" step="1" inputmode="numeric" aria-label="排期档位间隔（分钟）">
-            <span class="dim-label">分钟</span>
-          </span>
+        <div class="sched-opts sched-opts-col" id="scheduleOpts" hidden>
+          <div class="sched-opt-row">
+            <span class="sched-opt-group">
+              <span class="dim-label">窗口</span>
+              <select id="scheduleStartHour" aria-label="排期开始时间"></select>
+              <span class="dim-label">–</span>
+              <select id="scheduleEndHour" aria-label="排期结束时间"></select>
+            </span>
+            <span class="sched-opt-group">
+              <span class="dim-label">每档</span>
+              <input type="number" id="scheduleStepMin" min="15" max="240" step="1" inputmode="numeric" aria-label="排期档位间隔（分钟）">
+              <span class="dim-label">分钟</span>
+            </span>
+          </div>
+          <div class="sched-priority-box">
+            <div class="sched-priority-head">
+              <span class="dim-label">重点窗口</span>
+              <button type="button" id="addPriorityWindow" class="sched-priority-add">＋ 添加</button>
+            </div>
+            <div class="sched-priority-list" id="schedulePriorityList"></div>
+          </div>
         </div>
       </section>
 

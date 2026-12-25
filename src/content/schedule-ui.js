@@ -41,7 +41,7 @@
   const alive = () => !!globalThis.chrome?.runtime?.id;
   let account = null;
   let enabled = false; // 设置页「发帖排期快捷档期」总开关
-  let scheduleConfig = null; // { startHour, endHour, stepMin }
+  let scheduleConfig = null; // { startHour, endHour, stepMin, priorityWindows }
   let state = { items: [], recentSent: [], syncedAt: 0, lastPostAt: 0 };
   let activeDialog = null;
   let panel = null;
@@ -844,14 +844,15 @@
 
   function slotTooltip(slot, editingItem = null, originSlotTs = null, earliestTs = 0) {
     const gapMin = XIRSchedule.resolveConfig(scheduleConfig).minGapMin;
+    const prefix = !slot.occupied && slot.priority ? '重点档期 · ' : '';
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) {
-      return `原定档期（${XIRSchedule.formatTime(editingItem.executeAt)}），点击可重选此档或改选其他档期`;
+      return `${prefix}原定档期（${XIRSchedule.formatTime(editingItem.executeAt)}），点击可重选此档或改选其他档期`;
     }
     if (!slot.occupied && slot.late) {
       const targetHint = earliestTs ? XIRSchedule.formatTime(earliestTs) : '5 分钟后';
-      return `补发 ${slot.label} 档（将顺延至 ${targetHint} 附近，仍归属本档且距相邻排期 ≥ ${gapMin} 分钟）`;
+      return `${prefix}补发 ${slot.label} 档（将顺延至 ${targetHint} 附近，仍归属本档且距相邻排期 ≥ ${gapMin} 分钟）`;
     }
-    if (!slot.occupied) return `点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
+    if (!slot.occupied) return `${prefix}点击填入 ${slot.label} 附近时间（±1–3 分钟微调，且距相邻排期 ≥ ${gapMin} 分钟）`;
     if (slot.tooClose) {
       return slot.items
         .map((it) => `与 ${XIRSchedule.formatTime(it.executeAt)} 排期间隔不足 ${gapMin} 分钟${it.text ? `：${it.text}` : ''}`)
@@ -887,6 +888,7 @@
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'xir-sched-slot' + (slot.isHour ? ' is-hour' : '') + (slot.occupied ? ' is-busy' : '');
+    if (!slot.occupied && slot.priority) btn.classList.add('is-priority');
     if (!slot.occupied && slot.late) btn.classList.add('is-late');
     if (!slot.occupied && editingItem && originSlotTs === slot.ts) btn.classList.add('is-origin');
     if (lastPicked && lastPicked.slotTs === slot.ts) btn.classList.add('is-picked');

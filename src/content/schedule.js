@@ -19,6 +19,37 @@ const XIRSchedule = (() => {
   const SLOT_JITTER_MAX = 3;
   const CENTER_MAX_GAP_MS = 80 * MIN_MS; // 默认前后排期间距在 50–80 分钟内时取中点均匀居中
   const SEARCH_MAX = 15; // 默认围绕点击档位搜索安全分钟的最大半径（±15 分钟）
+  const MAX_PRIORITY_WINDOWS = 8; // 重点时间窗口最多 8 段
+
+  function normalizePriorityWindows(raw) {
+    if (!Array.isArray(raw)) return [];
+    const parseMin = (v) => {
+      if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) ? Math.min(END_MIN, Math.max(0, n)) : null;
+    };
+    const seen = new Set();
+    const out = [];
+    for (const w of raw) {
+      if (!w || typeof w !== 'object') continue;
+      const startMin = parseMin(w.startMin);
+      const endRaw = parseMin(w.endMin);
+      if (startMin === null || endRaw === null) continue;
+      const endMin = endRaw >= startMin ? endRaw : startMin;
+      const key = `${startMin}-${endMin}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ startMin, endMin });
+    }
+    out.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+    return out.slice(0, MAX_PRIORITY_WINDOWS);
+  }
+
+  /** 判断某档位分钟数（0–1440）是否落在任一重点时间窗口 [startMin, endMin] 内。 */
+  function isPrioritySlot(minuteOfDay, priorityWindows = []) {
+    if (!Number.isFinite(minuteOfDay) || !Array.isArray(priorityWindows) || !priorityWindows.length) return false;
+    return priorityWindows.some((w) => w && minuteOfDay >= w.startMin && minuteOfDay <= w.endMin);
+  }
 
   /** 将用户配置的窗口与档位间隔换算为全套自洽的防撞与浮动参数（默认 7–24 / 30m，支持 15–240 任意整数分钟）。 */
   function resolveConfig(raw = {}) {
@@ -58,6 +89,7 @@ const XIRSchedule = (() => {
       centerMaxGapMs,
       jitterMin,
       jitterMax,
+      priorityWindows: normalizePriorityWindows(raw?.priorityWindows),
     };
   }
 
@@ -200,6 +232,7 @@ const XIRSchedule = (() => {
         minuteOfDay: m,
         label: formatSlotLabel(m),
         isHour: m % 60 === 0,
+        priority: isPrioritySlot(m, cfg.priorityWindows),
         late: ts <= nowTs,
         occupied,
         tooClose,
@@ -432,6 +465,7 @@ const XIRSchedule = (() => {
     MIN_FUTURE_MS,
     POST_BUFFER_MS,
     resolveConfig,
+    isPrioritySlot,
     formatSlotLabel,
     formatTime,
     formatGap,

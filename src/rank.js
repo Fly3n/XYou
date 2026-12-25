@@ -5,7 +5,7 @@ export const WINDOWS = [7, 15, 30, 60, 90]; // 榜单范围（天）：榜单、
 export const KEEP_DAYS = 90; // 本机数据保存多久，和最长的榜单范围一致；更早的每天自动清掉
 export const WARN_DAYS = 80; // 最早的数据存满这么多天时，榜单上方提示「快到期了，先备份」
 export const COLORS = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'gray']; // 色值在 content/badge.css
-export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4, scheduleStepMin: [15, 240] }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色；排期每档 15–240 分钟
+export const LIMITS = { topN: [10, 500], minCount: [1, 99], maxTiers: 4, scheduleStepMin: [15, 240], maxPriorityWindows: 8 }; // maxTiers：阈值档最多 4 个，加上兜底色共 5 种颜色；排期每档 15–240 分钟，重点窗口最多 8 段
 
 /**
  * 榜单口径和标签颜色的默认值，用户可在弹窗「设置」里改，「恢复默认」回到这里（不含 windowDays）。
@@ -45,6 +45,7 @@ export const DEFAULT_RULES = {
   scheduleStartHour: 7, // 排期每日起始小时（0–23，默认 07:00）
   scheduleEndHour: 24, // 排期每日结束小时（1–24，默认 24:00）
   scheduleStepMin: 30, // 排期每档间隔（分钟，默认 30）
+  schedulePriorityWindows: [], // 排期重点时间窗口列表（[{ startMin, endMin }]，0–1440，起止相同为单节点）
   debugLog: false, // 调试日志开关（默认关闭；开启后保留 72 小时全链路日志）
 };
 
@@ -92,6 +93,30 @@ export function cleanRules(raw = {}) {
   };
 }
 
+function cleanSchedulePriorityWindows(raw) {
+  if (!Array.isArray(raw)) return [];
+  const parseMin = (v) => {
+    if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null;
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(1440, Math.max(0, n)) : null;
+  };
+  const seen = new Set();
+  const out = [];
+  for (const w of raw) {
+    if (!w || typeof w !== 'object') continue;
+    const startMin = parseMin(w.startMin);
+    const endRaw = parseMin(w.endMin);
+    if (startMin === null || endRaw === null) continue;
+    const endMin = endRaw >= startMin ? endRaw : startMin;
+    const key = `${startMin}-${endMin}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ startMin, endMin });
+  }
+  out.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+  return out.slice(0, LIMITS.maxPriorityWindows);
+}
+
 function cleanScheduleConfig(raw = {}) {
   const start = clampInt(raw.scheduleStartHour, [0, 23], DEFAULT_RULES.scheduleStartHour);
   const endRaw = clampInt(raw.scheduleEndHour, [1, 24], DEFAULT_RULES.scheduleEndHour);
@@ -100,7 +125,12 @@ function cleanScheduleConfig(raw = {}) {
   const step = rawStep !== '' && rawStep !== null && rawStep !== undefined
     ? clampInt(rawStep, LIMITS.scheduleStepMin, DEFAULT_RULES.scheduleStepMin)
     : DEFAULT_RULES.scheduleStepMin;
-  return { scheduleStartHour: start, scheduleEndHour: end, scheduleStepMin: step };
+  return {
+    scheduleStartHour: start,
+    scheduleEndHour: end,
+    scheduleStepMin: step,
+    schedulePriorityWindows: cleanSchedulePriorityWindows(raw.schedulePriorityWindows),
+  };
 }
 
 export const colorOf = (count, rules) => (rules.tiers.find((t) => count >= t.min) || { color: rules.baseColor }).color;

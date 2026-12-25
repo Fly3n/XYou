@@ -416,11 +416,41 @@ article.xir-ai-hidden,
   color: #1d9bf0;
 }
 
-.xir-sched-slot.is-picked {
+.xir-sched-slot.is-priority {
+  border-color: #f59e0b;
+  background: #fef3c7;
+  color: #b45309;
+  font-weight: 700;
+}
+.xir-sched-slot.is-priority:hover:not(:disabled) {
+  border-color: #d97706;
+  background: #fde68a;
+  color: #92400e;
+}
+.xir-sched[data-xir-theme="dark"] .xir-sched-slot.is-priority {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+}
+.xir-sched[data-xir-theme="dark"] .xir-sched-slot.is-priority:hover:not(:disabled) {
+  border-color: #fbbf24;
+  background: rgba(245, 158, 11, 0.3);
+  color: #fde68a;
+}
+.xir-sched-slot.is-priority.is-origin {
+  border-style: dashed;
+}
+
+.xir-sched-slot.is-picked,
+.xir-sched[data-xir-theme="dark"] .xir-sched-slot.is-picked {
   border-style: solid;
   border-color: #1d9bf0;
   background: #1d9bf0;
   color: #fff;
+}
+.xir-sched-slot.is-priority.is-picked,
+.xir-sched[data-xir-theme="dark"] .xir-sched-slot.is-priority.is-picked {
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.72);
 }
 
 .xir-sched-slot.is-busy,
